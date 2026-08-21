@@ -1,0 +1,66 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128;
+    }
+
+    // Default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Students Collection
+    match /students/{studentId} {
+      allow read: if true;
+      allow create, update: if isValidId(studentId) 
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200
+        && request.resource.data.nisn is string && request.resource.data.nisn.size() <= 50
+        && request.resource.data.class is string && request.resource.data.class.size() <= 100
+        && request.resource.data.rfidUid is string && request.resource.data.rfidUid.size() <= 100;
+      allow delete: if isValidId(studentId);
+    }
+
+    // Teachers Collection
+    match /teachers/{teacherId} {
+      allow read: if true;
+      allow create, update: if isValidId(teacherId) 
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200
+        && request.resource.data.nip is string && request.resource.data.nip.size() <= 50
+        && request.resource.data.position is string && request.resource.data.position.size() <= 100
+        && request.resource.data.rfidUid is string && request.resource.data.rfidUid.size() <= 100;
+      allow delete: if isValidId(teacherId);
+    }
+
+    // Attendance Records Collection
+    match /attendance_records/{recordId} {
+      allow read: if true;
+      allow create: if isValidId(recordId)
+        && request.resource.data.rfidUid is string && request.resource.data.rfidUid.size() <= 100
+        && request.resource.data.dateFormatted is string
+        && request.resource.data.type in ['MASUK', 'PULANG']
+        && request.resource.data.status in ['TEPAT_WAKTU', 'TERLAMBAT', 'PULANG', 'IZIN', 'SAKIT', 'ALPHA'];
+      allow update: if isValidId(recordId);
+      allow delete: if isValidId(recordId);
+    }
+
+    // Classes Collection
+    match /classes/{classId} {
+      allow read: if true;
+      allow create, update: if isValidId(classId)
+        && request.resource.data.name is string && request.resource.data.name.size() <= 100;
+      allow delete: if isValidId(classId);
+    }
+
+    // Settings Collection
+    match /settings/{settingId} {
+      allow read: if true;
+      allow create, update: if isValidId(settingId)
+        && request.resource.data.schoolName is string && request.resource.data.schoolName.size() <= 200;
+      allow delete: if isValidId(settingId);
+    }
+  }
+}
