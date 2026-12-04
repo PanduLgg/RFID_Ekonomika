@@ -1,14 +1,40 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Student, Teacher, SchoolSchedule, AttendanceRecord, GateLocation, PairedDailyAttendance } from '../types';
-import { AttendanceStorage } from '../lib/storage';
-import { exportAttendanceToExcel, exportAttendanceToCSV, printAttendanceReport, downloadStudentCsvTemplate, pairAttendanceRecords } from '../lib/exportUtils';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Student, Teacher, SchoolSchedule, AttendanceRecord, GateLocation, PairedDailyAttendance, SystemUser, Role, DailyAttendanceRecap } from '../types';
+import { AttendanceStorage, safeStorageGet, safeStorageSet } from '../lib/storage';
+import { 
+  exportAttendanceToExcel, 
+  exportAttendanceToCSV, 
+  exportStudentsToExcel, 
+  exportStudentsToCSV, 
+  printAttendanceReport, 
+  downloadStudentExcelTemplate, 
+  downloadStudentCsvTemplate, 
+  pairAttendanceRecords, 
+  ExportFilterMeta, 
+  calculateAverageTime 
+} from '../lib/exportUtils';
 import { processAndCompressImage } from '../lib/imageUtils';
 import { MifareScannerModal } from './MifareScannerModal';
 import { BulkImportModal } from './BulkImportModal';
 import { MifareGuideModal } from './MifareGuideModal';
+import { DayRolloverModal } from './DayRolloverModal';
 import { TeacherManagement } from './TeacherManagement';
 import { TeacherReports } from './TeacherReports';
-import { StudentDisciplineReport } from './StudentDisciplineReport';
+import { StudentLateLeaderboard } from './StudentLateLeaderboard';
+import { StudentEarlyLeaderboard } from './StudentEarlyLeaderboard';
+import { UserManagement } from './UserManagement';
+import { OfflineSyncModal } from './OfflineSyncModal';
+import { StudentLateRecapReport } from './StudentLateRecapReport';
+import { AcademicRolloverModal } from './AcademicRolloverModal';
+import { AlumniArchiveManagement } from './AlumniArchiveManagement';
+import { TablePagination } from './TablePagination';
+import { ErrorBoundary } from './ErrorBoundary';
+import { WeeklyAttendanceBarChart } from './WeeklyAttendanceBarChart';
+import { StudentMonthlyMatrixReport } from './StudentMonthlyMatrixReport';
+import { TeacherLeaderboard } from './TeacherLeaderboard';
+import { UserAvatar } from './UserAvatar';
+import { formatToDDMMYYYY } from '../lib/dateUtils';
 import { 
   HOLIDAY_GREETINGS_PRESETS, 
   HOLIDAY_CATEGORIES, 
@@ -34,8 +60,12 @@ import {
   AlertTriangle, 
   Sliders, 
   Sparkles,
+  Radio,
+  Activity,
+  Cpu,
   FileSpreadsheet,
   Megaphone,
+  Monitor,
   RefreshCw,
   Building2,
   Scan,
@@ -51,18 +81,22 @@ import {
   Image as ImageIcon,
   Camera,
   UploadCloud,
+  Eye,
   X,
   GraduationCap,
+  Archive,
   FolderPlus,
   Layers,
   School,
   BookOpen,
   AlertCircle,
   ChevronDown,
+  MoreVertical,
   UserCheck,
   Menu,
   ChevronLeft,
   ChevronRight,
+  Trophy,
   Award,
   AlignCenter,
   AlignLeft,
@@ -71,17 +105,59 @@ import {
   Type,
   Play,
   Moon,
+  Sun,
   Flag,
   Zap,
   Check,
-  ChevronUp
+  ChevronUp,
+  TrendingDown,
+  Lock,
+  Unlock,
+  KeyRound,
+  Wifi,
+  WifiOff,
+  Pin,
+  PinOff,
+  LogOut,
+  Volume2,
+  VolumeX,
+  Maximize,
+  Minimize,
+  Maximize2,
+  Minimize2,
+  ArrowUpRight
 } from 'lucide-react';
+import { SchoolLogo } from './SchoolLogo';
+
+export interface PeriodicStudentSummary {
+  studentId: string;
+  nisn: string;
+  name: string;
+  className: string;
+  totalPresent: number;
+  daysAbsent: number;
+  totalEffectiveDays: number;
+  averageEntryTime: string;
+  averageExitTime: string;
+  onTimeCount: number;
+  lateCount: number;
+  totalLateMinutes: number;
+  punctualityRate: number;
+  disciplineGrade: 'Sangat Baik' | 'Baik' | 'Cukup' | 'Perlu Pembinaan';
+  dailyLogs: PairedDailyAttendance[];
+}
 
 interface AdminDashboardProps {
   schedule: SchoolSchedule;
   setSchedule: (sch: SchoolSchedule) => void;
   onOpenCardPairing: (student: Student) => void;
   onOpenKioskMode?: () => void;
+  currentUser?: { username: string; role: Role; name: string } | null;
+  onLogout?: () => void;
+  onOpenManualCheckin?: () => void;
+  onOpenOfflineModal?: () => void;
+  isMuted?: boolean;
+  setIsMuted?: (muted: boolean) => void;
 }
 
 const MONTH_NAMES = [
@@ -93,14 +169,203 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   schedule,
   setSchedule,
   onOpenCardPairing,
-  onOpenKioskMode
+  onOpenKioskMode,
+  currentUser,
+  onLogout,
+  onOpenManualCheckin,
+  onOpenOfflineModal,
+  isMuted,
+  setIsMuted
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'students' | 'teachers' | 'classes' | 'schedule' | 'reports' | 'discipline_reports' | 'teacher_reports' | 'leaderboard' | 'announcements' | 'backup'>('overview');
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [activeTab, setActiveTab] = useState<'overview' | 'students' | 'teachers' | 'classes' | 'schedule' | 'reports' | 'late_reports' | 'teacher_reports' | 'alumni_archive' | 'leaderboard' | 'announcements' | 'backup' | 'users' | 'monthly_matrix' | 'teacher_leaderboard' | 'rfid_simulator'>(() => {
+    if (typeof window !== 'undefined') {
+      const path = window.location.pathname;
+      if (path === '/siswa') return 'students';
+      if (path === '/guru') return 'teachers';
+      if (path === '/kelas') return 'classes';
+      if (path === '/alumni') return 'alumni_archive';
+      if (path === '/laporan') return 'reports';
+      if (path === '/matriks-bulanan') return 'monthly_matrix';
+      if (path === '/laporan/keterlambatan') return 'late_reports';
+      if (path === '/laporan/guru') return 'teacher_reports';
+      if (path === '/backup') return 'backup';
+      if (path === '/peringkat-siswa') return 'leaderboard';
+      if (path === '/riwayat-guru') return 'teacher_leaderboard';
+      if (path === '/pengguna') return 'users';
+      if (path === '/pengaturan') return 'schedule';
+      if (path === '/pengumuman') return 'announcements';
+      if (path === '/simulator') return 'rfid_simulator';
+    }
+    return 'overview';
+  });
+
+  // Synchronize active tab with URL changes
+  useEffect(() => {
+    const path = location.pathname;
+    if (path === '/siswa' && activeTab !== 'students') setActiveTab('students');
+    else if (path === '/guru' && activeTab !== 'teachers') setActiveTab('teachers');
+    else if (path === '/kelas' && activeTab !== 'classes') setActiveTab('classes');
+    else if (path === '/alumni' && activeTab !== 'alumni_archive') setActiveTab('alumni_archive');
+    else if (path === '/laporan' && activeTab !== 'reports') setActiveTab('reports');
+    else if (path === '/matriks-bulanan' && activeTab !== 'monthly_matrix') setActiveTab('monthly_matrix');
+    else if (path === '/laporan/keterlambatan' && activeTab !== 'late_reports') setActiveTab('late_reports');
+    else if (path === '/laporan/guru' && activeTab !== 'teacher_reports') setActiveTab('teacher_reports');
+    else if (path === '/backup' && activeTab !== 'backup') setActiveTab('backup');
+    else if (path === '/peringkat-siswa' && activeTab !== 'leaderboard') setActiveTab('leaderboard');
+    else if (path === '/riwayat-guru' && activeTab !== 'teacher_leaderboard') setActiveTab('teacher_leaderboard');
+    else if (path === '/pengguna' && activeTab !== 'users') setActiveTab('users');
+    else if (path === '/pengaturan' && activeTab !== 'schedule') setActiveTab('schedule');
+    else if (path === '/pengumuman' && activeTab !== 'announcements') setActiveTab('announcements');
+    else if (path === '/simulator' && activeTab !== 'rfid_simulator') setActiveTab('rfid_simulator');
+    else if ((path === '/dashboard' || path === '/') && activeTab !== 'overview') setActiveTab('overview');
+  }, [location.pathname]);
+
+  // RFID Simulator & Debugging State
+  const [simulatorSelectedStudentId, setSimulatorSelectedStudentId] = useState<string>('');
+  const [simulatorManualUid, setSimulatorManualUid] = useState<string>('');
+  const [simulatorGate, setSimulatorGate] = useState<GateLocation>('pintu_depan');
+  const [simulatedResultModal, setSimulatedResultModal] = useState<any | null>(null);
+  const [simulatorLogs, setSimulatorLogs] = useState<Array<{
+    id: string;
+    timestamp: string;
+    uid: string;
+    name: string;
+    role: string;
+    gate: string;
+    status: string;
+    success: boolean;
+    reason?: string;
+  }>>([]);
+  const [isAcademicRolloverModalOpen, setIsAcademicRolloverModalOpen] = useState<boolean>(false);
+  const [leaderboardSubTab, setLeaderboardSubTab] = useState<'today_arrival' | 'early_rank' | 'late_rank'>('today_arrival');
   const [openMenuDropdown, setOpenMenuDropdown] = useState<'master' | 'reports_db' | null>(null);
   const [isMobileAdminNavOpen, setIsMobileAdminNavOpen] = useState<boolean>(false);
+  const [kioskPinInput, setKioskPinInput] = useState<string>(() => AttendanceStorage.getKioskPin() || '1234');
+  const [devicePinInput, setDevicePinInput] = useState<string>(() => schedule.deviceSecretPin || '789012');
+  const [studentActionDropdown, setStudentActionDropdown] = useState<'export' | 'mifare' | 'more' | null>(null);
+  const [isReportExportOpen, setIsReportExportOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest('.student-toolbar-dropdown')) return;
+      setStudentActionDropdown(null);
+    };
+    if (studentActionDropdown) {
+      document.addEventListener('mousedown', handleOutsideClick);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [studentActionDropdown]);
+
+  // Left Sidebar Navigation State (Pinnable / Collapsible)
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = safeStorageGet('admin_sidebar_open');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+
+  const [isSidebarPinned, setIsSidebarPinned] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = safeStorageGet('admin_sidebar_pinned');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+
+  const toggleSidebarOpen = () => {
+    setIsSidebarOpen(prev => {
+      const next = !prev;
+      safeStorageSet('admin_sidebar_open', String(next));
+      return next;
+    });
+  };
+
+  const toggleSidebarPinned = () => {
+    setIsSidebarPinned(prev => {
+      const next = !prev;
+      safeStorageSet('admin_sidebar_pinned', String(next));
+      return next;
+    });
+  };
+
+  // Theme state (Dark Mode / Light Mode)
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => AttendanceStorage.getTheme());
+
+  const toggleTheme = () => {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    AttendanceStorage.setTheme(nextTheme);
+    setTheme(nextTheme);
+  };
+
+  useEffect(() => {
+    const handleSync = (e: any) => {
+      if (e.detail?.type === 'THEME_CHANGED' && e.detail?.data) {
+        setTheme(e.detail.data);
+      }
+    };
+    window.addEventListener('rfid_storage_sync', handleSync);
+    return () => window.removeEventListener('rfid_storage_sync', handleSync);
+  }, []);
+
+  // Real-time Cloud Sync & Fullscreen state
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [syncSummary, setSyncSummary] = useState(() => AttendanceStorage.getSyncSummary());
+
+  useEffect(() => {
+    const updateSync = () => {
+      setSyncSummary(AttendanceStorage.getSyncSummary());
+    };
+    updateSync();
+    window.addEventListener('online', updateSync);
+    window.addEventListener('offline', updateSync);
+    const interval = setInterval(updateSync, 3000);
+    return () => {
+      window.removeEventListener('online', updateSync);
+      window.removeEventListener('offline', updateSync);
+      clearInterval(interval);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleFsChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    return () => document.removeEventListener('fullscreenchange', handleFsChange);
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+      setIsFullscreen(true);
+    } else {
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+        setIsFullscreen(false);
+      }
+    }
+  };
+
+  // State for Collapsible Sub-Menus in Sidebar (Default collapsed into parent)
+  const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
+
+  const toggleCategory = (catName: string) => {
+    setOpenCategories(prev => ({
+      ...prev,
+      [catName]: !prev[catName]
+    }));
+  };
+
   const [students, setStudents] = useState<Student[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
+  const [systemUsers, setSystemUsers] = useState<SystemUser[]>(() => AttendanceStorage.getSystemUsers());
 
   // Backup & Restore State
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
@@ -130,6 +395,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isMifareScannerOpen, setIsMifareScannerOpen] = useState<boolean>(false);
   const [isBulkImportOpen, setIsBulkImportOpen] = useState<boolean>(false);
   const [isMifareGuideOpen, setIsMifareGuideOpen] = useState<boolean>(false);
+  const [isOfflineModalOpen, setIsOfflineModalOpen] = useState<boolean>(false);
+  const [offlinePendingCount, setOfflinePendingCount] = useState<number>(() => AttendanceStorage.getPendingSyncQueue().length);
 
   // Student Form State
   const [isStudentModalOpen, setIsStudentModalOpen] = useState<boolean>(false);
@@ -140,6 +407,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [studentForm, setStudentForm] = useState<{
     name: string;
     nisn: string;
+    nis: string;
     class: string;
     rfidUid: string;
     gender: 'L' | 'P';
@@ -147,6 +415,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }>({
     name: '',
     nisn: '',
+    nis: '',
     class: 'X MIPA 1',
     rfidUid: '',
     gender: 'L',
@@ -204,12 +473,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Leaderboard filter (ALL, STUDENT, TEACHER)
   const [leaderboardFilter, setLeaderboardFilter] = useState<'ALL' | 'STUDENT' | 'TEACHER'>('STUDENT');
 
+  // ==========================================
+  // PAGINATION & MULTI-PERIOD RECAP STATE
+  // ==========================================
+  const [studentCurrentPage, setStudentCurrentPage] = useState<number>(1);
+  const [studentPageSize, setStudentPageSize] = useState<number>(10);
+
+  const [classCurrentPage, setClassCurrentPage] = useState<number>(1);
+  const [classPageSize, setClassPageSize] = useState<number>(10);
+
+  const [reportCurrentPage, setReportCurrentPage] = useState<number>(1);
+  const [reportPageSize, setReportPageSize] = useState<number>(10);
+  const [reportViewFormat, setReportViewFormat] = useState<'aggregated' | 'raw_logs'>('aggregated');
+  const [selectedStudentPeriodicDetail, setSelectedStudentPeriodicDetail] = useState<PeriodicStudentSummary | null>(null);
+
+  // Auto-reset pagination to page 1 on filter/search changes
+  useEffect(() => {
+    setStudentCurrentPage(1);
+  }, [studentSearch, studentClassFilter, studentGenderFilter, studentRfidFilter, studentSortBy]);
+
+  useEffect(() => {
+    setClassCurrentPage(1);
+  }, [classSearchQuery, classGradeFilter, classSortBy]);
+
+  useEffect(() => {
+    setReportCurrentPage(1);
+  }, [
+    reportPeriodMode,
+    reportDailyDate,
+    reportWeeklyRefDate,
+    reportMonth,
+    reportYear,
+    reportCustomStartDate,
+    reportCustomEndDate,
+    reportSearchTerm,
+    reportClassFilter,
+    reportGateFilter,
+    reportStatusFilter,
+    reportTypeFilter,
+    reportSortBy,
+    reportViewFormat
+  ]);
+
   // Running Text & Holiday Presets State
   const [selectedHolidayCategory, setSelectedHolidayCategory] = useState<string>('all');
   const [holidaySearchQuery, setHolidaySearchQuery] = useState<string>('');
   const [simulationTapTime, setSimulationTapTime] = useState<string>('07:10');
+  const [marqueePreviewSession, setMarqueePreviewSession] = useState<'entry' | 'exit'>('entry');
+  const [marqueeActiveEditTab, setMarqueeActiveEditTab] = useState<'entry' | 'exit' | 'all'>('entry');
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Day Rollover / Daily Archive Recap Modal State
+  const [isArchiveRecapModalOpen, setIsArchiveRecapModalOpen] = useState<boolean>(false);
+  const [activeRecapData, setActiveRecapData] = useState<{
+    previousDate: string;
+    newDate: string;
+    recap?: DailyAttendanceRecap | null;
+  } | null>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -222,6 +543,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setScheduleForm(prev => ({
       ...prev,
       announcementText: preset.mainText,
+      announcementTextEntry: preset.mainText,
+      announcementTextExit: preset.mainText,
       marqueeTheme: preset.theme,
       marqueeDisplayMode: preset.displayMode,
       marqueeSpeed: preset.speed,
@@ -230,7 +553,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       marqueeBadgeIcon: preset.badgeIcon,
       marqueeSubText: preset.subText || ''
     }));
-    showToast(`✨ Preset "${preset.title}" diterapkan! Klik tombol Simpan untuk menyiarkan ke monitor.`);
+    showToast(`Preset "${preset.title}" diterapkan! Klik tombol Simpan untuk menyiarkan ke monitor.`);
   };
 
   const refreshAllData = () => {
@@ -238,25 +561,123 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setTeachers(AttendanceStorage.getTeachers());
     setClasses(AttendanceStorage.getClasses());
     setAttendanceRecords(AttendanceStorage.getAttendanceRecords());
-    setScheduleForm(AttendanceStorage.getSchedule());
+    setSystemUsers(AttendanceStorage.getSystemUsers());
+    const currentSchedule = AttendanceStorage.getSchedule();
+    setScheduleForm(currentSchedule);
+    setSchedule(currentSchedule);
   };
+
+  useEffect(() => {
+    setScheduleForm(schedule);
+  }, [schedule]);
 
   useEffect(() => {
     refreshAllData();
 
-    const unsubscribe = AttendanceStorage.subscribeToSync(() => {
-      refreshAllData();
+    const updateOffline = () => {
+      setOfflinePendingCount(AttendanceStorage.getPendingSyncQueue().length);
+    };
+
+    updateOffline();
+    window.addEventListener('online', updateOffline);
+    window.addEventListener('offline', updateOffline);
+
+    const unsubscribe = AttendanceStorage.subscribeToSync((evt) => {
+      if (evt.type === 'SCHEDULE_UPDATED' || evt.type === 'BACKUP_RESTORED') {
+        const sch = AttendanceStorage.getSchedule();
+        setScheduleForm(sch);
+        setSchedule(sch);
+      } else {
+        refreshAllData();
+      }
+      if (
+        evt.type === 'OFFLINE_QUEUE_UPDATED' ||
+        evt.type === 'OFFLINE_SYNC_COMPLETED' ||
+        evt.type === 'NETWORK_STATUS_CHANGED' ||
+        evt.type === 'SIMULATE_OFFLINE_CHANGED'
+      ) {
+        updateOffline();
+      }
     });
 
-    return () => unsubscribe();
+    return () => {
+      window.removeEventListener('online', updateOffline);
+      window.removeEventListener('offline', updateOffline);
+      unsubscribe();
+    };
   }, []);
+
+  // Toggle manual gate override handler
+  const handleToggleManualGateOverride = () => {
+    const newStatus = !scheduleForm.manualGateOverride;
+    const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
+    const updatedSchedule: SchoolSchedule = {
+      ...scheduleForm,
+      cooldownSeconds: effectiveCooldown,
+      antiSpamCooldownSeconds: effectiveCooldown,
+      manualGateOverride: newStatus
+    };
+    AttendanceStorage.saveSchedule(updatedSchedule);
+    setSchedule(updatedSchedule);
+    setScheduleForm(updatedSchedule);
+    if (newStatus) {
+      showToast('Mode Buka Gerbang Manual AKTIF: Kiosk dapat menerima tap kartu di luar jam operasional untuk testing & cek bug.');
+    } else {
+      showToast('Mode Buka Gerbang Manual NONAKTIF: Gerbang kembali mengikuti jadwal normal.');
+    }
+  };
 
   // Update schedule handler
   const handleSaveSchedule = (e: React.FormEvent) => {
     e.preventDefault();
-    AttendanceStorage.saveSchedule(scheduleForm);
-    setSchedule(scheduleForm);
-    showToast('✅ Pengaturan Waktu & Running Text Berhasil Disimpan & Ter-update Realtime!');
+    const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
+    const updatedSchedule: SchoolSchedule = {
+      ...scheduleForm,
+      deviceSecretPin: devicePinInput.trim() || scheduleForm.deviceSecretPin || '789012',
+      cooldownSeconds: effectiveCooldown,
+      antiSpamCooldownSeconds: effectiveCooldown
+    };
+    AttendanceStorage.saveSchedule(updatedSchedule);
+    setSchedule(updatedSchedule);
+    setScheduleForm(updatedSchedule);
+    showToast('Pengaturan Waktu & Teks Berjalan Berhasil Disimpan & Diperbarui Secara Waktu Nyata!');
+  };
+
+  const handleUpdateDevicePin = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleanPin = devicePinInput.trim().replace(/\D/g, '');
+    if (!cleanPin || cleanPin.length !== 6) {
+      alert('Kunci Rahasia Otorisasi Perangkat harus tepat 6 digit angka!');
+      return;
+    }
+    const updatedSchedule: SchoolSchedule = {
+      ...scheduleForm,
+      deviceSecretPin: cleanPin
+    };
+    AttendanceStorage.saveSchedule(updatedSchedule);
+    setSchedule(updatedSchedule);
+    setScheduleForm(updatedSchedule);
+    setDevicePinInput(cleanPin);
+    showToast(`Kunci Rahasia Perangkat berhasil diperbarui ke PIN: ${cleanPin}`);
+  };
+
+  const handleResetDevicePinDefault = () => {
+    const updatedSchedule: SchoolSchedule = {
+      ...scheduleForm,
+      deviceSecretPin: '789012'
+    };
+    AttendanceStorage.saveSchedule(updatedSchedule);
+    setSchedule(updatedSchedule);
+    setScheduleForm(updatedSchedule);
+    setDevicePinInput('789012');
+    showToast('Kunci Rahasia Perangkat direset ke default: 789012');
+  };
+
+  const handleLockTerminalNow = () => {
+    if (confirm('Kunci terminal ini sekarang? Layar akan langsung kembali ke halaman Kunci Rahasia Perangkat (Gatekeeper).')) {
+      AttendanceStorage.deauthorizeDevice();
+      showToast('Terminal berhasil dikunci kembali ke layar Gatekeeper!');
+    }
   };
 
   // =========================================================================
@@ -301,6 +722,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   }, [classes, classSearchQuery, classGradeFilter, classSortBy, classStudentCounts]);
 
+  const paginatedClasses = useMemo(() => {
+    const start = (classCurrentPage - 1) * classPageSize;
+    return filteredAndSortedClasses.slice(start, start + classPageSize);
+  }, [filteredAndSortedClasses, classCurrentPage, classPageSize]);
+
   const handleAddSingleClass = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = singleClassName.trim();
@@ -318,7 +744,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setSingleClassName('');
     setIsAddClassModalOpen(false);
     refreshAllData();
-    showToast(`✅ ${res.message}`);
+    showToast(`${res.message}`);
   };
 
   const handleAddBatchClasses = (e: React.FormEvent) => {
@@ -343,7 +769,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setBatchClassInput('');
     setIsAddClassModalOpen(false);
     refreshAllData();
-    showToast(`✅ ${res.message}`);
+    showToast(`${res.message}`);
   };
 
   const handleApplyPreset = (presetType: 'SMK' | 'SMA') => {
@@ -365,7 +791,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (confirm(`Muat ${presetList.length} kelas standar ${presetType}? Kelas yang belum ada akan langsung didaftarkan.`)) {
       const res = AttendanceStorage.addClasses(presetList);
       refreshAllData();
-      showToast(`✅ Berhasil memuat preset ${presetType}! (${res.addedCount} kelas baru ditambahkan)`);
+      showToast(`Berhasil memuat preset ${presetType}! (${res.addedCount} kelas baru ditambahkan)`);
     }
   };
 
@@ -386,17 +812,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleSingleDeleteClass = (className: string) => {
-    const studentCount = classStudentCounts[className] || 0;
-    let confirmMsg = `Apakah Anda yakin ingin menghapus kelas "${className}"?`;
+    const clean = className.trim();
+    const studentCount = classStudentCounts[clean] || classStudentCounts[className] || 0;
+    let confirmMsg = `Apakah Anda yakin ingin menghapus kelas "${clean}"?`;
     if (studentCount > 0) {
-      confirmMsg += `\n\n⚠️ Peringatan: Terdapat ${studentCount} siswa yang saat ini terdaftar di kelas ini.`;
+      confirmMsg += `\n\nPeringatan: Terdapat ${studentCount} siswa yang saat ini terdaftar di kelas ini.`;
     }
 
     if (confirm(confirmMsg)) {
-      const res = AttendanceStorage.deleteClass(className);
-      setSelectedClassNames(selectedClassNames.filter(c => c !== className));
+      const res = AttendanceStorage.deleteClass(clean);
+      setClasses(res.classes);
+      setSelectedClassNames(prev => prev.filter(c => c.trim().toLowerCase() !== clean.toLowerCase()));
       refreshAllData();
-      showToast(`✅ ${res.message}`);
+      showToast(`${res.message}`);
     }
   };
 
@@ -407,11 +835,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       deleteStudents: deleteClassWithStudents
     });
 
+    setClasses(res.classes);
     setSelectedClassNames([]);
     setIsBulkDeleteClassModalOpen(false);
     setDeleteClassWithStudents(false);
     refreshAllData();
-    showToast(`✅ ${res.message}`);
+    showToast(`${res.message}`);
   };
 
   const handleSaveRenameClass = (e: React.FormEvent) => {
@@ -426,7 +855,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
     setEditingClassModal(null);
     refreshAllData();
-    showToast(`✅ ${res.message}`);
+    showToast(`${res.message}`);
   };
 
   // Open modal to add or edit student
@@ -436,6 +865,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setStudentForm({
       name: '',
       nisn: `00${Math.floor(10000000 + Math.random() * 90000000)}`,
+      nis: '',
       class: defaultClass,
       rfidUid: `000${Math.floor(10000000 + Math.random() * 90000000)}`,
       gender: 'L',
@@ -449,6 +879,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setStudentForm({
       name: student.name,
       nisn: student.nisn || '',
+      nis: student.nis || '',
       class: student.class,
       rfidUid: student.rfidUid,
       gender: student.gender || 'L',
@@ -459,30 +890,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleSaveStudent = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!studentForm.name || !studentForm.rfidUid) {
+    const cleanName = (studentForm.name || '').trim();
+    const cleanClass = (studentForm.class || '').trim();
+    const cleanNisn = (studentForm.nisn || '').trim();
+    const cleanNis = (studentForm.nis || '').trim();
+    const cleanRfid = (studentForm.rfidUid || '').trim();
+
+    if (!cleanName || !cleanRfid) {
       alert('Nama dan RFID UID wajib diisi!');
       return;
     }
 
     // Also auto-register class if new
-    if (studentForm.class && !classes.includes(studentForm.class)) {
-      AttendanceStorage.addClass(studentForm.class);
+    if (cleanClass && !classes.some(c => c.trim().toLowerCase() === cleanClass.toLowerCase())) {
+      AttendanceStorage.addClass(cleanClass);
     }
 
     if (editingStudent) {
       const updated: Student = {
         ...editingStudent,
-        ...studentForm
+        ...studentForm,
+        name: cleanName,
+        class: cleanClass,
+        nisn: cleanNisn,
+        nis: cleanNis || undefined,
+        rfidUid: cleanRfid
       };
       AttendanceStorage.updateStudent(updated);
-      showToast(`✅ Data siswa "${updated.name}" berhasil diperbarui!`);
+      showToast(`Data siswa "${updated.name}" berhasil diperbarui!`);
     } else {
       const newStudent: Student = {
         id: `std-${Date.now()}`,
-        ...studentForm
+        name: cleanName,
+        class: cleanClass,
+        nisn: cleanNisn,
+        nis: cleanNis || undefined,
+        rfidUid: cleanRfid,
+        gender: studentForm.gender || 'L',
+        avatarUrl: studentForm.avatarUrl || undefined
       };
       AttendanceStorage.addStudent(newStudent);
-      showToast(`✅ Siswa baru "${newStudent.name}" berhasil ditambahkan!`);
+      showToast(`Siswa baru "${newStudent.name}" berhasil ditambahkan!`);
     }
 
     setIsStudentModalOpen(false);
@@ -493,7 +941,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (confirm(`Apakah Anda yakin ingin menghapus data siswa "${name}"?`)) {
       AttendanceStorage.deleteStudent(id);
       refreshAllData();
-      showToast(`✅ Data siswa "${name}" berhasil dihapus dari database!`);
+      showToast(`Data siswa "${name}" berhasil dihapus dari database!`);
     }
   };
 
@@ -538,7 +986,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         AttendanceStorage.addClasses(importedClasses);
       }
       refreshAllData();
-      showToast(`✅ Berhasil mengimpor ${count} data siswa dari file CSV secara Realtime!`);
+      showToast(`Berhasil mengimpor ${count} data siswa dari file CSV secara Realtime!`);
     };
     reader.readAsText(file);
   };
@@ -598,6 +1046,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   }, [students, studentSearch, studentClassFilter, studentGenderFilter, studentRfidFilter, studentSortBy]);
 
+  const paginatedStudents = useMemo(() => {
+    const start = (studentCurrentPage - 1) * studentPageSize;
+    return filteredAndSortedStudents.slice(start, start + studentPageSize);
+  }, [filteredAndSortedStudents, studentCurrentPage, studentPageSize]);
+
   // Bulk Selection and Deletion Helpers
   const handleToggleSelectStudent = (id: string) => {
     setSelectedStudentIds(prev =>
@@ -615,23 +1068,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleBulkDeleteSelected = () => {
     if (selectedStudentIds.length === 0) return;
-    if (window.confirm(`⚠️ KONFIRMASI HAPUS MASSAL:\n\nApakah Anda yakin ingin menghapus ${selectedStudentIds.length} data siswa terpilih?`)) {
-      const updated = students.filter(s => !selectedStudentIds.includes(s.id));
-      AttendanceStorage.saveStudents(updated);
+    if (window.confirm(`KONFIRMASI HAPUS MASSAL:\n\nApakah Anda yakin ingin menghapus ${selectedStudentIds.length} data siswa terpilih?`)) {
+      const updated = AttendanceStorage.bulkDeleteStudents(selectedStudentIds);
       setStudents(updated);
       setSelectedStudentIds([]);
-      showToast(`🗑️ ${selectedStudentIds.length} Data siswa berhasil dihapus!`);
+      showToast(`${selectedStudentIds.length} Data siswa berhasil dihapus!`);
     }
   };
 
   const handleClearAllStudents = () => {
     if (students.length === 0) return;
-    if (window.confirm("🚨 PERINGATAN HAPUS TOTAL DATA:\n\nApakah Anda yakin ingin MENGHAPUS SEMUA DATA SISWA? Tindakan ini cocok jika terjadi kesalahan impor massal.")) {
+    if (window.confirm("PERINGATAN HAPUS TOTAL DATA:\n\nApakah Anda yakin ingin MENGHAPUS SEMUA DATA SISWA? Tindakan ini cocok jika terjadi kesalahan impor massal.")) {
       if (window.confirm("Ketik KONFIRMASI: Lanjutkan menghapus SELURUH data siswa di database?")) {
-        AttendanceStorage.saveStudents([]);
+        AttendanceStorage.clearAllStudents();
         setStudents([]);
         setSelectedStudentIds([]);
-        showToast("🗑️ Seluruh data siswa telah berhasil dikosongkan!");
+        showToast("Seluruh data siswa telah berhasil dikosongkan!");
       }
     }
   };
@@ -792,55 +1244,243 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return { total, onTime, late, checkouts };
   }, [filteredAndSortedReports]);
 
-  // Today's Chronological Arrival Ranking (Leaderboard)
-  const arrivalRankingToday = useMemo(() => {
-    return AttendanceStorage.getArrivalRankingToday(leaderboardFilter);
-  }, [attendanceRecords, leaderboardFilter]);
+  // Periodic Student Summary (Agregasi per Siswa untuk Mingguan, Bulanan & Custom)
+  const periodicStudentSummaries: PeriodicStudentSummary[] = useMemo(() => {
+    const uniqueDates = new Set<string>();
+    filteredAndSortedReports.forEach(rec => {
+      if (rec.dateFormatted) uniqueDates.add(rec.dateFormatted);
+    });
+    const totalEffectiveDays = Math.max(1, uniqueDates.size);
 
-  // Export handlers (using paired side-by-side format)
+    const studentMap = new Map<string, {
+      studentId: string;
+      nisn: string;
+      name: string;
+      className: string;
+      logs: PairedDailyAttendance[];
+    }>();
+
+    filteredAndSortedReports.forEach(rec => {
+      const key = rec.studentId || (rec.nisn ? `nisn-${rec.nisn}` : `name-${rec.studentName}-${rec.studentClass}`);
+      if (!studentMap.has(key)) {
+        studentMap.set(key, {
+          studentId: rec.studentId || key,
+          nisn: rec.nisn || '',
+          name: rec.studentName || '(Tanpa Nama)',
+          className: rec.studentClass || '-',
+          logs: []
+        });
+      }
+      studentMap.get(key)!.logs.push(rec);
+    });
+
+    const summaries: PeriodicStudentSummary[] = Array.from(studentMap.values()).map(item => {
+      const sortedLogs = [...item.logs].sort((a, b) => b.dateFormatted.localeCompare(a.dateFormatted));
+      const attendedDates = new Set<string>();
+      const entryTimes: string[] = [];
+      const exitTimes: string[] = [];
+      sortedLogs.forEach(l => {
+        if (l.dateFormatted && (l.entryTime !== '-' || l.exitTime !== 'Belum Pulang')) {
+          attendedDates.add(l.dateFormatted);
+        }
+        if (l.entryTime && l.entryTime !== '-' && !l.entryTime.toLowerCase().includes('belum')) {
+          entryTimes.push(l.entryTime);
+        }
+        if (l.exitTime && l.exitTime !== '-' && !l.exitTime.toLowerCase().includes('belum')) {
+          exitTimes.push(l.exitTime);
+        }
+      });
+      const totalPresent = attendedDates.size;
+      const daysAbsent = Math.max(0, totalEffectiveDays - totalPresent);
+      const averageEntryTime = calculateAverageTime(entryTimes);
+      const averageExitTime = calculateAverageTime(exitTimes);
+      const onTimeCount = sortedLogs.filter(l => l.entryStatus === 'TEPAT_WAKTU').length;
+      const lateCount = sortedLogs.filter(l => l.entryStatus === 'TERLAMBAT').length;
+      const totalLateMinutes = sortedLogs.reduce((acc, l) => acc + (l.lateMinutes || 0), 0);
+      const punctualityRate = totalPresent > 0 ? Math.round((onTimeCount / totalPresent) * 100) : 0;
+
+      let disciplineGrade: 'Sangat Baik' | 'Baik' | 'Cukup' | 'Perlu Pembinaan' = 'Sangat Baik';
+      if (lateCount >= 5) {
+        disciplineGrade = 'Perlu Pembinaan';
+      } else if (lateCount >= 3) {
+        disciplineGrade = 'Cukup';
+      } else if (lateCount >= 1) {
+        disciplineGrade = 'Baik';
+      } else {
+        disciplineGrade = 'Sangat Baik';
+      }
+
+      return {
+        studentId: item.studentId,
+        nisn: item.nisn,
+        name: item.name,
+        className: item.className,
+        totalPresent,
+        daysAbsent,
+        totalEffectiveDays,
+        averageEntryTime,
+        averageExitTime,
+        onTimeCount,
+        lateCount,
+        totalLateMinutes,
+        punctualityRate,
+        disciplineGrade,
+        dailyLogs: sortedLogs
+      };
+    });
+
+    return summaries.sort((a, b) => {
+      switch (reportSortBy) {
+        case 'name_asc':
+          return a.name.localeCompare(b.name, 'id');
+        case 'name_desc':
+          return b.name.localeCompare(a.name, 'id');
+        case 'nisn_asc':
+          return (a.nisn || '').localeCompare(b.nisn || '', undefined, { numeric: true });
+        case 'nisn_desc':
+          return (b.nisn || '').localeCompare(a.nisn || '', undefined, { numeric: true });
+        case 'late_desc':
+          return b.totalLateMinutes !== a.totalLateMinutes ? b.totalLateMinutes - a.totalLateMinutes : b.lateCount - a.lateCount;
+        case 'class_asc':
+          return a.className.localeCompare(b.className);
+        default:
+          return b.totalPresent !== a.totalPresent ? b.totalPresent - a.totalPresent : a.name.localeCompare(b.name, 'id');
+      }
+    });
+  }, [filteredAndSortedReports, reportSortBy]);
+
+  const paginatedReports = useMemo(() => {
+    const start = (reportCurrentPage - 1) * reportPageSize;
+    return filteredAndSortedReports.slice(start, start + reportPageSize);
+  }, [filteredAndSortedReports, reportCurrentPage, reportPageSize]);
+
+  const paginatedSummaries = useMemo(() => {
+    const start = (reportCurrentPage - 1) * reportPageSize;
+    return periodicStudentSummaries.slice(start, start + reportPageSize);
+  }, [periodicStudentSummaries, reportCurrentPage, reportPageSize]);
+
+  // Today's Chronological Arrival Ranking (Leaderboard - Exclusively Students)
+  const arrivalRankingToday = useMemo(() => {
+    return AttendanceStorage.getArrivalRankingToday('STUDENT');
+  }, [attendanceRecords]);
+
+  // Export handlers (using paired side-by-side format or period student summaries)
   const handleExportExcel = () => {
     if (filteredAndSortedReports.length === 0) {
-      alert('Tidak ada data absensi untuk diekspor!');
+      showToast('Tidak ada data absensi untuk diekspor');
       return;
     }
-    exportAttendanceToExcel(filteredAndSortedReports, periodFilePrefix, periodTitleLabel);
-    showToast(`📊 Berhasil mengunduh Excel: ${periodTitleLabel}`);
+    const isPeriod = reportPeriodMode !== 'daily';
+    const filterMeta: ExportFilterMeta = {
+      schoolName: schedule.schoolName,
+      className: reportClassFilter,
+      periodLabel: periodTitleLabel,
+      startDate: effectiveStartDate,
+      endDate: effectiveEndDate,
+      statusFilter: reportStatusFilter,
+      gateFilter: reportGateFilter,
+      typeFilter: reportTypeFilter,
+      searchTerm: reportSearchTerm,
+      totalRecords: filteredAndSortedReports.length,
+      onTimeCount: filteredAndSortedReports.filter(r => r.entryStatus === 'TEPAT_WAKTU').length,
+      lateCount: filteredAndSortedReports.filter(r => r.entryStatus === 'TERLAMBAT').length,
+      isPeriodMode: isPeriod,
+      customStudents: students
+    };
+    exportAttendanceToExcel(filteredAndSortedReports, periodFilePrefix, periodTitleLabel, filterMeta);
+    showToast(`Berhasil mengunduh Excel: ${periodTitleLabel} (${reportClassFilter === 'ALL' ? 'Semua Kelas' : reportClassFilter})`);
   };
 
   const handleExportCSV = () => {
     if (filteredAndSortedReports.length === 0) {
-      alert('Tidak ada data absensi untuk diekspor!');
+      showToast('Tidak ada data absensi untuk diekspor');
       return;
     }
-    exportAttendanceToCSV(filteredAndSortedReports, periodFilePrefix);
-    showToast(`📄 Berhasil mengunduh CSV: ${periodTitleLabel}`);
+    const isPeriod = reportPeriodMode !== 'daily';
+    const filterMeta: ExportFilterMeta = {
+      schoolName: schedule.schoolName,
+      className: reportClassFilter,
+      periodLabel: periodTitleLabel,
+      startDate: effectiveStartDate,
+      endDate: effectiveEndDate,
+      statusFilter: reportStatusFilter,
+      gateFilter: reportGateFilter,
+      typeFilter: reportTypeFilter,
+      searchTerm: reportSearchTerm,
+      totalRecords: filteredAndSortedReports.length,
+      onTimeCount: filteredAndSortedReports.filter(r => r.entryStatus === 'TEPAT_WAKTU').length,
+      lateCount: filteredAndSortedReports.filter(r => r.entryStatus === 'TERLAMBAT').length,
+      isPeriodMode: isPeriod,
+      customStudents: students
+    };
+    exportAttendanceToCSV(filteredAndSortedReports, periodFilePrefix, filterMeta);
+    showToast(`Berhasil mengunduh CSV (Kolom Excel Terpisah): ${periodTitleLabel}`);
   };
 
   const handlePrintReport = () => {
     if (filteredAndSortedReports.length === 0) {
-      alert('Tidak ada data absensi untuk dicetak!');
+      showToast('Tidak ada data absensi untuk dicetak');
       return;
     }
+    const isPeriod = reportPeriodMode !== 'daily';
+    const filterMeta: ExportFilterMeta = {
+      schoolName: schedule.schoolName,
+      className: reportClassFilter,
+      periodLabel: periodTitleLabel,
+      startDate: effectiveStartDate,
+      endDate: effectiveEndDate,
+      statusFilter: reportStatusFilter,
+      gateFilter: reportGateFilter,
+      typeFilter: reportTypeFilter,
+      searchTerm: reportSearchTerm,
+      totalRecords: filteredAndSortedReports.length,
+      onTimeCount: filteredAndSortedReports.filter(r => r.entryStatus === 'TEPAT_WAKTU').length,
+      lateCount: filteredAndSortedReports.filter(r => r.entryStatus === 'TERLAMBAT').length,
+      isPeriodMode: isPeriod,
+      customStudents: students
+    };
     printAttendanceReport(
       filteredAndSortedReports,
       schedule.schoolName,
       `Rekap Absensi Siswa - ${periodTitleLabel}`,
-      `Rentang Tanggal: ${effectiveStartDate} s/d ${effectiveEndDate} | Filter: ${reportClassFilter === 'ALL' ? 'Semua Kelas' : reportClassFilter}`
+      `Rentang Tanggal: ${formatToDDMMYYYY(effectiveStartDate)} s/d ${formatToDDMMYYYY(effectiveEndDate)} | Filter: ${reportClassFilter === 'ALL' ? 'Semua Kelas' : reportClassFilter}`,
+      filterMeta
     );
   };
 
-  const handleResetTodayAttendance = () => {
-    const res = AttendanceStorage.resetTodayAttendance();
+  const handleResetTodayAttendance = async () => {
+    const today = AttendanceStorage.getTodayDate();
+    const res = await AttendanceStorage.resetTodayAttendance();
     setIsResetTodayModalOpen(false);
     refreshAllData();
-    showToast(`🔄 ${res.message}`);
+    const recap = AttendanceStorage.getDailyRecapByDate(today);
+    setActiveRecapData({
+      previousDate: today,
+      newDate: AttendanceStorage.getTodayDate(),
+      recap
+    });
+    setIsArchiveRecapModalOpen(true);
+    showToast(`${res.message}`);
+  };
+
+  const handleManualArchiveToday = async () => {
+    const today = AttendanceStorage.getTodayDate();
+    const res = await AttendanceStorage.triggerManualArchiveAndReset(today);
+    refreshAllData();
+    setActiveRecapData({
+      previousDate: today,
+      newDate: AttendanceStorage.getTodayDate(),
+      recap: res.recap
+    });
+    setIsArchiveRecapModalOpen(true);
+    showToast(`${res.message}`);
   };
 
   const handleCleanOrphanRecords = () => {
     if (confirm('Bersihkan semua baris absensi yang tidak bertuan / data kosong? Riwayat absensi siswa yang valid tetap aman.')) {
       const res = AttendanceStorage.cleanOrphanAttendanceRecords();
       refreshAllData();
-      showToast(`🧹 ${res.message}`);
+      showToast(`${res.message}`);
     }
   };
 
@@ -848,26 +1488,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const res = AttendanceStorage.autoHealAttendanceRecords();
     refreshAllData();
     if (res.healedCount > 0) {
-      showToast(`✨ Berhasil mencocokkan & melengkapi ${res.healedCount} data absensi yang sempat kosong!`);
+      showToast(`Berhasil mencocokkan & melengkapi ${res.healedCount} data absensi yang sempat kosong!`);
     } else {
-      showToast('✅ Semua data absensi sudah lengkap dan sesuai data siswa/guru!');
+      showToast('Semua data absensi sudah lengkap dan sesuai data siswa/guru!');
     }
   };
 
-  const handleDeletePairedRecord = (rec: PairedDailyAttendance) => {
+  const handleDeletePairedRecord = async (rec: PairedDailyAttendance) => {
     const nameLabel = rec.studentName || `Kartu ${rec.rfidUid}`;
     if (confirm(`Apakah Anda yakin ingin menghapus log absensi tanggal ${rec.dateFormatted} untuk "${nameLabel}"?`)) {
       if (rec.recordIds && rec.recordIds.length > 0) {
-        const res = AttendanceStorage.deleteAttendanceRecordByIds(rec.recordIds);
+        const res = await AttendanceStorage.deleteAttendanceRecordByIds(rec.recordIds);
         refreshAllData();
-        showToast(`🗑️ ${res.message}`);
+        showToast(`${res.message}`);
       } else {
         const all = AttendanceStorage.getAttendanceRecords();
         const toDelete = all.filter(r => r.dateFormatted === rec.dateFormatted && ((rec.rfidUid && r.rfidUid === rec.rfidUid) || (rec.studentId && r.studentId === rec.studentId)));
         if (toDelete.length > 0) {
-          const res = AttendanceStorage.deleteAttendanceRecordByIds(toDelete.map(r => r.id));
+          const res = await AttendanceStorage.deleteAttendanceRecordByIds(toDelete.map(r => r.id));
           refreshAllData();
-          showToast(`🗑️ ${res.message}`);
+          showToast(`${res.message}`);
         }
       }
     }
@@ -884,7 +1524,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         exitEndTime: '17:00',
         lateToleranceMinutes: 0
       }));
-      showToast('🕒 Preset Jadwal Reguler dimuat! Jangan lupa klik Simpan.');
+      showToast('Preset Jadwal Reguler dimuat! Jangan lupa klik Simpan.');
     } else if (preset === 'jumat') {
       setScheduleForm(prev => ({
         ...prev,
@@ -895,7 +1535,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         exitEndTime: '16:00',
         lateToleranceMinutes: 0
       }));
-      showToast('🕌 Preset Jadwal Hari Jumat dimuat! Jangan lupa klik Simpan.');
+      showToast('Preset Jadwal Hari Jumat dimuat! Jangan lupa klik Simpan.');
     } else if (preset === 'ujian') {
       setScheduleForm(prev => ({
         ...prev,
@@ -906,7 +1546,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         exitEndTime: '16:00',
         lateToleranceMinutes: 0
       }));
-      showToast('📝 Preset Jadwal Pekan Ujian dimuat! Jangan lupa klik Simpan.');
+      showToast('Preset Jadwal Pekan Ujian dimuat! Jangan lupa klik Simpan.');
     } else if (preset === 'ramadhan') {
       setScheduleForm(prev => ({
         ...prev,
@@ -917,7 +1557,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         exitEndTime: '15:30',
         lateToleranceMinutes: 5
       }));
-      showToast('🌙 Preset Jadwal Ramadhan dimuat! Jangan lupa klik Simpan.');
+      showToast('Preset Jadwal Ramadhan dimuat! Jangan lupa klik Simpan.');
     } else if (preset === 'upacara') {
       setScheduleForm(prev => ({
         ...prev,
@@ -928,559 +1568,606 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         exitEndTime: '17:00',
         lateToleranceMinutes: 0
       }));
-      showToast('🇮🇩 Preset Upacara Bendera dimuat! Jangan lupa klik Simpan.');
+      showToast('Preset Upacara Bendera dimuat! Jangan lupa klik Simpan.');
     }
   };
 
+  // RFID Simulator & Debugging Handlers
+
+  const handleExecuteSimulatedTap = () => {
+    let targetUid = simulatorManualUid.trim().toUpperCase();
+    if (simulatorSelectedStudentId) {
+      const std = students.find(s => s.id === simulatorSelectedStudentId);
+      if (std && std.rfidUid) {
+        targetUid = std.rfidUid.trim().toUpperCase();
+      }
+    }
+
+    if (!targetUid) {
+      showToast('Pilih siswa atau masukkan nomor UID kartu RFID terlebih dahulu!');
+      return;
+    }
+
+    // Process real RFID tap logic through storage engine
+    const result = AttendanceStorage.processRfidTap(targetUid, simulatorGate);
+    
+    // Set for visual modal presentation
+    setSimulatedResultModal({
+      ...result,
+      scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
+      gateName: simulatorGate === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang'
+    });
+
+    // Add to debugging log list
+    setSimulatorLogs(prev => [
+      {
+        id: `sim-log-${Date.now()}`,
+        timestamp: new Date().toLocaleTimeString('id-ID'),
+        uid: targetUid,
+        name: result.student?.name || result.teacher?.name || 'UID Kartu Belum Terdaftar',
+        role: result.userType === 'TEACHER' ? 'Guru' : result.student ? 'Siswa' : 'Anonim',
+        gate: simulatorGate === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang',
+        status: result.status || (result.success ? 'BERHASIL' : 'DITOLAK'),
+        success: result.success,
+        reason: result.reason || result.message
+      },
+      ...prev.slice(0, 14)
+    ]);
+
+    // Refresh live records & stats
+    refreshAllData();
+  };
+
+  const menuCategories = useMemo(() => [
+    {
+      name: 'Utama',
+      categoryIcon: Building2,
+      items: [
+        { id: 'overview' as const, title: 'Ringkasan', subtitle: 'Statistik & Ringkasan Umum', icon: Building2 }
+      ]
+    },
+    {
+      name: 'Data Master',
+      categoryIcon: Users,
+      items: [
+        { id: 'students' as const, title: 'Data Siswa', subtitle: 'Kelola Siswa & NISN', icon: Users, badge: students.length },
+        { id: 'teachers' as const, title: 'Data Guru', subtitle: 'Kelola Guru & PTK', icon: UserCheck, badge: teachers.length },
+        { id: 'classes' as const, title: 'Data Kelas', subtitle: 'Kelola Rombel & Tingkat', icon: GraduationCap, badge: classes.length },
+        { id: 'alumni_archive' as const, title: 'Arsip & Alumni', subtitle: 'Siswa Lulus & Rekap TA', icon: Archive }
+      ]
+    },
+    {
+      name: 'Laporan & Rekapitulasi',
+      categoryIcon: FileSpreadsheet,
+      items: [
+        { id: 'reports' as const, title: 'Rekap Siswa', subtitle: 'Laporan Absensi Siswa', icon: FileSpreadsheet, badge: 'Excel' },
+        { id: 'monthly_matrix' as const, title: 'Rekap Matriks Bulanan Per Kelas', subtitle: 'Matriks Tanggal 1-31 Per Kelas', icon: Calendar, badge: 'Baru' },
+        { id: 'late_reports' as const, title: 'Rekap Keterlambatan', subtitle: 'Laporan Siswa Terlambat & Disiplin', icon: Clock, badge: 'Disiplin' },
+        { id: 'teacher_reports' as const, title: 'Rekap Guru', subtitle: 'Laporan Absensi Guru & PTK', icon: UserCheck, badge: 'Excel' },
+        { id: 'backup' as const, title: 'Cloud Backup', subtitle: 'Database & Restore Cloud', icon: Database, badge: 'Cloud' }
+      ]
+    },
+    {
+      name: 'Aktivitas & Log',
+      categoryIcon: Activity,
+      items: [
+        { id: 'leaderboard' as const, title: 'Urutan & Peringkat Siswa', subtitle: 'Top Terpagi & Sering Terlambat', icon: Sparkles, badge: 'Top' },
+        { id: 'teacher_leaderboard' as const, title: 'Kehadiran & Jam Kerja Guru', subtitle: 'Riwayat Hadir & Akumulasi Jam PTK', icon: Award, badge: 'Guru' },
+        { id: 'users' as const, title: 'Kelola Akun', subtitle: 'Akun Login & Hak Akses', icon: KeyRound, badge: systemUsers.length }
+      ]
+    },
+    {
+      name: 'Pengaturan',
+      categoryIcon: Sliders,
+      items: [
+        { id: 'schedule' as const, title: 'Jam Operasional & Aturan Tap', subtitle: 'Jam Masuk, Pulang, Toleransi & PIN', icon: Clock, badge: 'Jam' },
+        { id: 'announcements' as const, title: 'Kustomisasi Tampilan Kiosk', subtitle: 'Running Text & Pengumuman Kiosk', icon: Megaphone, badge: 'Kiosk' },
+        { id: 'rfid_simulator' as const, title: 'Simulator & Debugging RFID', subtitle: 'Buka Kunci Gerbang & Uji Coba Tap', icon: Radio, badge: 'Debug' }
+      ]
+    }
+  ], [students.length, teachers.length, classes.length, systemUsers.length]);
+
+  const currentTabMeta = useMemo(() => {
+    for (const cat of menuCategories) {
+      const found = cat.items.find(i => i.id === activeTab);
+      if (found) return { ...found, group: cat.name };
+    }
+    return { id: 'overview' as const, title: 'Ringkasan', subtitle: 'Statistik & Ringkasan', group: 'Utama' };
+  }, [activeTab, menuCategories]);
+
+  // Ensure active tab's parent category dropdown is open
+  useEffect(() => {
+    if (currentTabMeta.group) {
+      setOpenCategories(prev => ({
+        ...prev,
+        [currentTabMeta.group]: true
+      }));
+    }
+  }, [currentTabMeta.group]);
+
   return (
-    <div className="min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)] max-w-full overflow-x-hidden bg-slate-900 text-slate-100 p-3 sm:p-6 lg:p-8 space-y-5 sm:space-y-8">
+    <div className={`h-screen w-full max-w-full flex relative overflow-hidden transition-colors ${
+      theme === 'light' ? 'theme-light bg-[#f9f9f6] text-[#1c1917]' : 'theme-dark bg-[#121214] text-zinc-100'
+    }`}>
       
-      {/* Header Admin Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 bg-slate-800/80 border border-slate-700/80 p-4 sm:p-6 rounded-2xl sm:rounded-3xl shadow-xl">
-        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-6 h-6 sm:w-7 sm:h-7" />
+      {/* Backdrop overlay for mobile / unpinned drawer */}
+      {isSidebarOpen && !isSidebarPinned && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 bg-black/75 z-40 backdrop-blur-xs transition-opacity cursor-pointer"
+          title="Klik di luar untuk menutup menu samping"
+        />
+      )}
+
+      {/* ========================================================================= */}
+      {/* SIDEBAR PANEL KIRI: UNIFIED NAVBAR DENGAN SUB-MENU DROPDOWN              */}
+      {/* ========================================================================= */}
+      {/* ========================================================================= */}
+      {/* SIDEBAR PANEL KIRI: GOOGLE AI STUDIO STYLE MINIMALIST SIDEBAR             */}
+      {/* ========================================================================= */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#18181b] border-r border-zinc-800/80 flex flex-col transition-all duration-200 ease-in-out shadow-2xl lg:shadow-none shrink-0 ${
+          isSidebarPinned
+            ? isSidebarOpen
+              ? 'lg:relative lg:w-64 lg:shrink-0 lg:translate-x-0 translate-x-0'
+              : 'lg:relative lg:w-0 lg:shrink-0 lg:overflow-hidden lg:border-none -translate-x-full'
+            : isSidebarOpen
+              ? 'translate-x-0'
+              : '-translate-x-full'
+        }`}
+      >
+        {/* Sidebar Header with School Brand & Collapse Icon (Google AI Studio Header Style) */}
+        <div className="h-16 px-4 border-b border-zinc-800/80 flex items-center justify-between shrink-0 bg-[#18181b]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="bg-white p-1 rounded-md shrink-0 shadow-xs flex items-center justify-center">
+              <SchoolLogo size="xs" variant="full" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white tracking-tight truncate">{schedule.schoolName || 'Sistem Presensi Sekolah'}</p>
+              <p className="text-[10px] text-zinc-400 tracking-wider truncate">Panel Super Admin</p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-black text-white truncate">Panel Super Admin</h1>
-              <span className="px-2 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] sm:text-xs font-bold rounded-full">
-                KONTROL UTAMA
+
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Collapse / Close button */}
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(false)}
+              title="Ciutkan Menu Samping"
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Sidebar Body (Google AI Studio Clean Minimalist Sections) */}
+        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+          
+          {menuCategories.map((cat, catIdx) => {
+            return (
+              <div key={catIdx} className="space-y-0.5">
+                {/* Clean Uppercase Section Header (like PROJECT, USAGE & BILLING in AI Studio) */}
+                <div className="px-3 pt-2 pb-1 text-[11px] font-semibold text-zinc-400 tracking-wider uppercase">
+                  {cat.name}
+                </div>
+
+                {/* Section Menu Items */}
+                <div className="space-y-0.5">
+                  {cat.items.map((tab) => {
+                    const Icon = tab.icon;
+                    const isSelected = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveTab(tab.id);
+                          const TAB_ROUTES: Record<string, string> = {
+                            overview: '/dashboard',
+                            students: '/siswa',
+                            teachers: '/guru',
+                            classes: '/kelas',
+                            alumni_archive: '/alumni',
+                            reports: '/laporan',
+                            monthly_matrix: '/matriks-bulanan',
+                            late_reports: '/laporan/keterlambatan',
+                            teacher_reports: '/laporan/guru',
+                            backup: '/backup',
+                            leaderboard: '/peringkat-siswa',
+                            teacher_leaderboard: '/riwayat-guru',
+                            users: '/pengguna',
+                            schedule: '/pengaturan',
+                            announcements: '/pengumuman',
+                            rfid_simulator: '/simulator'
+                          };
+                          const targetRoute = TAB_ROUTES[tab.id];
+                          if (targetRoute) navigate(targetRoute);
+                          if (!isSidebarPinned || window.innerWidth < 1024) {
+                            setIsSidebarOpen(false);
+                          }
+                        }}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
+                          isSelected
+                            ? theme === 'light'
+                              ? 'bg-stone-200/80 text-stone-900 font-semibold shadow-xs'
+                              : 'bg-zinc-800 text-white font-semibold shadow-xs'
+                            : theme === 'light'
+                              ? 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
+                              : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 shrink-0 ${isSelected ? (theme === 'light' ? 'text-stone-900' : 'text-white') : (theme === 'light' ? 'text-stone-500' : 'text-zinc-400')}`} />
+                        <span className="truncate flex-1">{tab.title}</span>
+                        {tab.badge !== undefined && (
+                          <span className={`text-[10px] font-mono font-medium px-1.5 py-0.2 rounded shrink-0 ${
+                            isSelected
+                              ? theme === 'light'
+                                ? 'bg-stone-300 text-stone-900'
+                                : 'bg-zinc-700 text-white'
+                              : theme === 'light'
+                                ? 'bg-stone-100 text-stone-600 border border-stone-200'
+                                : 'bg-zinc-800/80 text-zinc-400'
+                          }`}>
+                            {tab.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Standalone Quick Links (like Changelog ↗ in AI Studio) */}
+          <div className="pt-3 border-t border-zinc-800/80 space-y-1">
+            <div className="px-3 pb-1 text-[11px] font-semibold text-zinc-400 tracking-wider uppercase">
+              Aksi Cepat
+            </div>
+
+            {onOpenKioskMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenKioskMode();
+                  if (!isSidebarPinned) setIsSidebarOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 truncate">
+                  <Monitor className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="truncate">Layar Kiosk (Tap Siswa)</span>
+                </div>
+                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+              </button>
+            )}
+
+            {onOpenManualCheckin && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenManualCheckin();
+                  if (!isSidebarPinned) setIsSidebarOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 truncate">
+                  <Sliders className="w-4 h-4 text-zinc-400 shrink-0" />
+                  <span className="truncate">Input Absensi Manual</span>
+                </div>
+                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsAcademicRolloverModalOpen(true);
+                if (!isSidebarPinned) setIsSidebarOpen(false);
+              }}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 truncate">
+                <GraduationCap className="w-4 h-4 text-amber-400 shrink-0" />
+                <span className="truncate">Kenaikan Kelas & TA Baru</span>
+              </div>
+              <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+            </button>
+
+            {/* Layar Penuh (Fullscreen) Quick Action */}
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+              title={isFullscreen ? 'Keluar dari Mode Layar Penuh (Esc)' : 'Aktifkan Mode Layar Penuh'}
+            >
+              <div className="flex items-center gap-2.5 truncate">
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4 text-purple-400 shrink-0" />
+                ) : (
+                  <Maximize2 className="w-4 h-4 text-purple-400 shrink-0" />
+                )}
+                <span className="truncate">{isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh (Fullscreen)'}</span>
+              </div>
+              <span className="text-[10px] text-zinc-400 font-mono shrink-0">{isFullscreen ? 'ESC' : 'F11'}</span>
+            </button>
+
+            {/* Mode Tema (Dark / Light Mode Toggle) */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
+                theme === 'light'
+                  ? 'text-slate-700 hover:text-slate-950 hover:bg-slate-100'
+                  : 'text-zinc-400 hover:text-white hover:bg-zinc-800/40'
+              }`}
+              title={theme === 'dark' ? 'Ganti ke Mode Terang (Light Mode)' : 'Ganti ke Mode Gelap (Dark Mode)'}
+            >
+              <div className="flex items-center gap-2.5 truncate">
+                {theme === 'dark' ? (
+                  <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+                ) : (
+                  <Moon className="w-4 h-4 text-indigo-500 shrink-0" />
+                )}
+                <span className="truncate">Mode Tema</span>
+              </div>
+              <span className={`text-[10px] font-mono font-medium px-2 py-0.5 rounded-full shrink-0 border transition-all ${
+                theme === 'light'
+                  ? 'bg-amber-100 text-amber-800 border-amber-300'
+                  : 'bg-zinc-800 text-zinc-300 border-zinc-700/60'
+              }`}>
+                {theme === 'light' ? 'Terang' : 'Gelap'}
+              </span>
+            </button>
+          </div>
+
+        </div>
+
+        {/* Sidebar Bottom Footer: User Account Widget (Google AI Studio Style with PRO/ADMIN badge) */}
+        <div className={`p-3 border-t shrink-0 ${theme === 'light' ? 'border-stone-200 bg-stone-50' : 'border-zinc-800/80 bg-[#161618]'}`}>
+          <div className={`p-2.5 rounded-sm border flex items-center justify-between gap-2 shadow-xs ${theme === 'light' ? 'bg-white border-stone-200' : 'bg-zinc-900/90 border-zinc-800'}`}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className={`w-8 h-8 rounded-sm flex items-center justify-center shrink-0 font-mono font-bold text-xs border ${
+                theme === 'light'
+                  ? 'bg-stone-100 text-stone-700 border-stone-300'
+                  : 'bg-zinc-800 text-zinc-200 border-zinc-700'
+              }`}>
+                {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'A'}
+              </div>
+              <div className="min-w-0">
+                <p className={`text-xs font-semibold truncate ${theme === 'light' ? 'text-stone-900' : 'text-zinc-200'}`}>{currentUser?.name || 'Super Administrator'}</p>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className={`px-1.5 py-0.2 text-[9px] font-bold tracking-wider rounded border uppercase ${
+                    theme === 'light'
+                      ? 'bg-stone-100 text-stone-700 border-stone-200'
+                      : 'bg-zinc-800 text-zinc-300 border-zinc-700/60'
+                  }`}>
+                    {currentUser?.role === 'admin' ? 'ADMIN' : currentUser?.role?.toUpperCase() || 'ADMIN'}
+                  </span>
+                  <span className={`text-[10px] font-mono ${theme === 'light' ? 'text-stone-400' : 'text-zinc-500'}`}>TA 26/27</span>
+                </div>
+              </div>
+            </div>
+
+            {onLogout && (
+              <button
+                type="button"
+                onClick={() => {
+                  AttendanceStorage.logoutCurrentUser();
+                  onLogout();
+                }}
+                className="p-1.5 text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer shrink-0"
+                title="Keluar dari Akun (Logout)"
+                aria-label="Keluar dari Akun"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      {/* ========================================================================= */}
+      {/* MAIN VIEWPORT CONTAINER                                                  */}
+      {/* ========================================================================= */}
+      <div className={`flex-1 min-w-0 flex flex-col h-screen overflow-y-auto ${theme === 'light' ? 'bg-[#f9f9f6]' : 'bg-[#131314]'}`}>
+        
+        {/* TOP HEADER BAR (GOOGLE AI STUDIO STYLE: HAMBURGER, BOLD TITLE, STATUS PILL) */}
+        <header className={`sticky top-0 z-30 h-16 backdrop-blur-xs border-b px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 ${
+          theme === 'light' ? 'bg-[#fbfbf9]/95 border-stone-200' : 'bg-[#18181b]/95 border-zinc-800'
+        }`}>
+          {/* Left: Hamburger & Large Bold Page Title with Inline Status Pill */}
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={toggleSidebarOpen}
+              title={isSidebarOpen && isSidebarPinned ? 'Collapse Menu Samping' : 'Buka Menu Samping'}
+              className={`p-2 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                theme === 'light'
+                  ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-600 hover:text-stone-900'
+                  : 'bg-zinc-900 border-zinc-800 hover:bg-zinc-800 text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-2.5 min-w-0">
+              <h1 className={`text-xl font-bold tracking-tight truncate ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>
+                {currentTabMeta.title}
+              </h1>
+              <div className="hidden sm:flex items-center gap-2 text-xs shrink-0 font-medium">
+                <span className={`font-semibold ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>{schedule.schoolName || 'Sistem Presensi Sekolah'}</span>
+                <span aria-hidden="true" className={theme === 'light' ? 'text-stone-400' : 'text-zinc-600'}>/</span>
+                <span className={`font-mono ${theme === 'light' ? 'text-stone-500' : 'text-zinc-400'}`}>TA 2026/2027</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Clean minimal action buttons */}
+          <div className="flex items-center gap-3 shrink-0">
+            {onOpenKioskMode && (
+              <button
+                type="button"
+                onClick={onOpenKioskMode}
+                className="hidden md:flex items-center gap-1.5 px-3 py-1.5 text-xs text-zinc-300 hover:text-white font-medium hover:bg-zinc-800 rounded-sm transition-colors cursor-pointer border border-zinc-800"
+                title="Buka Layar Kiosk RFID Tap"
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                <span>Layar Kiosk</span>
+                <ArrowUpRight className="w-3 h-3 text-zinc-500" />
+              </button>
+            )}
+
+            {/* Cloud Sync Status chip */}
+            <div
+              onClick={() => {
+                if (onOpenOfflineModal) onOpenOfflineModal();
+                else setIsOfflineModalOpen(true);
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium border cursor-pointer transition-colors ${
+                syncSummary.isOnline && syncSummary.pendingQueueCount === 0
+                  ? 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
+                  : 'bg-amber-950/40 text-amber-300 border-amber-500/30'
+              }`}
+              title="Pusat Sinkronisasi Database"
+            >
+              <span className={`w-1.5 h-1.5 rounded-xs ${syncSummary.isOnline ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+              <span className="hidden sm:inline text-[11px] text-zinc-300 font-mono">
+                {syncSummary.isOnline ? 'Cloud Synced' : 'Offline'}
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5 sm:mt-1">
-              Pengelolaan Data Siswa & NISN, Pengaturan Waktu & Jadwal, serta Download Rekap Data Absensi Harian, Mingguan, & Bulanan.
-            </p>
           </div>
-        </div>
+        </header>
 
-        <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
-          {onOpenKioskMode && (
-            <button
-              onClick={onOpenKioskMode}
-              className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-black rounded-xl shadow-lg hover:shadow-blue-500/20 transition-all cursor-pointer border border-blue-400/30 shrink-0"
-              title="Buka Layar Utama Kiosk Tap RFID Pelajar"
-            >
-              <Sparkles className="w-4 h-4 text-amber-300" />
-              <span>🖥️ Buka Mode Kiosk</span>
-            </button>
+        {/* Content Body */}
+        <div key={activeTab} className="p-3 sm:p-6 lg:p-8 space-y-5 sm:space-y-8 flex-1 animate-view-fade">
+          {/* Header Admin Banner (Shown on Overview) */}
+          {activeTab === 'overview' && (
+            <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 shadow-sm">
+              <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight truncate">Panel Super Admin</h2>
+                    <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded text-[10px] font-mono font-bold">
+                      KONTROL UTAMA
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    Pengelolaan Data Siswa & NISN, Pengaturan Waktu & Jadwal, serta Download Rekap Data Absensi Harian, Mingguan, & Bulanan.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
+                <span className="px-2.5 py-1 bg-zinc-900 text-zinc-300 border border-zinc-800 rounded-lg text-xs font-mono">
+                  TA 2026/2027
+                </span>
+              </div>
+            </div>
           )}
 
-          <button
-            onClick={refreshAllData}
-            className="p-2.5 bg-slate-700 hover:bg-slate-600 text-slate-300 hover:text-white rounded-xl transition-colors border border-slate-600 shrink-0"
-            title="Refresh Data Admin"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* ADMIN NAVIGATION: RESPONSIVE DESKTOP & MOBILE WITH PAGINATION & HAMBURGER */}
-      {(() => {
-        const tabList: { id: typeof activeTab; title: string; subtitle: string; group: string; icon: any; badge?: string | number }[] = [
-          { id: 'overview', title: 'Ringkasan', subtitle: 'Statistik & Ringkasan Umum', group: 'Utama', icon: Building2 },
-          { id: 'students', title: 'Data Siswa', subtitle: 'Kelola Siswa & NISN', group: 'Data Master', icon: Users, badge: students.length },
-          { id: 'teachers', title: 'Data Guru', subtitle: 'Kelola Guru & PTK', group: 'Data Master', icon: UserCheck, badge: teachers.length },
-          { id: 'classes', title: 'Data Kelas', subtitle: 'Kelola Rombel & Tingkat', group: 'Data Master', icon: GraduationCap, badge: classes.length },
-          { id: 'schedule', title: 'Jadwal & Aturan', subtitle: 'Aturan Jam Masuk & Pulang', group: 'Pengaturan', icon: Clock },
-          { id: 'reports', title: 'Rekap Siswa', subtitle: 'Laporan Absensi Siswa', group: 'Laporan', icon: FileSpreadsheet, badge: 'Excel' },
-          { id: 'discipline_reports', title: 'Rapor Disiplin', subtitle: 'Rapor Presensi & Skor Siswa', group: 'Laporan', icon: Award, badge: 'Rapor' },
-          { id: 'teacher_reports', title: 'Rekap Guru', subtitle: 'Laporan Absensi Guru & PTK', group: 'Laporan', icon: UserCheck, badge: 'Excel' },
-          { id: 'backup', title: 'Cloud Backup', subtitle: 'Database & Restore Cloud', group: 'Laporan', icon: Database, badge: 'Cloud' },
-          { id: 'leaderboard', title: 'Urutan Datang', subtitle: 'Peringkat Kedatangan Hari Ini', group: 'Aktivitas', icon: Sparkles, badge: arrivalRankingToday.length },
-          { id: 'announcements', title: 'Running Text', subtitle: 'Pengumuman Teks Berjalan', group: 'Pengaturan', icon: Megaphone }
-        ];
-
-        const currentIndex = tabList.findIndex(t => t.id === activeTab);
-        const currentItem = tabList[currentIndex] || tabList[0];
-
-        const goToPrevTab = () => {
-          const prevIdx = (currentIndex - 1 + tabList.length) % tabList.length;
-          setActiveTab(tabList[prevIdx].id);
-          setOpenMenuDropdown(null);
-        };
-
-        const goToNextTab = () => {
-          const nextIdx = (currentIndex + 1) % tabList.length;
-          setActiveTab(tabList[nextIdx].id);
-          setOpenMenuDropdown(null);
-        };
-
-        return (
-          <div className="w-full space-y-3">
-            
-            {/* MOBILE NAVIGATION BAR (HAMBURGER & PAGINATION) */}
-            <div className="md:hidden bg-slate-800/95 border border-slate-700/80 rounded-2xl p-3 shadow-lg space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 flex items-center justify-center shrink-0">
-                    <currentItem.icon className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-xs font-black text-white truncate">{currentItem.title}</p>
-                      {currentItem.badge !== undefined && (
-                        <span className="px-1.5 py-0.2 bg-indigo-500/20 text-indigo-300 text-[10px] font-mono rounded font-bold shrink-0">
-                          {currentItem.badge}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[10px] text-slate-400 truncate">{currentItem.subtitle}</p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setIsMobileAdminNavOpen(!isMobileAdminNavOpen)}
-                  className="flex items-center gap-1 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-xl text-xs font-bold shrink-0 transition-colors border border-slate-600 cursor-pointer"
-                >
-                  <Menu className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Pilih Menu</span>
-                </button>
-              </div>
-
-              {/* Mobile Pagination Bar */}
-              <div className="flex items-center justify-between pt-2 border-t border-slate-700/60 text-xs">
-                <button
-                  onClick={goToPrevTab}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-slate-900/80 hover:bg-slate-900 text-slate-300 rounded-lg text-xs font-bold border border-slate-700/60 cursor-pointer transition-colors"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  <span>Sebelumnya</span>
-                </button>
-
-                <div className="flex items-center gap-1">
-                  <span className="text-[11px] font-semibold text-slate-400">
-                    {currentIndex + 1} / {tabList.length}
-                  </span>
-                </div>
-
-                <button
-                  onClick={goToNextTab}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-slate-900/80 hover:bg-slate-900 text-slate-300 rounded-lg text-xs font-bold border border-slate-700/60 cursor-pointer transition-colors"
-                >
-                  <span>Berikutnya</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Mobile Drawer / Categorized Menu List */}
-              {isMobileAdminNavOpen && (
-                <div className="mt-3 pt-3 border-t border-slate-700/80 space-y-3 animate-in fade-in zoom-in-95 duration-150">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Semua Menu Admin</span>
-                    <button
-                      onClick={() => setIsMobileAdminNavOpen(false)}
-                      className="text-xs text-slate-400 hover:text-white cursor-pointer"
-                    >
-                      ✕ Tutup
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {tabList.map(tab => {
-                      const Icon = tab.icon;
-                      const isSelected = activeTab === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          onClick={() => {
-                            setActiveTab(tab.id);
-                            setIsMobileAdminNavOpen(false);
-                            setOpenMenuDropdown(null);
-                          }}
-                          className={`flex items-center gap-2 p-2 rounded-xl text-left transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-indigo-600 text-white font-black shadow-md'
-                              : 'bg-slate-900/80 text-slate-300 hover:bg-slate-900 border border-slate-700/40 text-xs font-semibold'
-                          }`}
-                        >
-                          <Icon className={`w-4 h-4 shrink-0 ${isSelected ? 'text-white' : 'text-indigo-400'}`} />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs">{tab.title}</p>
-                            {tab.badge !== undefined && (
-                              <span className={`text-[9px] font-mono ${isSelected ? 'text-indigo-100' : 'text-slate-400'}`}>
-                                {tab.badge}
-                              </span>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* DESKTOP / TABLET NAVIGATION (CLEAN & CONSOLIDATED WITH DROPDOWNS) */}
-            <div className="hidden md:flex flex-wrap lg:flex-nowrap items-center justify-center mx-auto gap-2 bg-slate-800/90 p-1.5 rounded-2xl border border-slate-700/80 shadow-md max-w-full w-fit">
-              
-              {/* 1. Ringkasan & Stats */}
-              <button
-                onClick={() => {
-                  setActiveTab('overview');
-                  setOpenMenuDropdown(null);
-                }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                  activeTab === 'overview'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
-                }`}
-              >
-                <Building2 className="w-4 h-4" />
-                <span>Ringkasan</span>
-              </button>
-
-              {/* 2. DROPDOWN: KELOLA DATA MASTER (Siswa, Guru & Kelas) */}
-              <div className="relative shrink-0">
-                <button
-                  onClick={() => setOpenMenuDropdown(openMenuDropdown === 'master' ? null : 'master')}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    activeTab === 'students' || activeTab === 'teachers' || activeTab === 'classes'
-                      ? 'bg-indigo-600 text-white shadow-md'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
-                  }`}
-                >
-                  <Users className="w-4 h-4 text-indigo-300" />
-                  <span>
-                    {activeTab === 'classes' ? 'Data Kelas' : activeTab === 'teachers' ? 'Data Guru' : activeTab === 'students' ? 'Data Siswa' : 'Data Master'}
-                  </span>
-                  <span className="px-1.5 py-0.2 text-[10px] bg-slate-900/60 text-indigo-300 rounded-md font-mono">
-                    {students.length + teachers.length}
-                  </span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openMenuDropdown === 'master' ? 'rotate-180 text-white' : 'text-slate-400'}`} />
-                </button>
-
-                {/* Master Data Dropdown Popup Menu */}
-                {openMenuDropdown === 'master' && (
-                  <>
-                    <div 
-                      className="fixed inset-0 z-40" 
-                      onClick={() => setOpenMenuDropdown(null)} 
-                    />
-                    <div className="absolute left-0 mt-2 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl z-50 p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-150">
-                      <div className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-800">
-                        Pengelolaan Data Master
-                      </div>
-
-                      <button
-                        onClick={() => {
-                          setActiveTab('students');
-                          setOpenMenuDropdown(null);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                          activeTab === 'students'
-                            ? 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/40'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Users className="w-4 h-4 text-indigo-400" />
-                          <span>Data Siswa & NISN</span>
-                        </div>
-                        <span className="px-2 py-0.5 bg-slate-800 text-slate-300 rounded-md text-[10px] font-mono">
-                          {students.length} Siswa
-                        </span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setActiveTab('teachers');
-                          setOpenMenuDropdown(null);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                          activeTab === 'teachers'
-                            ? 'bg-purple-600/30 text-purple-300 border border-purple-500/40'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <UserCheck className="w-4 h-4 text-purple-400" />
-                          <span>Data Guru & PTK</span>
-                        </div>
-                        <span className="px-2 py-0.5 bg-purple-950/60 text-purple-300 border border-purple-900/60 rounded-md text-[10px] font-mono">
-                          {teachers.length} Guru
-                        </span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setActiveTab('classes');
-                          setOpenMenuDropdown(null);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                          activeTab === 'classes'
-                            ? 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/40'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <GraduationCap className="w-4 h-4 text-emerald-400" />
-                          <span>Master Data Kelas</span>
-                        </div>
-                        <span className="px-2 py-0.5 bg-slate-800 text-slate-300 rounded-md text-[10px] font-mono">
-                          {classes.length} Kelas
-                        </span>
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* 3. Aturan Waktu & Jadwal */}
-              <button
-                onClick={() => {
-                  setActiveTab('schedule');
-                  setOpenMenuDropdown(null);
-                }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                  activeTab === 'schedule'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
-                }`}
-              >
-                <Clock className="w-4 h-4" />
-                <span>Jadwal & Aturan</span>
-              </button>
-
-              {/* 4. DROPDOWN: REKAP & DATABASE (Laporan & Cloud Backup) */}
-              <div className="relative shrink-0">
-                <button
-                  onClick={() => setOpenMenuDropdown(openMenuDropdown === 'reports_db' ? null : 'reports_db')}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    activeTab === 'reports' || activeTab === 'discipline_reports' || activeTab === 'teacher_reports' || activeTab === 'backup'
-                      ? 'bg-indigo-600 text-white shadow-md'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
-                  }`}
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
-                  <span>
-                    {activeTab === 'backup' ? 'Backup & Database' : activeTab === 'discipline_reports' ? 'Rapor Disiplin' : activeTab === 'teacher_reports' ? 'Rekap Guru' : activeTab === 'reports' ? 'Rekap Siswa' : 'Rekap & Data'}
-                  </span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openMenuDropdown === 'reports_db' ? 'rotate-180 text-white' : 'text-slate-400'}`} />
-                </button>
-
-                {/* Reports & Backup Dropdown Popup Menu */}
-                {openMenuDropdown === 'reports_db' && (
-                  <>
-                    <div 
-                      className="fixed inset-0 z-40" 
-                      onClick={() => setOpenMenuDropdown(null)} 
-                    />
-                    <div className="absolute left-0 mt-2 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl z-50 p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-150">
-                      <div className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-800">
-                        Laporan & Manajemen Data
-                      </div>
-
-                      <button
-                        onClick={() => {
-                          setActiveTab('reports');
-                          setOpenMenuDropdown(null);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                          activeTab === 'reports'
-                            ? 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/40'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-                          <span>Rekapitulasi Siswa</span>
-                        </div>
-                        <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[10px] font-bold rounded">
-                          Excel/PDF
-                        </span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setActiveTab('discipline_reports');
-                          setOpenMenuDropdown(null);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                          activeTab === 'discipline_reports'
-                            ? 'bg-amber-600/30 text-amber-300 border border-amber-500/40'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Award className="w-4 h-4 text-amber-400" />
-                          <span>Rapor Kedisiplinan Siswa</span>
-                        </div>
-                        <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[10px] font-bold rounded">
-                          Rapor/Nilai
-                        </span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setActiveTab('teacher_reports');
-                          setOpenMenuDropdown(null);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                          activeTab === 'teacher_reports'
-                            ? 'bg-purple-600/30 text-purple-300 border border-purple-500/40'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <UserCheck className="w-4 h-4 text-purple-400" />
-                          <span>Rekapitulasi Guru & PTK</span>
-                        </div>
-                        <span className="px-1.5 py-0.5 bg-purple-500/20 text-purple-300 text-[10px] font-bold rounded">
-                          Excel/PDF
-                        </span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setActiveTab('backup');
-                          setOpenMenuDropdown(null);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                          activeTab === 'backup'
-                            ? 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/40'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Database className="w-4 h-4 text-amber-400" />
-                          <span>Backup & Database Cloud</span>
-                        </div>
-                        <span className="px-1.5 py-0.5 bg-indigo-500/20 text-indigo-300 text-[10px] font-bold rounded flex items-center gap-1">
-                          <span className="w-1 h-1 rounded-full bg-emerald-400" /> Cloud
-                        </span>
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* 5. Urutan Kedatangan */}
-              <button
-                onClick={() => {
-                  setActiveTab('leaderboard');
-                  setOpenMenuDropdown(null);
-                }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                  activeTab === 'leaderboard'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
-                }`}
-              >
-                <Sparkles className="w-4 h-4 text-amber-300" />
-                <span>Urutan Datang</span>
-                {arrivalRankingToday.length > 0 && (
-                  <span className="px-1.5 py-0.2 text-[10px] bg-amber-500/20 text-amber-300 font-bold rounded-md">
-                    {arrivalRankingToday.length}
-                  </span>
-                )}
-              </button>
-
-              {/* 6. Running Text */}
-              <button
-                onClick={() => {
-                  setActiveTab('announcements');
-                  setOpenMenuDropdown(null);
-                }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                  activeTab === 'announcements'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
-                }`}
-              >
-                <Megaphone className="w-4 h-4" />
-                <span>Running Text</span>
-              </button>
-
-            </div>
-          </div>
-        );
-      })()}
 
       {/* ========================================================================= */}
       {/* TAB 1: OVERVIEW & STATS */}
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             
-            <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl">
-              <div className="flex items-center justify-between text-indigo-400 mb-2">
+            <div className="card-container">
+              <div className={`flex items-center justify-between mb-2 ${theme === 'light' ? 'text-stone-600' : 'text-slate-300'}`}>
                 <span className="text-xs font-bold uppercase tracking-wider">Total Siswa</span>
-                <Users className="w-5 h-5" />
+                <Users className="w-5 h-5 text-emerald-500" />
               </div>
-              <p className="text-3xl font-black text-white">{students.length}</p>
-              <p className="text-xs text-slate-400 mt-1">Siswa terdaftar ({classes.length} Kelas)</p>
+              <p className={`text-3xl font-bold font-mono tabular-nums ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>{students.length}</p>
+              <p className={`text-xs mt-1 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>Siswa terdaftar ({classes.length} Kelas)</p>
             </div>
 
-            <div className="bg-slate-800/80 border border-purple-500/30 rounded-3xl p-6 shadow-xl">
-              <div className="flex items-center justify-between text-purple-400 mb-2">
+            <div className="card-container">
+              <div className={`flex items-center justify-between mb-2 ${theme === 'light' ? 'text-stone-600' : 'text-slate-300'}`}>
                 <span className="text-xs font-bold uppercase tracking-wider">Guru & PTK</span>
-                <UserCheck className="w-5 h-5" />
+                <UserCheck className="w-5 h-5 text-emerald-500" />
               </div>
-              <p className="text-3xl font-black text-purple-300">{teachers.length}</p>
-              <p className="text-xs text-slate-400 mt-1">Tenaga pendidik & kependidikan</p>
+              <p className={`text-3xl font-bold font-mono tabular-nums ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>{teachers.length}</p>
+              <p className={`text-xs mt-1 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>Tenaga pendidik & kependidikan</p>
             </div>
 
-            <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl">
-              <div className="flex items-center justify-between text-emerald-400 mb-2">
+            <div className={`card-container ${theme === 'light' ? 'border-emerald-500/40 bg-emerald-50/30' : 'border-emerald-500/30'}`}>
+              <div className="flex items-center justify-between text-emerald-600 mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider">Jam Masuk</span>
-                <Clock className="w-5 h-5" />
+                <Clock className="w-5 h-5 text-emerald-600" />
               </div>
-              <p className="text-2xl font-black text-emerald-400">{schedule.entryStartTime} - {schedule.entryDeadlineTime}</p>
-              <p className="text-xs text-slate-400 mt-1">Batas telat: {schedule.entryDeadlineTime} WIB</p>
+              <p className="text-2xl font-bold font-mono tabular-nums text-emerald-600">{schedule.entryStartTime} - {schedule.entryDeadlineTime}</p>
+              <p className={`text-xs mt-1 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>Batas telat: {schedule.entryDeadlineTime} WIB</p>
             </div>
 
-            <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl">
-              <div className="flex items-center justify-between text-blue-400 mb-2">
+            <div className="card-container">
+              <div className={`flex items-center justify-between mb-2 ${theme === 'light' ? 'text-stone-600' : 'text-slate-300'}`}>
                 <span className="text-xs font-bold uppercase tracking-wider">Cooldown Tap</span>
-                <Sliders className="w-5 h-5" />
+                <Sliders className={`w-5 h-5 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`} />
               </div>
-              <p className="text-3xl font-black text-blue-400">{schedule.cooldownSeconds} dtk</p>
-              <p className="text-xs text-slate-400 mt-1">Pencegahan double absensi</p>
+              <p className={`text-3xl font-bold font-mono tabular-nums ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>
+                {schedule.cooldownSeconds ?? schedule.antiSpamCooldownSeconds ?? 60} dtk
+              </p>
+              <p className={`text-xs mt-1 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>Pencegahan double absensi ({schedule.cooldownSeconds ?? schedule.antiSpamCooldownSeconds ?? 60} detik)</p>
             </div>
 
           </div>
 
+          {/* 7-DAY ATTENDANCE TREND STACKED BAR CHART */}
+          <WeeklyAttendanceBarChart records={attendanceRecords} students={students} />
+
           {/* Quick Actions Card */}
-          <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl space-y-4">
-            <h3 className="text-base font-extrabold text-white">Akses Cepat Pengelolaan</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="card-container space-y-4">
+            <h3 className={`text-sm font-bold tracking-tight uppercase ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>Akses Cepat Pengelolaan</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
               <button
                 onClick={() => setActiveTab('students')}
-                className="p-4 bg-slate-900 hover:bg-slate-700/60 border border-slate-700 rounded-2xl text-left transition-all group cursor-pointer"
+                className={`card-container-compact text-left transition-all group cursor-pointer ${theme === 'light' ? 'hover:border-stone-400 hover:bg-stone-50' : 'hover:border-slate-600'}`}
               >
-                <Users className="w-6 h-6 text-indigo-400 mb-2 group-hover:scale-110 transition-transform" />
-                <p className="font-extrabold text-white text-xs">Kelola Data Siswa & NISN</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">Filter, sort, tambah, & bulk import siswa</p>
+                <Users className="w-5 h-5 text-emerald-500 mb-2" />
+                <p className={`font-bold text-xs ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>Data Siswa & NISN</p>
+                <p className={`text-[11px] mt-0.5 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>Filter, tambah, & bulk import siswa</p>
               </button>
 
               <button
                 onClick={() => setActiveTab('teachers')}
-                className="p-4 bg-slate-900 hover:bg-slate-700/60 border border-purple-500/40 rounded-2xl text-left transition-all group cursor-pointer"
+                className={`card-container-compact text-left transition-all group cursor-pointer ${theme === 'light' ? 'hover:border-stone-400 hover:bg-stone-50' : 'hover:border-slate-600'}`}
               >
-                <UserCheck className="w-6 h-6 text-purple-400 mb-2 group-hover:scale-110 transition-transform" />
-                <p className="font-extrabold text-white text-xs">Kelola Data Guru & PTK</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">NIP, Jabatan, kartu RFID & import data</p>
+                <UserCheck className="w-5 h-5 text-emerald-500 mb-2" />
+                <p className={`font-bold text-xs ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>Data Guru & PTK</p>
+                <p className={`text-[11px] mt-0.5 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>NIP, Jabatan, & kartu RFID</p>
               </button>
 
               <button
-                onClick={() => setActiveTab('teacher_reports')}
-                className="p-4 bg-slate-900 hover:bg-slate-700/60 border border-purple-500/40 rounded-2xl text-left transition-all group cursor-pointer"
+                onClick={() => setActiveTab('users')}
+                className={`card-container-compact text-left transition-all group cursor-pointer ${theme === 'light' ? 'hover:border-stone-400 hover:bg-stone-50' : 'hover:border-slate-600'}`}
               >
-                <FileSpreadsheet className="w-6 h-6 text-purple-400 mb-2 group-hover:scale-110 transition-transform" />
-                <p className="font-extrabold text-white text-xs">Rekap Laporan Guru</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">Detail tap waktu masuk & pulang Excel/CSV</p>
+                <KeyRound className="w-5 h-5 text-emerald-500 mb-2" />
+                <p className={`font-bold text-xs ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>Kelola Akun Login</p>
+                <p className={`text-[11px] mt-0.5 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>CRUD akun Admin & Guru Piket</p>
               </button>
 
               <button
                 onClick={() => setActiveTab('reports')}
-                className="p-4 bg-slate-900 hover:bg-slate-700/60 border border-slate-700 rounded-2xl text-left transition-all group cursor-pointer"
+                className={`card-container-compact text-left transition-all group cursor-pointer ${theme === 'light' ? 'hover:border-stone-400 hover:bg-stone-50' : 'hover:border-slate-600'}`}
               >
-                <FileSpreadsheet className="w-6 h-6 text-emerald-400 mb-2 group-hover:scale-110 transition-transform" />
-                <p className="font-extrabold text-white text-xs">Rekap Laporan Siswa</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">Laporan Harian, Mingguan, & Bulanan</p>
+                <FileSpreadsheet className="w-5 h-5 text-emerald-500 mb-2" />
+                <p className={`font-bold text-xs ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>Rekap Siswa</p>
+                <p className={`text-[11px] mt-0.5 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>Laporan Harian, Mingguan, Bulanan</p>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('teacher_reports')}
+                className={`card-container-compact text-left transition-all group cursor-pointer ${theme === 'light' ? 'hover:border-stone-400 hover:bg-stone-50' : 'hover:border-slate-600'}`}
+              >
+                <FileSpreadsheet className="w-5 h-5 text-emerald-500 mb-2" />
+                <p className={`font-bold text-xs ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>Rekap Guru & PTK</p>
+                <p className={`text-[11px] mt-0.5 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>Tap masuk & pulang Excel/CSV</p>
               </button>
             </div>
           </div>
@@ -1491,124 +2178,237 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* TAB 2: KELOLA DATA SISWA (WITH ADVANCED SORT & FILTER) */}
       {/* ========================================================================= */}
       {activeTab === 'students' && (
-        <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl space-y-6">
-          
-          {/* Sub-tab Switcher: Data Master (Siswa <-> Guru <-> Kelas) */}
-          <div className="flex flex-wrap items-center gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 w-fit">
-            <button
-              type="button"
-              onClick={() => setActiveTab('students')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer bg-indigo-600 text-white shadow-md"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Data Siswa & NISN ({students.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('teachers')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800"
-            >
-              <UserCheck className="w-3.5 h-3.5 text-purple-400" />
-              <span>Data Guru & PTK ({teachers.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('classes')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Master Data Kelas ({classes.length})</span>
-            </button>
-          </div>
+        <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-5 sm:p-6 space-y-6 shadow-lg">
 
           {/* Action Top Bar */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-700/80 pb-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
             <div>
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                <Users className="w-5 h-5 text-indigo-400" />
+                <Users className="w-5 h-5 text-emerald-400" />
                 <span>Kelola Data Siswa & RFID</span>
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Total <strong className="text-indigo-300">{students.length}</strong> siswa terdaftar. Menampilkan <strong className="text-white">{filteredAndSortedStudents.length}</strong> siswa sesuai filter.
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Total <strong className="text-emerald-400 font-mono">{students.length}</strong> siswa terdaftar. Menampilkan <strong className="text-white font-mono">{filteredAndSortedStudents.length}</strong> siswa sesuai filter.
               </p>
             </div>
 
-            {/* Action Buttons */}
+            {/* Action Buttons: Clean, Grouped & Charcoal Aesthetic */}
             <div className="flex flex-wrap items-center gap-2">
               {selectedStudentIds.length > 0 && (
                 <button
+                  type="button"
                   onClick={handleBulkDeleteSelected}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-black text-xs rounded-xl shadow-lg transition-all cursor-pointer border border-rose-400/30 animate-pulse"
+                  className="flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-lg shadow-sm transition-all cursor-pointer border border-rose-500/40"
                   title="Hapus massal siswa yang dicentang"
                 >
-                  <Trash2 className="w-4 h-4" />
-                  <span>Hapus ({selectedStudentIds.length}) Terpilih</span>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus ({selectedStudentIds.length})</span>
                 </button>
               )}
 
+              {/* 1. Primary Highlighted CTA: + Siswa Baru */}
               <button
-                onClick={handleClearAllStudents}
-                className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-rose-950/60 text-rose-400 font-bold text-xs rounded-xl border border-rose-500/30 transition-all cursor-pointer"
-                title="Hapus seluruh data siswa jika terjadi kesalahan impor total"
-              >
-                <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                <span>Reset Total</span>
-              </button>
-
-              <button
-                onClick={() => setIsMifareGuideOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs rounded-xl border border-amber-500/30 transition-all cursor-pointer shadow-sm"
-                title="Petunjuk cara daftarkan/hubungkan kartu fisik MIFARE ke data siswa"
-              >
-                <HelpCircle className="w-4 h-4 text-amber-400" />
-                <span>Panduan MIFARE</span>
-              </button>
-
-              <button
-                onClick={() => setIsMifareScannerOpen(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs rounded-xl shadow-md transition-all cursor-pointer border border-amber-300"
-                title="Buka Mode Live Detector / Pengenalan Kartu MIFARE 13.56 MHz"
-              >
-                <Scan className="w-4 h-4 text-slate-950" />
-                <span>Pengenalan MIFARE</span>
-              </button>
-
-              <button
-                onClick={() => setIsBulkImportOpen(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs rounded-xl shadow-md transition-all cursor-pointer border border-blue-400/30"
-                title="Import Massal Data Siswa & Kartu RFID dari CSV/Excel"
-              >
-                <Database className="w-4 h-4 text-amber-300" />
-                <span>Bulk Import & RFID</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  downloadStudentCsvTemplate();
-                  showToast('📄 Template CSV Data Siswa & NISN Berhasil Diunduh!');
-                }}
-                className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs rounded-xl border border-amber-500/30 transition-all cursor-pointer shadow-sm"
-                title="Download Template Format CSV untuk Import Data Siswa"
-              >
-                <Download className="w-4 h-4 text-amber-400" />
-                <span>Template CSV</span>
-              </button>
-
-              <button
+                type="button"
                 onClick={openAddStudentModal}
-                className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md transition-all cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg shadow-sm transition-all cursor-pointer border border-emerald-500/50"
               >
                 <Plus className="w-4 h-4" />
                 <span>+ Siswa Baru</span>
               </button>
+
+              {/* 2. Secondary CTA: Bulk Import & RFID */}
+              <button
+                type="button"
+                onClick={() => setIsBulkImportOpen(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-semibold text-xs rounded-lg border border-zinc-700/80 transition-all cursor-pointer shadow-xs"
+                title="Import Massal Data Siswa & Kartu RFID dari CSV/Excel"
+              >
+                <Database className="w-3.5 h-3.5 text-zinc-400" />
+                <span>Bulk Import & RFID</span>
+              </button>
+
+              {/* 3. Dropdown Menu: Berkas & Ekspor */}
+              <div className="relative student-toolbar-dropdown">
+                <button
+                  type="button"
+                  onClick={() => setStudentActionDropdown(prev => prev === 'export' ? null : 'export')}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                    studentActionDropdown === 'export'
+                      ? 'bg-zinc-700 text-white border-zinc-500'
+                      : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700/80'
+                  }`}
+                  title="Unduh template import atau ekspor data siswa"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Berkas & Ekspor</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                </button>
+
+                {studentActionDropdown === 'export' && (
+                  <div className="absolute right-0 mt-1.5 w-56 bg-zinc-900 border border-zinc-700/80 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
+                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                      Unduh Template Impor
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadStudentExcelTemplate();
+                        showToast('Template Excel (.xlsx) berhasil diunduh.');
+                        setStudentActionDropdown(null);
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-left text-zinc-200 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span>Template Excel (.xlsx)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadStudentCsvTemplate();
+                        showToast('Template CSV Data Siswa berhasil diunduh.');
+                        setStudentActionDropdown(null);
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-left text-zinc-200 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>Template CSV</span>
+                    </button>
+
+                    <div className="border-t border-zinc-800 my-1" />
+
+                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                      Ekspor Data Siswa
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (students.length === 0) {
+                          showToast('Belum ada data siswa untuk diekspor');
+                          return;
+                        }
+                        exportStudentsToExcel(students, schedule.schoolName || 'Sistem Presensi Sekolah');
+                        showToast(`Berhasil mengekspor ${students.length} data siswa ke Excel.`);
+                        setStudentActionDropdown(null);
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-left text-zinc-200 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span>Ekspor ke Excel (.xlsx)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (students.length === 0) {
+                          showToast('Belum ada data siswa untuk diekspor');
+                          return;
+                        }
+                        exportStudentsToCSV(students);
+                        showToast(`Berhasil mengekspor ${students.length} data siswa ke CSV.`);
+                        setStudentActionDropdown(null);
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-left text-zinc-200 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                      <span>Ekspor ke CSV</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* 4. Dropdown Menu: Alat & Panduan MIFARE */}
+              <div className="relative student-toolbar-dropdown">
+                <button
+                  type="button"
+                  onClick={() => setStudentActionDropdown(prev => prev === 'mifare' ? null : 'mifare')}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                    studentActionDropdown === 'mifare'
+                      ? 'bg-zinc-700 text-white border-zinc-500'
+                      : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700/80'
+                  }`}
+                  title="Alat scan kartu dan panduan MIFARE"
+                >
+                  <Scan className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Alat MIFARE</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                </button>
+
+                {studentActionDropdown === 'mifare' && (
+                  <div className="absolute right-0 mt-1.5 w-60 bg-zinc-900 border border-zinc-700/80 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMifareScannerOpen(true);
+                        setStudentActionDropdown(null);
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-2 text-xs text-left text-zinc-200 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Scan className="w-4 h-4 text-amber-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold text-white">Mode Pengenalan MIFARE</div>
+                        <div className="text-[10px] text-zinc-400">Live scanner kartu fisik 13.56 MHz</div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMifareGuideOpen(true);
+                        setStudentActionDropdown(null);
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-2 text-xs text-left text-zinc-200 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <HelpCircle className="w-4 h-4 text-zinc-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold text-white">Panduan Kartu MIFARE</div>
+                        <div className="text-[10px] text-zinc-400">Petunjuk linking kartu ke data siswa</div>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* 5. Overflow Menu: Opsi Tambahan (•••) */}
+              <div className="relative student-toolbar-dropdown">
+                <button
+                  type="button"
+                  onClick={() => setStudentActionDropdown(prev => prev === 'more' ? null : 'more')}
+                  className={`p-2 rounded-lg border transition-all cursor-pointer ${
+                    studentActionDropdown === 'more'
+                      ? 'bg-zinc-700 text-white border-zinc-500'
+                      : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700/80'
+                  }`}
+                  title="Opsi data tambahan"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+
+                {studentActionDropdown === 'more' && (
+                  <div className="absolute right-0 mt-1.5 w-52 bg-zinc-900 border border-zinc-700/80 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStudentActionDropdown(null);
+                        handleClearAllStudents();
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-2 text-xs text-left text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                      title="Reset seluruh data siswa"
+                    >
+                      <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold text-rose-300">Reset Total Siswa</div>
+                        <div className="text-[10px] text-rose-400/80">Hapus seluruh data siswa terdaftar</div>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
           {/* FILTER & SORT BAR FOR STUDENTS */}
-          <div className="bg-slate-900/90 border border-slate-700/80 rounded-2xl p-4 space-y-3">
+          <div className="card-container-compact space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
-                <Filter className="w-4 h-4 text-indigo-400" />
+                <Filter className="w-4 h-4 text-emerald-400" />
                 <span>Filter & Urutkan Data Siswa</span>
               </div>
 
@@ -1624,16 +2424,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-              
               {/* Search Bar */}
               <div className="md:col-span-2 relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
                   placeholder="Cari nama, NISN, kelas, atau RFID UID..."
                   value={studentSearch}
                   onChange={(e) => setStudentSearch(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-medium"
+                  className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg pl-9 pr-4 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 font-medium"
                 />
               </div>
 
@@ -1642,7 +2441,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <select
                   value={studentClassFilter}
                   onChange={(e) => setStudentClassFilter(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-emerald-500"
                 >
                   <option value="ALL">Semua Kelas</option>
                   {uniqueClasses.map(cls => (
@@ -1656,7 +2455,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <select
                   value={studentGenderFilter}
                   onChange={(e) => setStudentGenderFilter(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-emerald-500"
                 >
                   <option value="ALL">Semua Gender</option>
                   <option value="L">Laki-Laki (L)</option>
@@ -1669,25 +2468,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <select
                   value={studentRfidFilter}
                   onChange={(e) => setStudentRfidFilter(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-emerald-500"
                 >
                   <option value="ALL">Semua Status RFID</option>
                   <option value="HAS_CARD">Sudah Ada Kartu RFID</option>
                   <option value="NO_CARD">Belum Ada Kartu RFID</option>
                 </select>
               </div>
-
             </div>
 
             {/* SORTING SELECTOR */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <ArrowUpDown className="w-3.5 h-3.5 text-indigo-400" />
-                <span className="font-semibold text-slate-300">Urutkan Siswa:</span>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-800">
+              <div className="flex items-center gap-2 text-xs text-zinc-400">
+                <ArrowUpDown className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="font-semibold text-zinc-300">Urutkan Siswa:</span>
                 <select
                   value={studentSortBy}
                   onChange={(e) => setStudentSortBy(e.target.value)}
-                  className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-indigo-300 font-bold focus:outline-none focus:border-indigo-500"
+                  className="bg-zinc-900 border border-zinc-700/80 rounded px-2.5 py-1 text-xs text-emerald-400 font-bold focus:outline-none focus:border-emerald-500 font-mono"
                 >
                   <option value="name_asc">Nama Siswa (A - Z)</option>
                   <option value="name_desc">Nama Siswa (Z - A)</option>
@@ -1699,137 +2497,159 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </select>
               </div>
 
-              <span className="text-[11px] text-slate-400 font-medium">
-                Ditemukan <strong className="text-white">{filteredAndSortedStudents.length}</strong> dari total {students.length} siswa
+              <span className="text-[11px] text-zinc-400 font-medium">
+                Ditemukan <strong className="text-white font-mono">{filteredAndSortedStudents.length}</strong> dari total <span className="font-mono">{students.length}</span> siswa
               </span>
             </div>
 
           </div>
 
           {/* Students Table */}
-          <div className="overflow-x-auto rounded-2xl border border-slate-700/80">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead className="bg-slate-900/90 text-slate-400 uppercase font-semibold border-b border-slate-700">
+          <div className="table-container-sharp overflow-hidden">
+            <table className="w-full text-left text-xs text-zinc-300">
+              <thead className="bg-zinc-900 text-zinc-400 uppercase font-semibold border-b border-zinc-800">
                 <tr>
                   <th className="py-3.5 px-3 w-10 text-center">
                     <input
                       type="checkbox"
                       checked={filteredAndSortedStudents.length > 0 && selectedStudentIds.length === filteredAndSortedStudents.length}
                       onChange={handleToggleSelectAllStudents}
-                      className="rounded border-slate-700 bg-slate-900 text-rose-500 focus:ring-0 cursor-pointer"
+                      className="rounded border-zinc-700 bg-zinc-900 text-rose-500 focus:ring-0 cursor-pointer"
                       title="Pilih semua siswa di tabel"
-                    />
+                    >
+                    </input>
                   </th>
                   <th className="py-3.5 px-3 text-center">No</th>
                   <th className="py-3.5 px-4">Nama Siswa</th>
+                  <th className="py-3.5 px-4">NIS</th>
                   <th className="py-3.5 px-4">NISN</th>
                   <th className="py-3.5 px-4">Kelas</th>
                   <th className="py-3.5 px-4">UID Kartu RFID</th>
                   <th className="py-3.5 px-4 text-center">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-700/60 bg-slate-900/40">
+              <tbody className="divide-y divide-zinc-800/80 bg-zinc-900/30">
                 {filteredAndSortedStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                    <td colSpan={8} className="py-12 text-center text-zinc-500">
                       Tidak ada data siswa yang cocok dengan filter atau pencarian Anda.
                     </td>
                   </tr>
                 ) : (
-                  filteredAndSortedStudents.map((std, idx) => (
-                    <tr 
-                      key={std.id} 
-                      className={`transition-colors ${
-                        selectedStudentIds.includes(std.id) ? 'bg-rose-950/30 border-l-2 border-rose-500' : 'hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <td className="py-3 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={selectedStudentIds.includes(std.id)}
-                          onChange={() => handleToggleSelectStudent(std.id)}
-                          className="rounded border-slate-700 bg-slate-900 text-rose-500 focus:ring-0 cursor-pointer"
-                        />
-                      </td>
-
-                      <td className="py-3 px-3 text-center font-mono text-slate-500 text-[11px]">
-                        {idx + 1}
-                      </td>
-                      
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={std.avatarUrl || (std.gender === 'P' ? "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80" : "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80")}
-                            alt={std.name}
-                            className="w-9 h-9 rounded-xl object-cover border border-slate-700"
+                  paginatedStudents.map((std, idx) => {
+                    const rowIdx = (studentCurrentPage - 1) * studentPageSize + idx + 1;
+                    return (
+                      <tr 
+                        key={std.id} 
+                        className={`transition-colors ${
+                          selectedStudentIds.includes(std.id) ? 'bg-rose-950/30 border-l-2 border-rose-500' : 'hover:bg-zinc-800/50'
+                        }`}
+                      >
+                        <td className="py-3 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={selectedStudentIds.includes(std.id)}
+                            onChange={() => handleToggleSelectStudent(std.id)}
+                            className="rounded border-zinc-700 bg-zinc-900 text-rose-500 focus:ring-0 cursor-pointer"
                           />
-                          <div>
-                            <p className="font-bold text-white text-sm">{std.name}</p>
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              {std.gender === 'P' ? 'Perempuan (P)' : 'Laki-laki (L)'}
-                            </span>
+                        </td>
+
+                        <td className="py-3 px-3 text-center font-mono text-zinc-500 text-[11px] tabular-nums">
+                          {rowIdx}
+                        </td>
+                        
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-3">
+                            <UserAvatar
+                              name={std.name}
+                              avatarUrl={std.avatarUrl}
+                              gender={std.gender}
+                              role="SISWA"
+                              size="sm"
+                              shape="passport"
+                            />
+                            <div>
+                              <p className="font-bold text-white text-sm">{std.name}</p>
+                              <span className="text-[10px] font-semibold text-zinc-400">
+                                {std.gender === 'P' ? 'Perempuan (P)' : 'Laki-laki (L)'}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
 
-                      <td className="py-3 px-4">
-                        <span className="font-mono text-xs font-bold text-slate-200 bg-slate-800/80 px-2 py-0.5 rounded border border-slate-700">
-                          {std.nisn || '-'}
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-4 font-semibold text-slate-200">
-                        <span className="px-2.5 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-indigo-300 font-bold">
-                          {std.class}
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-4">
-                        {std.rfidUid ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/10 text-amber-300 border border-amber-500/30 rounded-lg font-mono font-bold text-xs">
-                            <CreditCard className="w-3.5 h-3.5 text-amber-400" />
-                            {std.rfidUid}
+                        <td className="py-3 px-4">
+                          <span className="font-mono text-xs font-bold text-zinc-200 bg-zinc-800/80 px-2 py-0.5 rounded border border-zinc-700/80">
+                            {std.nis || '-'}
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 italic">
-                            Belum Ada Kartu
+                        </td>
+
+                        <td className="py-3 px-4">
+                          <span className="font-mono text-xs font-bold text-zinc-200 bg-zinc-800/80 px-2 py-0.5 rounded border border-zinc-700/80">
+                            {std.nisn || '-'}
                           </span>
-                        )}
-                      </td>
+                        </td>
 
-                      <td className="py-3 px-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            onClick={() => onOpenCardPairing(std)}
-                            className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-bold transition-all"
-                            title="Scan Kartu RFID Baru untuk Siswa Ini"
-                          >
-                            Assign Card
-                          </button>
-                          
-                          <button
-                            onClick={() => openEditStudentModal(std)}
-                            className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg transition-colors"
-                            title="Edit Data Siswa & NISN"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
+                        <td className="py-3 px-4 font-semibold text-zinc-200">
+                          <span className="px-2.5 py-0.5 rounded-md bg-zinc-800 border border-zinc-700/80 text-xs text-emerald-400 font-bold">
+                            {std.class}
+                          </span>
+                        </td>
 
-                          <button
-                            onClick={() => handleDeleteStudent(std.id, std.name)}
-                            className="p-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-lg transition-colors border border-rose-500/30"
-                            title="Hapus Siswa"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
+                        <td className="py-3 px-4">
+                          {std.rfidUid ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/10 text-amber-300 border border-amber-500/30 rounded-lg font-mono font-bold text-xs">
+                              <CreditCard className="w-3.5 h-3.5 text-amber-400" />
+                              {std.rfidUid}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500 italic">
+                              Belum Ada Kartu
+                            </span>
+                          )}
+                        </td>
 
-                    </tr>
-                  ))
+                        <td className="py-3 px-4 text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              onClick={() => onOpenCardPairing(std)}
+                              className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-bold transition-all cursor-pointer"
+                              title="Scan Kartu RFID Baru untuk Siswa Ini"
+                            >
+                              Assign Card
+                            </button>
+                            
+                            <button
+                              onClick={() => openEditStudentModal(std)}
+                              className="p-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded-lg transition-colors border border-zinc-700/70 cursor-pointer"
+                              title="Edit Data Siswa & NISN"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              onClick={() => handleDeleteStudent(std.id, std.name)}
+                              className="p-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-lg transition-colors border border-rose-500/30 cursor-pointer"
+                              title="Hapus Siswa"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
+            <TablePagination
+              currentPage={studentCurrentPage}
+              totalItems={filteredAndSortedStudents.length}
+              pageSize={studentPageSize}
+              onPageChange={setStudentCurrentPage}
+              onPageSizeChange={setStudentPageSize}
+              itemName="siswa"
+            />
           </div>
 
         </div>
@@ -1855,41 +2675,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {activeTab === 'classes' && (
         <div className="space-y-6">
           
-          {/* Sub-tab Switcher: Data Master (Siswa <-> Guru <-> Kelas) */}
-          <div className="flex flex-wrap items-center gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 w-fit">
-            <button
-              type="button"
-              onClick={() => setActiveTab('students')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Data Siswa & NISN ({students.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('teachers')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800"
-            >
-              <UserCheck className="w-3.5 h-3.5 text-purple-400" />
-              <span>Data Guru & PTK ({teachers.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('classes')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer bg-indigo-600 text-white shadow-md"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Master Data Kelas ({classes.length})</span>
-            </button>
-          </div>
 
           {/* Header & Quick Action Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-800/80 border border-slate-700/80 p-6 rounded-3xl shadow-xl">
+          <div className="card-container flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <GraduationCap className="w-6 h-6 text-indigo-400" />
-                <h2 className="text-xl font-black text-white">Kelola Master Data Kelas</h2>
-                <span className="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-bold rounded-full">
+                <GraduationCap className="w-6 h-6 text-emerald-400" />
+                <h2 className="text-xl font-bold text-white tracking-tight">Kelola Master Data Kelas</h2>
+                <span className="badge-sharp bg-emerald-500/10 text-emerald-300 border-emerald-500/30 font-mono">
                   {classes.length} KELAS
                 </span>
               </div>
@@ -1902,7 +2695,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {selectedClassNames.length > 0 && (
                 <button
                   onClick={() => setIsBulkDeleteClassModalOpen(true)}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs rounded-xl shadow-lg transition-all cursor-pointer border border-rose-400/40 animate-pulse"
+                  className="flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded border border-rose-500 transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                   <span>Hapus ({selectedClassNames.length}) Kelas Terpilih</span>
@@ -1914,10 +2707,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setAddClassMode('batch');
                   setIsAddClassModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-indigo-300 font-bold text-xs rounded-xl border border-indigo-500/30 transition-all cursor-pointer shadow-sm"
+                className="btn-secondary-sharp"
                 title="Tambah Banyak Kelas Sekaligus"
               >
-                <Layers className="w-4 h-4 text-indigo-400" />
+                <Layers className="w-4 h-4 text-emerald-400" />
                 <span>+ Tambah Massal</span>
               </button>
 
@@ -1926,7 +2719,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setAddClassMode('single');
                   setIsAddClassModalOpen(true);
                 }}
-                className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md transition-all cursor-pointer"
+                className="btn-primary-sharp"
               >
                 <Plus className="w-4 h-4" />
                 <span>+ Tambah 1 Kelas</span>
@@ -1936,27 +2729,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* Class Summary Stats */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 shadow-md">
+            <div className="card-container-compact">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Kelas Terdaftar</span>
-              <p className="text-2xl font-black text-white mt-1">{classes.length}</p>
-              <span className="text-[10px] text-indigo-400 font-medium">Aktif dalam database</span>
+              <p className="text-2xl font-bold font-mono tabular-nums text-white mt-1">{classes.length}</p>
+              <span className="text-[10px] text-emerald-400 font-medium">Aktif dalam database</span>
             </div>
 
-            <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 shadow-md">
+            <div className="card-container-compact">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Kelas Terpilih (Bulk)</span>
-              <p className="text-2xl font-black text-amber-400 mt-1">{selectedClassNames.length}</p>
+              <p className="text-2xl font-bold font-mono tabular-nums text-amber-400 mt-1">{selectedClassNames.length}</p>
               <span className="text-[10px] text-slate-400 font-medium">Siap untuk aksi massal</span>
             </div>
 
-            <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 shadow-md">
+            <div className="card-container-compact">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Siswa Terdaftar</span>
-              <p className="text-2xl font-black text-emerald-400 mt-1">{students.length}</p>
+              <p className="text-2xl font-bold font-mono tabular-nums text-emerald-400 mt-1">{students.length}</p>
               <span className="text-[10px] text-slate-400 font-medium">Di seluruh kelas</span>
             </div>
 
-            <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 shadow-md">
+            <div className="card-container-compact">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Rata-rata Siswa/Kelas</span>
-              <p className="text-2xl font-black text-blue-400 mt-1">
+              <p className="text-2xl font-bold font-mono tabular-nums text-white mt-1">
                 {classes.length > 0 ? (students.length / classes.length).toFixed(1) : 0}
               </p>
               <span className="text-[10px] text-slate-400 font-medium">Siswa per rombel</span>
@@ -1964,17 +2757,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           {/* Search & Filter & Bulk Bar */}
-          <div className="bg-slate-900/90 border border-slate-700/80 rounded-2xl p-4 space-y-3">
+          <div className="card-container-compact space-y-3">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
-                <Filter className="w-4 h-4 text-indigo-400" />
+                <Filter className="w-4 h-4 text-emerald-400" />
                 <span>Filter & Urutkan Daftar Kelas</span>
               </div>
 
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => handleApplyPreset('SMK')}
-                  className="text-[11px] text-indigo-400 hover:text-indigo-300 font-bold flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1 cursor-pointer"
                   title="Muat preset kelas jurusan SMK (AKL, OTKP, BDP, RPL, TKJ)"
                 >
                   <Sparkles className="w-3.5 h-3.5" /> + Muat Preset SMK (AKL/OTKP/TKJ/RPL)
@@ -1982,7 +2775,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span className="text-slate-600">•</span>
                 <button
                   onClick={() => handleApplyPreset('SMA')}
-                  className="text-[11px] text-indigo-400 hover:text-indigo-300 font-bold flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1 cursor-pointer"
                   title="Muat preset kelas jurusan SMA (MIPA 1-3, IPS 1-3)"
                 >
                   <School className="w-3.5 h-3.5" /> + Muat Preset SMA (MIPA/IPS)
@@ -1999,7 +2792,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   value={classSearchQuery}
                   onChange={(e) => setClassSearchQuery(e.target.value)}
                   placeholder="Cari nama kelas..."
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#121214] border border-zinc-700 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
                 />
               </div>
 
@@ -2008,13 +2801,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <select
                   value={classGradeFilter}
                   onChange={(e) => setClassGradeFilter(e.target.value as any)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-bold"
+                  className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500 font-medium"
                 >
-                  <option value="ALL">Semua Tingkat Kelas</option>
-                  <option value="X">Kelas X (Sepuluh)</option>
-                  <option value="XI">Kelas XI (Sebelas)</option>
-                  <option value="XII">Kelas XII (Dua Belas)</option>
-                  <option value="OTHER">Lainnya / Format Khusus</option>
+                  <option value="ALL" className="bg-[#18181b]">Semua Tingkat Kelas</option>
+                  <option value="X" className="bg-[#18181b]">Kelas X (Sepuluh)</option>
+                  <option value="XI" className="bg-[#18181b]">Kelas XI (Sebelas)</option>
+                  <option value="XII" className="bg-[#18181b]">Kelas XII (Dua Belas)</option>
+                  <option value="OTHER" className="bg-[#18181b]">Lainnya / Format Khusus</option>
                 </select>
               </div>
 
@@ -2023,27 +2816,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <select
                   value={classSortBy}
                   onChange={(e) => setClassSortBy(e.target.value as any)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-bold"
+                  className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500 font-medium"
                 >
-                  <option value="name_asc">Urutan Nama (A - Z)</option>
-                  <option value="name_desc">Urutan Nama (Z - A)</option>
-                  <option value="students_desc">Siswa Terbanyak</option>
-                  <option value="students_asc">Siswa Tersedikit</option>
+                  <option value="name_asc" className="bg-[#18181b]">Urutan Nama (A - Z)</option>
+                  <option value="name_desc" className="bg-[#18181b]">Urutan Nama (Z - A)</option>
+                  <option value="students_desc" className="bg-[#18181b]">Siswa Terbanyak</option>
+                  <option value="students_asc" className="bg-[#18181b]">Siswa Tersedikit</option>
                 </select>
               </div>
 
               {/* Select All / Deselect Action */}
-              <div className="flex items-center justify-between px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl">
+              <div className="flex items-center justify-between px-3 py-2 bg-[#121214] border border-zinc-700 rounded-lg">
                 <label className="flex items-center gap-2 text-xs font-bold text-slate-300 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={filteredAndSortedClasses.length > 0 && selectedClassNames.length === filteredAndSortedClasses.length}
                     onChange={(e) => handleSelectAllClasses(e.target.checked)}
-                    className="rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer"
+                    className="rounded border-slate-700 text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer"
                   />
                   <span>Pilih Semua ({filteredAndSortedClasses.length})</span>
                 </label>
-
                 {selectedClassNames.length > 0 && (
                   <button
                     onClick={() => setSelectedClassNames([])}
@@ -2057,7 +2849,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           {/* Class List Table / Grid */}
-          <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl overflow-hidden shadow-xl">
+          <div className="table-container-sharp overflow-hidden">
             {filteredAndSortedClasses.length === 0 ? (
               <div className="p-12 text-center text-slate-400 space-y-3">
                 <GraduationCap className="w-12 h-12 text-slate-600 mx-auto" />
@@ -2067,7 +2859,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setAddClassMode('single');
                     setIsAddClassModalOpen(true);
                   }}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow cursor-pointer transition-all"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded shadow-sm cursor-pointer transition-all"
                 >
                   + Tambah Kelas Sekarang
                 </button>
@@ -2075,14 +2867,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-900/80 text-slate-400 border-b border-slate-700 font-bold uppercase tracking-wider">
+                  <thead className="bg-zinc-900 text-zinc-400 border-b border-zinc-800 font-bold uppercase tracking-wider">
                     <tr>
                       <th className="py-3.5 px-4 w-12 text-center">
                         <input
                           type="checkbox"
                           checked={selectedClassNames.length === filteredAndSortedClasses.length && filteredAndSortedClasses.length > 0}
                           onChange={(e) => handleSelectAllClasses(e.target.checked)}
-                          className="rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer"
+                          className="rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-0 w-4 h-4 cursor-pointer"
                         />
                       </th>
                       <th className="py-3.5 px-4">Nama Kelas</th>
@@ -2092,46 +2884,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <th className="py-3.5 px-4 text-right">Aksi Pengelolaan</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-700/50">
-                    {filteredAndSortedClasses.map((cls) => {
+                  <tbody className="divide-y divide-zinc-800">
+                    {paginatedClasses.map((cls) => {
                       const count = classStudentCounts[cls] || 0;
                       const isSelected = selectedClassNames.includes(cls);
 
                       let gradeBadge = 'UMUM';
-                      let gradeColor = 'bg-slate-700 text-slate-300';
+                      let gradeColor = 'bg-[#121214] text-zinc-400 border border-zinc-700';
                       if (cls.startsWith('X ') || cls.startsWith('X-') || cls.startsWith('10')) {
                         gradeBadge = 'KELAS X';
-                        gradeColor = 'bg-blue-500/20 text-blue-300 border-blue-500/30';
+                        gradeColor = 'bg-zinc-800 text-zinc-300 border border-zinc-700';
                       } else if (cls.startsWith('XI ') || cls.startsWith('XI-') || cls.startsWith('11')) {
                         gradeBadge = 'KELAS XI';
-                        gradeColor = 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30';
+                        gradeColor = 'bg-zinc-800 text-zinc-200 border border-zinc-700';
                       } else if (cls.startsWith('XII ') || cls.startsWith('XII-') || cls.startsWith('12')) {
                         gradeBadge = 'KELAS XII';
-                        gradeColor = 'bg-purple-500/20 text-purple-300 border-purple-500/30';
+                        gradeColor = 'bg-zinc-800 text-emerald-400 border border-zinc-700';
                       }
 
                       return (
                         <tr
                           key={cls}
-                          className={`transition-colors ${isSelected ? 'bg-indigo-950/40' : 'hover:bg-slate-700/30'}`}
+                          className={`transition-colors ${isSelected ? 'bg-zinc-800/80' : 'hover:bg-zinc-800/40'}`}
                         >
                           <td className="py-3 px-4 text-center">
                             <input
                               type="checkbox"
                               checked={isSelected}
                               onChange={() => handleToggleSelectClass(cls)}
-                              className="rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer"
+                              className="rounded border-zinc-700 text-zinc-100 focus:ring-zinc-500 w-4 h-4 cursor-pointer"
                             />
                           </td>
 
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center text-indigo-400 font-extrabold shrink-0">
+                              <div className="w-8 h-8 rounded bg-[#121214] border border-zinc-700 flex items-center justify-center text-emerald-400 font-extrabold shrink-0">
                                 <BookOpen className="w-4 h-4" />
                               </div>
                               <div>
                                 <p className="font-extrabold text-white text-sm">{cls}</p>
-                                <p className="text-[10px] text-slate-400">Rombongan Belajar</p>
+                                <p className="text-[10px] text-zinc-400">Rombongan Belajar</p>
                               </div>
                             </div>
                           </td>
@@ -2144,30 +2936,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2">
-                              <span className={`font-mono font-extrabold text-sm ${count > 0 ? 'text-emerald-400' : 'text-slate-500'}`}>
+                              <span className={`font-mono font-extrabold text-sm ${count > 0 ? 'text-emerald-400' : 'text-zinc-500'}`}>
                                 {count} Siswa
                               </span>
-                              {count > 0 && (
-                                <button
-                                  onClick={() => {
-                                    setStudentClassFilter(cls);
-                                    setActiveTab('students');
-                                  }}
-                                  className="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold hover:underline"
-                                >
-                                  (Lihat Siswa →)
-                                </button>
-                              )}
                             </div>
                           </td>
 
                           <td className="py-3 px-4 text-center">
                             {count > 0 ? (
-                              <span className="px-2.5 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full text-[10px] font-bold">
-                                ✓ {count} Siswa Terdaftar
+                              <span className="px-2 py-0.5 bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 rounded-sm text-[10px] font-mono font-bold">
+                                {count} Siswa Terdaftar
                               </span>
                             ) : (
-                              <span className="px-2.5 py-0.5 bg-slate-700/50 text-slate-400 rounded-full text-[10px] font-medium">
+                              <span className="px-2 py-0.5 bg-zinc-800 text-zinc-400 border border-zinc-700 rounded-sm text-[10px] font-mono font-medium">
                                 Kelas Kosong
                               </span>
                             )}
@@ -2176,6 +2957,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <td className="py-3 px-4 text-right">
                             <div className="flex items-center justify-end gap-1.5">
                               <button
+                                type="button"
+                                onClick={() => {
+                                  setStudentClassFilter(cls);
+                                  setActiveTab('students');
+                                }}
+                                className="p-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded-lg transition-colors border border-emerald-500/30 cursor-pointer"
+                                title={`Detail Siswa Kelas ${cls}`}
+                                aria-label={`Detail Siswa Kelas ${cls}`}
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
                                 onClick={() => setEditingClassModal({ oldName: cls, newName: cls })}
                                 className="p-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 rounded-lg transition-colors border border-indigo-500/30 cursor-pointer"
                                 title="Ubah Nama Kelas"
@@ -2184,6 +2979,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               </button>
 
                               <button
+                                type="button"
                                 onClick={() => handleSingleDeleteClass(cls)}
                                 className="p-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-lg transition-colors border border-rose-500/30 cursor-pointer"
                                 title="Hapus Kelas Ini"
@@ -2197,6 +2993,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     })}
                   </tbody>
                 </table>
+                <TablePagination
+                  currentPage={classCurrentPage}
+                  totalItems={filteredAndSortedClasses.length}
+                  pageSize={classPageSize}
+                  onPageChange={setClassCurrentPage}
+                  onPageSizeChange={setClassPageSize}
+                  itemName="kelas"
+                />
               </div>
             )}
           </div>
@@ -2204,97 +3008,128 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 3: SCHEDULE & RULES CONFIGURATION */}
+      {/* TAB: PENGATURAN - JAM OPERASIONAL & ATURAN TAP */}
       {/* ========================================================================= */}
       {activeTab === 'schedule' && (
-        <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl w-full space-y-6">
+        <div className="space-y-6 w-full">
+
+          <div className="card-container space-y-6 w-full">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                <Clock className="w-5 h-5 text-indigo-400" />
+              <h2 className="text-xl font-bold text-white flex items-center gap-2 tracking-tight">
+                <Clock className="w-5 h-5 text-emerald-400" />
                 <span>Pengaturan Waktu & Jam Operasional Kiosk</span>
               </h2>
               <p className="text-xs text-slate-400 mt-1">
                 Ubah jam masuk, batas waktu keterlambatan, jam pulang, dan jam operasional kiosk sesuai kebijakan sekolah.
               </p>
             </div>
-            <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-xl text-emerald-400 text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Sinkron Realtime ke Kiosk</span>
+            <div className="flex items-center gap-2 bg-emerald-950/60 border border-emerald-500/40 px-2.5 py-1 rounded-sm text-emerald-300 text-xs font-mono font-bold">
+              <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400" />
+              <span>Sinkron Waktu Nyata ke Kiosk</span>
             </div>
           </div>
 
           {/* QUICK PRESET BUTTONS */}
-          <div className="bg-slate-900/60 border border-slate-700/60 p-4 rounded-2xl space-y-2.5 w-full">
-            <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider block">
-              ⚡ Muat Preset Cepat Jam Sekolah
+          <div className="card-container-compact space-y-2.5 w-full">
+            <span className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+              <Zap className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Muat Preset Cepat Jam Sekolah</span>
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 w-full">
               <button
                 type="button"
                 onClick={() => handleApplySchedulePreset('reguler')}
-                className="px-3.5 py-3 bg-slate-800 hover:bg-indigo-950/60 hover:border-indigo-500/50 border border-slate-700 rounded-xl text-xs text-slate-200 hover:text-indigo-300 text-left transition-all cursor-pointer font-medium"
+                className="px-3.5 py-3 bg-zinc-800 hover:bg-zinc-700 hover:border-emerald-500/50 border border-zinc-700 rounded text-xs text-zinc-200 hover:text-emerald-300 text-left transition-all cursor-pointer font-medium"
               >
                 <div className="font-bold text-white flex items-center gap-1.5">
-                  <span>🏫</span>
                   <span>Reguler Pagi</span>
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Masuk: 06:00 (Telat: 07:15)</div>
+                <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">Masuk: 06:00 (Terlambat: 07:15)</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleApplySchedulePreset('jumat')}
-                className="px-3.5 py-3 bg-slate-800 hover:bg-emerald-950/60 hover:border-emerald-500/50 border border-slate-700 rounded-xl text-xs text-slate-200 hover:text-emerald-300 text-left transition-all cursor-pointer font-medium"
+                className="px-3.5 py-3 bg-zinc-800 hover:bg-zinc-700 hover:border-emerald-500/50 border border-zinc-700 rounded text-xs text-zinc-200 hover:text-emerald-300 text-left transition-all cursor-pointer font-medium"
               >
                 <div className="font-bold text-white flex items-center gap-1.5">
-                  <span>🕌</span>
                   <span>Hari Jumat</span>
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Masuk: 06:00 (Pulang: 11:30)</div>
+                <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">Masuk: 06:00 (Pulang: 11:30)</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleApplySchedulePreset('ujian')}
-                className="px-3.5 py-3 bg-slate-800 hover:bg-amber-950/60 hover:border-amber-500/50 border border-slate-700 rounded-xl text-xs text-slate-200 hover:text-amber-300 text-left transition-all cursor-pointer font-medium"
+                className="px-3.5 py-3 bg-zinc-800 hover:bg-zinc-700 hover:border-emerald-500/50 border border-zinc-700 rounded text-xs text-zinc-200 hover:text-amber-300 text-left transition-all cursor-pointer font-medium"
               >
                 <div className="font-bold text-white flex items-center gap-1.5">
-                  <span>📝</span>
                   <span>Pekan Ujian</span>
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Masuk: 06:30 (Telat: 07:30)</div>
+                <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">Masuk: 06:30 (Terlambat: 07:30)</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleApplySchedulePreset('ramadhan')}
-                className="px-3.5 py-3 bg-slate-800 hover:bg-cyan-950/60 hover:border-cyan-500/50 border border-slate-700 rounded-xl text-xs text-slate-200 hover:text-cyan-300 text-left transition-all cursor-pointer font-medium"
+                className="px-3.5 py-3 bg-zinc-800 hover:bg-zinc-700 hover:border-emerald-500/50 border border-zinc-700 rounded text-xs text-zinc-200 hover:text-emerald-300 text-left transition-all cursor-pointer font-medium"
               >
                 <div className="font-bold text-white flex items-center gap-1.5">
-                  <span>🌙</span>
                   <span>Ramadhan</span>
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Masuk: 06:30 (Pulang: 12:00)</div>
+                <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">Masuk: 06:30 (Pulang: 12:00)</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleApplySchedulePreset('upacara')}
-                className="px-3.5 py-3 bg-slate-800 hover:bg-rose-950/60 hover:border-rose-500/50 border border-slate-700 rounded-xl text-xs text-slate-200 hover:text-rose-300 text-left transition-all cursor-pointer font-medium"
+                className="px-3.5 py-3 bg-zinc-800 hover:bg-zinc-700 hover:border-emerald-500/50 border border-zinc-700 rounded text-xs text-zinc-200 hover:text-rose-300 text-left transition-all cursor-pointer font-medium"
               >
                 <div className="font-bold text-white flex items-center gap-1.5">
-                  <span>🇮🇩</span>
                   <span>Upacara Senin</span>
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Masuk: 05:45 (Telat: 06:45)</div>
+                <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">Masuk: 05:45 (Terlambat: 06:45)</div>
               </button>
             </div>
           </div>
 
+          {/* CONTROL BOX: BUKA GERBANG MANUAL (TESTING & DEBUG DILUAR JADWAL) */}
+          <div className="card-container-compact p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className={`badge-sharp font-mono uppercase tracking-wider ${
+                  scheduleForm.manualGateOverride 
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse' 
+                    : 'bg-zinc-800 text-zinc-400 border-zinc-700'
+                }`}>
+                  {scheduleForm.manualGateOverride ? 'OVERRIDE MANUAL AKTIF' : 'OTOMATIS SESUAI JADWAL'}
+                </span>
+                <h4 className="text-sm font-bold text-white">
+                  Buka Gerbang Manual (Testing & Debugging di Luar Jam)
+                </h4>
+              </div>
+              <p className="text-xs text-slate-400 max-w-2xl leading-relaxed">
+                Aktifkan opsi ini jika Admin ingin melakukan uji coba tap kartu RFID, tes audio/TTS sambutan, dan cek bug di luar jam operasional sekolah (melewati batas jam 17.00 WIB) tanpa terhalang layar standby.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleToggleManualGateOverride}
+              className={`px-4 py-2 rounded font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 ${
+                scheduleForm.manualGateOverride
+                  ? 'bg-amber-600 hover:bg-amber-500 text-white border border-amber-400'
+                  : 'btn-secondary-sharp'
+              }`}
+            >
+              <span>{scheduleForm.manualGateOverride ? 'Matikan Override (Kunci Normal)' : 'Buka Gerbang Manual Sekarang'}</span>
+            </button>
+          </div>
+
           <form onSubmit={handleSaveSchedule} className="space-y-6 w-full">
             
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
               
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
@@ -2304,9 +3139,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   type="text"
                   value={scheduleForm.schoolName}
                   onChange={(e) => setScheduleForm({ ...scheduleForm, schoolName: e.target.value })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                   required
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Tahun Ajaran Aktif
+                </label>
+                <input
+                  type="text"
+                  value={scheduleForm.academicYear || '2026/2027'}
+                  onChange={(e) => setScheduleForm({ ...scheduleForm, academicYear: e.target.value })}
+                  placeholder="2026/2027"
+                  className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-xs text-emerald-400 font-mono font-bold focus:outline-none focus:border-emerald-500"
+                  required
+                />
+                <span className="text-[10px] text-slate-500 mt-0.5 block">Format: YYYY/YYYY (misal: 2026/2027)</span>
               </div>
 
               <div>
@@ -2317,10 +3167,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   type="text"
                   value={scheduleForm.schoolAddress}
                   onChange={(e) => setScheduleForm({ ...scheduleForm, schoolAddress: e.target.value })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
-
             </div>
 
             {/* JAM OPERASIONAL LENGKAP DENGAN PENJELASAN */}
@@ -2329,157 +3178,294 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span className="text-xs font-bold text-slate-200 uppercase tracking-wider block">
                   Konfigurasi Jam Sesi & Toleransi Keterlambatan
                 </span>
-                <span className="text-[11px] text-indigo-300 font-medium">
+                <span className="text-[11px] text-emerald-400 font-medium">
                   Format 24 Jam (WIB)
                 </span>
               </div>
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 p-4 bg-slate-900/60 rounded-2xl border border-slate-700/60 w-full">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 card-container-compact w-full items-stretch">
                 
-                <div className="bg-slate-950/60 p-3.5 rounded-xl border border-emerald-500/20 flex flex-col justify-between">
+                {/* 1. BUKA MASUK */}
+                <div className="card-container-compact border border-emerald-500/30 hover:border-emerald-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-emerald-400">
+                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
+                      <label className="text-xs font-bold text-emerald-400 truncate">
                         1. Buka Masuk
                       </label>
-                      <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded font-mono font-bold">START</span>
+                      <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                        START
+                      </span>
                     </div>
                     <input
                       type="time"
                       value={scheduleForm.entryStartTime}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, entryStartTime: e.target.value })}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-300 focus:outline-none focus:border-emerald-500 font-mono font-bold"
+                      className="h-10 w-full bg-[#121214] border border-zinc-700 rounded px-2.5 text-xs text-emerald-300 focus:outline-none focus:border-emerald-500 font-mono font-bold tabular-nums"
                       required
                     />
+                    {/* Quick Presets (2x2 Uniform Grid) */}
+                    <div className="grid grid-cols-2 gap-1 mt-2.5">
+                      {['05:00', '05:30', '06:00', '06:30'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setScheduleForm({ ...scheduleForm, entryStartTime: preset })}
+                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                            scheduleForm.entryStartTime === preset
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'bg-[#121214] hover:bg-zinc-800 text-zinc-400 hover:text-emerald-300 border border-zinc-800'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 mt-1.5 block leading-relaxed">
-                    Kiosk mulai baca kartu kedatangan.
-                  </span>
+                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-400 leading-snug">
+                      Kiosk mulai membaca kartu kedatangan.
+                    </span>
+                  </div>
                 </div>
 
-                <div className="bg-slate-950/60 p-3.5 rounded-xl border border-amber-500/20 flex flex-col justify-between">
+                {/* 2. BATAS TELAT */}
+                <div className="card-container-compact border border-amber-500/30 hover:border-amber-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-amber-400">
-                        2. Batas Telat
+                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
+                      <label className="text-xs font-bold text-amber-400 truncate">
+                        2. Batas Terlambat
                       </label>
-                      <span className="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-mono font-bold">DEADLINE</span>
+                      <span className="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                        DEADLINE
+                      </span>
                     </div>
                     <input
                       type="time"
                       value={scheduleForm.entryDeadlineTime}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, entryDeadlineTime: e.target.value })}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-amber-300 focus:outline-none focus:border-amber-500 font-mono font-bold"
+                      className="h-10 w-full bg-[#121214] border border-zinc-700 rounded px-2.5 text-xs text-amber-300 focus:outline-none focus:border-amber-500 font-mono font-bold tabular-nums"
                       required
                     />
+                    {/* Quick Presets (2x2 Uniform Grid) */}
+                    <div className="grid grid-cols-2 gap-1 mt-2.5">
+                      {['06:45', '07:00', '07:15', '07:30'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setScheduleForm({ ...scheduleForm, entryDeadlineTime: preset })}
+                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                            scheduleForm.entryDeadlineTime === preset
+                              ? 'bg-amber-600 text-white shadow-xs'
+                              : 'bg-[#121214] hover:bg-zinc-800 text-zinc-400 hover:text-amber-300 border border-zinc-800'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 mt-1.5 block leading-relaxed">
-                    Lewat jam ini dicatat <strong className="text-amber-400">TERLAMBAT</strong>.
-                  </span>
+                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-400 leading-snug">
+                      Lewat jam ini dicatat <strong className="text-amber-400 font-bold">TERLAMBAT</strong>.
+                    </span>
+                  </div>
                 </div>
 
-                <div className="bg-slate-950/60 p-3.5 rounded-xl border border-indigo-500/20 flex flex-col justify-between">
+                {/* 3. TOLERANSI TELAT */}
+                <div className="card-container-compact border border-indigo-500/30 hover:border-indigo-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-indigo-400">
+                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
+                      <label className="text-xs font-bold text-indigo-400 truncate">
                         3. Toleransi (M)
                       </label>
-                      <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold">DISPENSASI</span>
+                      <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                        DISPEN
+                      </span>
                     </div>
-                    <input
-                      type="number"
-                      min={0}
-                      max={60}
-                      value={scheduleForm.lateToleranceMinutes || 0}
-                      onChange={(e) => setScheduleForm({ ...scheduleForm, lateToleranceMinutes: Number(e.target.value) })}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-indigo-300 focus:outline-none focus:border-indigo-500 font-mono font-bold"
-                    />
+                    <div className="relative">
+                      <input
+                        type="number"
+                        min={0}
+                        max={60}
+                        value={scheduleForm.lateToleranceMinutes ?? 0}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, lateToleranceMinutes: Number(e.target.value) })}
+                        className="h-10 w-full bg-[#121214] border border-zinc-700 rounded pl-3 pr-11 text-xs text-indigo-300 focus:outline-none focus:border-indigo-500 font-mono font-bold tabular-nums"
+                      />
+                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-500 font-bold pointer-events-none">
+                        Mnt
+                      </span>
+                    </div>
+                    {/* Quick Presets (2x2 Uniform Grid) */}
+                    <div className="grid grid-cols-2 gap-1 mt-2.5">
+                      {[0, 5, 10, 15].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setScheduleForm({ ...scheduleForm, lateToleranceMinutes: preset })}
+                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                            (scheduleForm.lateToleranceMinutes ?? 0) === preset
+                              ? 'bg-zinc-700 text-white shadow-xs'
+                              : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800'
+                          }`}
+                        >
+                          {preset} Menit
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 mt-1.5 block leading-relaxed">
-                    Jeda toleransi sebelum status telat.
-                  </span>
+                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-400 leading-snug">
+                      Jeda toleransi sebelum status telat.
+                    </span>
+                  </div>
                 </div>
 
-                <div className="bg-slate-950/60 p-3.5 rounded-xl border border-purple-500/20 flex flex-col justify-between">
+                {/* 4. TUTUP MASUK */}
+                <div className="card-container-compact border border-purple-500/30 hover:border-purple-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-purple-400">
+                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
+                      <label className="text-xs font-bold text-purple-400 truncate">
                         4. Tutup Masuk
                       </label>
-                      <span className="text-[10px] bg-purple-500/20 text-purple-300 px-1.5 py-0.5 rounded font-mono font-bold">CUT OFF</span>
+                      <span className="text-[10px] bg-purple-500/20 text-purple-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                        CUT OFF
+                      </span>
                     </div>
                     <input
                       type="time"
                       value={scheduleForm.entryEndTime || '08:30'}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, entryEndTime: e.target.value })}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-purple-300 focus:outline-none focus:border-purple-500 font-mono font-bold"
+                      className="h-10 w-full bg-[#121214] border border-zinc-700 rounded px-2.5 text-xs text-purple-300 focus:outline-none focus:border-purple-500 font-mono font-bold tabular-nums"
                       required
                     />
+                    {/* Quick Presets (2x2 Uniform Grid) */}
+                    <div className="grid grid-cols-2 gap-1 mt-2.5">
+                      {['07:30', '08:00', '08:30', '09:00'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setScheduleForm({ ...scheduleForm, entryEndTime: preset })}
+                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                            (scheduleForm.entryEndTime || '08:30') === preset
+                              ? 'bg-purple-600 text-white shadow-xs'
+                              : 'bg-[#121214] hover:bg-zinc-800 text-zinc-400 hover:text-purple-300 border border-zinc-800'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 mt-1.5 block leading-relaxed">
-                    Sesi kedatangan ditutup masuk KBM.
-                  </span>
+                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-400 leading-snug">
+                      Sesi kedatangan ditutup masuk KBM.
+                    </span>
+                  </div>
                 </div>
 
-                <div className="bg-slate-950/60 p-3.5 rounded-xl border border-blue-500/20 flex flex-col justify-between">
+                {/* 5. BUKA PULANG */}
+                <div className="card-container-compact border border-zinc-700/80 hover:border-zinc-500 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-blue-400">
+                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
+                      <label className="text-xs font-bold text-zinc-200 truncate">
                         5. Buka Pulang
                       </label>
-                      <span className="text-[10px] bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded font-mono font-bold">CHECK OUT</span>
+                      <span className="text-[10px] bg-zinc-800 text-zinc-300 border border-zinc-700 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                        PULANG
+                      </span>
                     </div>
                     <input
                       type="time"
                       value={scheduleForm.exitStartTime}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, exitStartTime: e.target.value })}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-blue-300 focus:outline-none focus:border-blue-500 font-mono font-bold"
+                      className="h-10 w-full bg-[#121214] border border-zinc-700 rounded px-2.5 text-xs text-zinc-100 focus:outline-none focus:border-zinc-500 font-mono font-bold tabular-nums"
                       required
                     />
+                    {/* Quick Presets (2x2 Uniform Grid) */}
+                    <div className="grid grid-cols-2 gap-1 mt-2.5">
+                      {['13:30', '14:00', '15:00', '15:30'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setScheduleForm({ ...scheduleForm, exitStartTime: preset })}
+                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                            scheduleForm.exitStartTime === preset
+                              ? 'bg-zinc-700 text-white shadow-xs'
+                              : 'bg-[#121214] hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 mt-1.5 block leading-relaxed">
-                    Beralih otomatis ke sesi <strong className="text-blue-400">PULANG</strong>.
-                  </span>
+                  <div className="mt-3 pt-2.5 border-t border-zinc-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-zinc-400 leading-snug">
+                      Beralih otomatis ke sesi <strong className="text-zinc-200 font-bold">PULANG</strong>.
+                    </span>
+                  </div>
                 </div>
 
-                <div className="bg-slate-950/60 p-3.5 rounded-xl border border-rose-500/20 flex flex-col justify-between">
+                {/* 6. TUTUP KIOSK */}
+                <div className="card-container-compact border border-rose-500/30 hover:border-rose-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-rose-400">
+                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
+                      <label className="text-xs font-bold text-rose-400 truncate">
                         6. Tutup Kiosk
                       </label>
-                      <span className="text-[10px] bg-rose-500/20 text-rose-300 px-1.5 py-0.5 rounded font-mono font-bold">CLOSED</span>
+                      <span className="text-[10px] bg-rose-500/20 text-rose-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                        CLOSED
+                      </span>
                     </div>
                     <input
                       type="time"
                       value={scheduleForm.exitEndTime || '17:00'}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, exitEndTime: e.target.value })}
-                      className="w-full bg-slate-900 border border-rose-900/50 rounded-xl px-3 py-2 text-xs text-rose-200 focus:outline-none focus:border-rose-500 font-mono font-bold"
+                      className="h-10 w-full bg-[#121214] border border-rose-900/50 rounded px-2.5 text-xs text-rose-200 focus:outline-none focus:border-rose-500 font-mono font-bold tabular-nums"
                       required
                     />
+                    {/* Quick Presets (2x2 Uniform Grid) */}
+                    <div className="grid grid-cols-2 gap-1 mt-2.5">
+                      {['16:30', '17:00', '17:30', '18:00'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setScheduleForm({ ...scheduleForm, exitEndTime: preset })}
+                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                            (scheduleForm.exitEndTime || '17:00') === preset
+                              ? 'bg-rose-600 text-white shadow-xs'
+                              : 'bg-[#121214] hover:bg-zinc-800 text-zinc-400 hover:text-rose-300 border border-zinc-800'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 mt-1.5 block leading-relaxed">
-                    Kiosk standby / istirahat malam.
-                  </span>
+                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-400 leading-snug">
+                      Kiosk standby / istirahat malam.
+                    </span>
+                  </div>
                 </div>
 
               </div>
             </div>
 
             {/* INTERACTIVE TIMELINE & SIMULATOR */}
-            <div className="bg-slate-950/60 border border-slate-700/60 rounded-2xl p-4 sm:p-5 space-y-4 w-full">
+            <div className="card-container space-y-4 w-full">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
                 <span className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-amber-400" />
+                  <Zap className="w-4 h-4 text-emerald-400" />
                   <span>Simulator Uji Jam Tap Kartu Interaktif</span>
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-400">Coba Masukkan Jam Tap:</span>
+                  <span className="text-[11px] text-zinc-400">Coba Masukkan Jam Tap:</span>
                   <input
                     type="time"
                     value={simulationTapTime}
                     onChange={(e) => setSimulationTapTime(e.target.value)}
-                    className="bg-slate-900 border border-indigo-500/50 text-indigo-300 font-mono font-bold text-xs px-2.5 py-1 rounded-lg focus:outline-none"
+                    className="bg-[#121214] border border-zinc-700 text-emerald-300 font-mono font-bold text-xs px-2.5 py-1 rounded focus:outline-none focus:border-emerald-500 tabular-nums"
                   />
                 </div>
               </div>
@@ -2505,45 +3491,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 const exitEndMinutes = exitEndH * 60 + exitEndM;
 
                 let simStatus = 'TEPAT_WAKTU';
-                let simBadge = '🟢 HADIR TEPAT WAKTU';
+                let simBadge = 'HADIR TEPAT WAKTU';
                 let simBoxClass = 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300';
                 let simDesc = `Siswa tap pada jam ${simulationTapTime} WIB sebelum batas ${scheduleForm.entryDeadlineTime} WIB${tolerance > 0 ? ` (+ toleransi ${tolerance}m)` : ''}.`;
 
                 if (tapMinutes < startMinutes) {
                   simStatus = 'EARLY';
-                  simBadge = '⏳ SEBELUM JAM MASUK DIBUKA';
-                  simBoxClass = 'bg-slate-800/60 border-slate-600 text-slate-300';
+                  simBadge = 'SEBELUM JAM MASUK DIBUKA';
+                  simBoxClass = 'bg-[#121214] border-zinc-700 text-zinc-300';
                   simDesc = `Kiosk belum mulai membaca kartu kedatangan (baru dibuka pukul ${scheduleForm.entryStartTime} WIB).`;
                 } else if (tapMinutes <= effectiveDeadline) {
                   simStatus = 'TEPAT_WAKTU';
-                  simBadge = '🟢 HADIR TEPAT WAKTU';
+                  simBadge = 'HADIR TEPAT WAKTU';
                   simBoxClass = 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300';
                   simDesc = `Siswa tercatat Tepat Waktu.`;
                 } else if (tapMinutes < exitMinutes) {
                   const lateMins = tapMinutes - deadMinutes;
                   simStatus = 'TERLAMBAT';
-                  simBadge = `⚠️ HADIR TERLAMBAT (+${lateMins} MENIT)`;
+                  simBadge = `HADIR TERLAMBAT (+${lateMins} MENIT)`;
                   simBoxClass = 'bg-amber-950/40 border-amber-500/40 text-amber-300';
                   simDesc = `Siswa tap melebihi batas jam ${scheduleForm.entryDeadlineTime} WIB dan tercatat Terlambat ${lateMins} menit.`;
                 } else if (tapMinutes <= exitEndMinutes) {
                   simStatus = 'PULANG';
-                  simBadge = '🔵 SESI ABSEN PULANG';
-                  simBoxClass = 'bg-blue-950/40 border-blue-500/40 text-blue-300';
+                  simBadge = 'SESI ABSEN PULANG';
+                  simBoxClass = 'bg-zinc-800/80 border-zinc-700 text-zinc-200';
                   simDesc = `Siswa tap di sesi kepulangan dan status kepulangan langsung tercatat.`;
                 } else {
                   simStatus = 'CLOSED';
-                  simBadge = '⛔ KIOSK SUDAH TUTUP';
+                  simBadge = 'KIOSK SUDAH TUTUP';
                   simBoxClass = 'bg-rose-950/40 border-rose-500/40 text-rose-300';
                   simDesc = `Di luar jam operasional (setelah ${scheduleForm.exitEndTime || '17:00'} WIB).`;
                 }
 
                 return (
-                  <div className={`p-3.5 rounded-xl border ${simBoxClass} flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full`}>
+                  <div className={`p-3.5 rounded border ${simBoxClass} flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full`}>
                     <div>
                       <div className="font-extrabold text-xs tracking-wider">{simBadge}</div>
                       <div className="text-[11px] opacity-90 mt-0.5">{simDesc}</div>
                     </div>
-                    <div className="font-mono text-xs font-black shrink-0 px-3 py-1 bg-black/40 rounded-lg">
+                    <div className="font-mono text-xs font-black shrink-0 px-3 py-1 bg-black/40 rounded tabular-nums">
                       Jam Simulasi: {simulationTapTime} WIB
                     </div>
                   </div>
@@ -2552,22 +3538,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* Visual Flow summary */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs pt-1 w-full">
-                <div className="bg-emerald-950/30 border border-emerald-500/30 p-2.5 rounded-xl">
-                  <div className="text-emerald-400 font-bold">🟢 Sesi Masuk (Tepat Waktu)</div>
-                  <div className="text-white font-mono text-xs mt-0.5">{scheduleForm.entryStartTime} - {scheduleForm.entryDeadlineTime} WIB</div>
-                  <div className="text-[10px] text-slate-400 mt-1">Dicatat Hadir Tepat Waktu.</div>
+                <div className="card-container-compact border-emerald-500/30 p-2.5">
+                  <div className="text-emerald-400 font-bold">Sesi Masuk (Tepat Waktu)</div>
+                  <div className="text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.entryStartTime} - {scheduleForm.entryDeadlineTime} WIB</div>
+                  <div className="text-[10px] text-zinc-400 mt-1">Dicatat Hadir Tepat Waktu.</div>
                 </div>
 
-                <div className="bg-amber-950/30 border border-amber-500/30 p-2.5 rounded-xl">
-                  <div className="text-amber-400 font-bold">⚠️ Sesi Terlambat</div>
-                  <div className="text-white font-mono text-xs mt-0.5">{scheduleForm.entryDeadlineTime} - {scheduleForm.exitStartTime} WIB</div>
-                  <div className="text-[10px] text-slate-400 mt-1">Dicatat Hadir Terlambat (+x menit).</div>
+                <div className="card-container-compact border-amber-500/30 p-2.5">
+                  <div className="text-amber-400 font-bold">Sesi Terlambat</div>
+                  <div className="text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.entryDeadlineTime} - {scheduleForm.exitStartTime} WIB</div>
+                  <div className="text-[10px] text-zinc-400 mt-1">Dicatat Hadir Terlambat (+x menit).</div>
                 </div>
 
-                <div className="bg-blue-950/30 border border-blue-500/30 p-2.5 rounded-xl">
-                  <div className="text-blue-400 font-bold">🔵 Sesi Pulang</div>
-                  <div className="text-white font-mono text-xs mt-0.5">{scheduleForm.exitStartTime} - {scheduleForm.exitEndTime || '17:00'} WIB</div>
-                  <div className="text-[10px] text-slate-400 mt-1">Mencatat waktu kepulangan siswa & guru.</div>
+                <div className="card-container-compact border-zinc-700/80 p-2.5">
+                  <div className="text-zinc-200 font-bold">Sesi Pulang</div>
+                  <div className="text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.exitStartTime} - {scheduleForm.exitEndTime || '17:00'} WIB</div>
+                  <div className="text-[10px] text-zinc-400 mt-1">Mencatat waktu kepulangan siswa & guru.</div>
                 </div>
               </div>
             </div>
@@ -2580,44 +3566,209 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 type="number"
                 min={5}
                 max={300}
-                value={scheduleForm.antiSpamCooldownSeconds}
-                onChange={(e) => setScheduleForm({ ...scheduleForm, antiSpamCooldownSeconds: Number(e.target.value) })}
-                className="w-full sm:w-64 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                value={scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setScheduleForm({
+                    ...scheduleForm,
+                    cooldownSeconds: val,
+                    antiSpamCooldownSeconds: val
+                  });
+                }}
+                className="w-full sm:w-64 bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono font-bold tabular-nums"
                 required
               />
               <span className="text-[10px] text-slate-500 block mt-1">
-                Mencegah tap kartu ganda oleh orang yang sama dalam rentang detik tertentu.
+                Mencegah tap kartu ganda oleh orang yang sama dalam rentang detik tertentu ({scheduleForm.cooldownSeconds ?? 60} detik).
               </span>
+            </div>
+
+            {/* KIOSK LOCK SCREEN & SECURITY PIN CONFIGURATION */}
+            <div className="card-container border-amber-500/30 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 bg-amber-500/20 text-amber-400 rounded border border-amber-500/30">
+                    <Lock className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-extrabold text-white">Pengaturan Kiosk Lock Screen & PIN</h4>
+                    <p className="text-[11px] text-slate-400">Proteksi layar Kiosk dari interaksi murid tanpa pengawasan</p>
+                  </div>
+                </div>
+                <div className="px-2.5 py-1 bg-amber-500/20 text-amber-300 text-[10px] font-bold rounded border border-amber-500/30 font-mono tabular-nums">
+                  PIN AKTIF: {AttendanceStorage.getKioskPin()}
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Saat mode Kiosk terkunci, tombol sensitif (ganti gerbang, buka dashboard, login admin, dan status database) akan terlindungi dan mewajibkan petugas memasukkan PIN terlebih dahulu.
+              </p>
+
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 pt-1">
+                <div className="relative w-full sm:w-60">
+                  <KeyRound className="w-4 h-4 text-amber-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    maxLength={8}
+                    value={kioskPinInput}
+                    onChange={(e) => setKioskPinInput(e.target.value.replace(/\D/g, ''))}
+                    placeholder="PIN 4-6 Angka"
+                    className="w-full bg-[#121214] border border-amber-500/40 rounded pl-9 pr-3 py-2 text-xs font-mono font-bold text-amber-300 focus:outline-none focus:border-amber-400 tabular-nums"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!kioskPinInput || kioskPinInput.length < 4) {
+                      alert('PIN Keamanan Kiosk minimal harus 4 digit angka!');
+                      return;
+                    }
+                    AttendanceStorage.setKioskPin(kioskPinInput);
+                    showToast(`PIN Kiosk Lock Screen berhasil diperbarui menjadi "${kioskPinInput}"!`);
+                  }}
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-slate-950 font-black text-xs rounded shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Update PIN Kiosk</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    AttendanceStorage.setKioskPin('1234');
+                    setKioskPinInput('1234');
+                    showToast('PIN Kiosk dikembalikan ke default: 1234');
+                  }}
+                  className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 rounded text-xs font-bold transition-all cursor-pointer"
+                >
+                  Reset Default (1234)
+                </button>
+              </div>
+            </div>
+
+            {/* DEVICE GATEKEEPER AUTHORIZATION PIN CONFIGURATION */}
+            <div className="card-container border-emerald-500/30 space-y-3">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 bg-emerald-500/20 text-emerald-400 rounded border border-emerald-500/30">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-extrabold text-white">Kunci Rahasia Otorisasi Perangkat Sekolah (Device Key)</h4>
+                    <p className="text-[11px] text-slate-400">Proteksi terminal fisik absensi: wajib memasukkan 6-digit PIN saat terminal dibuka pertama kali setiap hari</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="badge-sharp bg-emerald-500/20 text-emerald-300 font-mono tabular-nums text-xs">
+                    PIN AKTIF: {scheduleForm.deviceSecretPin || '789012'}
+                  </span>
+                  <span className="badge-sharp bg-zinc-800 text-zinc-300 border border-zinc-700 font-mono text-[10px]">
+                    RESET HARIAN 00:00 WIB
+                  </span>
+                </div>
+              </div>
+
+              <div className="text-xs text-slate-300 leading-relaxed space-y-1">
+                <p>
+                  Kunci rahasia ini memastikan bahwa gawai/layar ini benar-benar terminal absensi fisik resmi sekolah dan mencegah siswa melakukan absensi iseng dari browser luar atau rumah.
+                </p>
+                <p className="text-slate-400 text-[11px]">
+                  Otorisasi berlaku 1 hari kalender dan otomatis terkunci kembali ke layar otorisasi setiap tengah malam (00:00 WIB).
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 pt-1">
+                <div className="relative w-full sm:w-64">
+                  <KeyRound className="w-4 h-4 text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    maxLength={6}
+                    value={devicePinInput}
+                    onChange={(e) => setDevicePinInput(e.target.value.replace(/\D/g, ''))}
+                    placeholder="PIN Rahasia 6 Angka"
+                    className="w-full bg-[#121214] border border-emerald-500/40 rounded pl-9 pr-3 py-2 text-xs font-mono font-bold text-emerald-300 focus:outline-none focus:border-emerald-400 tabular-nums tracking-widest"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleUpdateDevicePin}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Update Kunci Perangkat</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResetDevicePinDefault}
+                  className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 rounded text-xs font-bold transition-all cursor-pointer"
+                >
+                  Reset Default (789012)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleLockTerminalNow}
+                  className="px-3 py-2 bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 hover:text-white border border-rose-800/60 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 sm:ml-auto"
+                >
+                  <Lock className="w-3.5 h-3.5 text-rose-400" />
+                  <span>Kunci Terminal Sekarang</span>
+                </button>
+              </div>
             </div>
 
             <div className="flex items-center justify-between gap-4">
               <button
                 type="submit"
-                className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg transition-all cursor-pointer"
+                className="btn-primary-sharp px-6 py-2.5 text-xs flex items-center gap-2"
               >
                 <Save className="w-4 h-4" />
                 <span>Simpan Aturan Jam Operasional</span>
               </button>
             </div>
-
           </form>
 
           {/* DANGER ZONE: RESET ABSENSI HARI INI */}
-          <div className="mt-8 pt-6 border-t border-slate-700/80 w-full">
-            <div className="bg-rose-950/20 border border-rose-500/30 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
+          <div className="mt-8 pt-6 border-t border-slate-700/80 w-full space-y-4">
+            
+            {/* Snapshot Archive Action Box */}
+            <div className="card-container border-emerald-500/30 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
+              <div>
+                <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
+                  <Database className="w-4 h-4 text-emerald-400" />
+                  <span>Arsip & Snapshot Otomatis Absensi</span>
+                </div>
+                <p className="text-xs text-slate-300 mt-1 max-w-xl">
+                  Sistem secara otomatis mengarsipkan data kemarin ke database saat pergantian hari (00:00 WIB). Anda juga dapat menyimpan snapshot rekap kehadiran hari ini secara manual kapan saja.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleManualArchiveToday}
+                className="btn-primary-sharp px-4 py-2.5 text-xs flex items-center gap-2 shrink-0"
+              >
+                <Database className="w-4 h-4" />
+                <span>Simpan Snapshot Hari Ini</span>
+              </button>
+            </div>
+
+            {/* Reset Today Action Box */}
+            <div className="card-container border-rose-500/30 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
               <div>
                 <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
                   <AlertTriangle className="w-4 h-4 text-rose-400" />
                   <span>Zona Reset: Bersihkan Data Absensi Hari Ini</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1 max-w-xl">
-                  Gunakan tombol ini jika terdapat kesalahan penginputan kartu atau ingin mengulang pencatatan absensi hari ini ({new Date().toISOString().split('T')[0]}) dari awal. Data siswa dan rekap hari sebelumnya tetap aman.
+                  Gunakan tombol ini jika terdapat kesalahan penginputan kartu atau ingin mengulang pencatatan absensi hari ini ({new Date().toISOString().split('T')[0]}) dari awal. Data snapshot sebelum reset akan otomatis diarsipkan ke database.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsResetTodayModalOpen(true)}
-                className="px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shrink-0 shadow-lg flex items-center gap-2"
+                className="px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded transition-all cursor-pointer shrink-0 shadow-lg flex items-center gap-2"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Reset Absensi Hari Ini</span>
@@ -2625,50 +3776,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
         </div>
+        </div>
       )}
 
       {/* ========================================================================= */}
       {/* TAB 4: REKAP & DOWNLOAD REPORT (PER HARI, PER MINGGU, PER BULAN + SORT/FILTER) */}
       {/* ========================================================================= */}
       {activeTab === 'reports' && (
-        <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl space-y-6">
-          
-          {/* Sub-tab Switcher: Laporan & Database (Rekap Siswa <-> Rapor Disiplin <-> Rekap Guru <-> Backup Cloud) */}
-          <div className="flex flex-wrap items-center gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 w-fit">
-            <button
-              type="button"
-              onClick={() => setActiveTab('reports')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer bg-indigo-600 text-white shadow-md"
-            >
-              <Users className="w-3.5 h-3.5 text-indigo-300" />
-              <span>Rekapitulasi Siswa</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('discipline_reports')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800"
-            >
-              <Award className="w-3.5 h-3.5 text-amber-400" />
-              <span>Rapor Kedisiplinan Siswa</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('teacher_reports')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800"
-            >
-              <UserCheck className="w-3.5 h-3.5 text-purple-400" />
-              <span>Rekapitulasi Guru & PTK</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('backup')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800"
-            >
-              <Database className="w-3.5 h-3.5 text-amber-400" />
-              <span>Backup & Database Cloud</span>
-            </button>
-          </div>
-
+        <div className="card-container space-y-6">
           {/* Header & Export Action Bar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-700/80 pb-4">
             <div>
@@ -2681,123 +3796,153 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </p>
             </div>
 
-            {/* Download Buttons */}
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Download & Print Dropdown Menu */}
+            <div className="relative">
               <button
-                onClick={handleExportExcel}
-                className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs rounded-xl shadow-md transition-all cursor-pointer border border-emerald-400/30"
-                title={`Unduh file Excel ${periodTitleLabel}`}
+                type="button"
+                onClick={() => setIsReportExportOpen(prev => !prev)}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                  isReportExportOpen
+                    ? 'bg-zinc-800 text-white border-zinc-500 shadow-sm'
+                    : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700/80'
+                }`}
+                title={`Ekspor atau cetak rekap absensi ${periodTitleLabel}`}
               >
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>Download Excel (.xlsx)</span>
+                <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                <span>Ekspor & Cetak</span>
+                <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
               </button>
 
-              <button
-                onClick={handleExportCSV}
-                className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl border border-slate-600 transition-all cursor-pointer"
-                title={`Unduh file CSV ${periodTitleLabel}`}
-              >
-                <Download className="w-4 h-4" />
-                <span>CSV</span>
-              </button>
+              {isReportExportOpen && (
+                <>
+                  <div 
+                    className="fixed inset-0 z-20" 
+                    onClick={() => setIsReportExportOpen(false)} 
+                  />
+                  <div className="absolute right-0 mt-1.5 w-60 bg-zinc-900 border border-zinc-700/80 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsReportExportOpen(false);
+                        handleExportExcel();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white transition-colors text-left cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Download Excel (.xlsx)</div>
+                        <div className="text-[10px] text-zinc-400">Format resmi {periodTitleLabel}</div>
+                      </div>
+                    </button>
 
-              <button
-                onClick={handlePrintReport}
-                className="flex items-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md transition-all cursor-pointer border border-indigo-400/30"
-                title={`Cetak format resmi ${periodTitleLabel}`}
-              >
-                <Printer className="w-4 h-4" />
-                <span>Cetak / PDF</span>
-              </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsReportExportOpen(false);
+                        handleExportCSV();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white transition-colors text-left cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-sky-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Download CSV</div>
+                        <div className="text-[10px] text-zinc-400">Pemisah koma / spreadsheet</div>
+                      </div>
+                    </button>
+
+                    <div className="h-px bg-zinc-800 my-1" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsReportExportOpen(false);
+                        handlePrintReport();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white transition-colors text-left cursor-pointer"
+                    >
+                      <Printer className="w-4 h-4 text-amber-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Cetak / Simpan PDF</div>
+                        <div className="text-[10px] text-zinc-400">Tampilan cetak siap print</div>
+                      </div>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
-          {/* PERIODE SELECTOR TABS (HARIAN, MINGGUAN, BULANAN, CUSTOM) */}
-          <div className="bg-slate-900/90 p-4 rounded-2xl border border-slate-700/80 space-y-4">
+          {/* UNIFIED CONTROL HUB: PERIODE, TANGGAL & FILTER DATA ABSENSI */}
+          <div className="bg-[#18181b] border border-zinc-800 rounded-xl p-3.5 space-y-3">
             
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-amber-400" />
-                <span className="text-xs font-black text-white uppercase tracking-wider">Pilih Mode Periode Laporan:</span>
-              </div>
+            {/* BARIS 1: MODE PERIODE & PEMILIH TANGGAL */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {/* Segmented Mode Buttons */}
+                <div className="flex items-center gap-1 bg-[#121214] p-1 rounded-lg border border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setReportPeriodMode('daily')}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all cursor-pointer ${
+                      reportPeriodMode === 'daily'
+                        ? 'bg-zinc-700 text-white shadow-xs font-semibold'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    <span>Harian</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportPeriodMode('weekly')}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all cursor-pointer ${
+                      reportPeriodMode === 'weekly'
+                        ? 'bg-zinc-700 text-white shadow-xs font-semibold'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <CalendarRange className="w-3.5 h-3.5" />
+                    <span>Mingguan</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportPeriodMode('monthly')}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all cursor-pointer ${
+                      reportPeriodMode === 'monthly'
+                        ? 'bg-zinc-700 text-white shadow-xs font-semibold'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>Bulanan</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportPeriodMode('custom')}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all cursor-pointer ${
+                      reportPeriodMode === 'custom'
+                        ? 'bg-zinc-700 text-white shadow-xs font-semibold'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Sliders className="w-3.5 h-3.5" />
+                    <span>Rentang Kustom</span>
+                  </button>
+                </div>
 
-              {/* Mode Buttons */}
-              <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setReportPeriodMode('daily')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    reportPeriodMode === 'daily'
-                      ? 'bg-amber-500 text-slate-950 shadow-md'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <CalendarDays className="w-3.5 h-3.5" />
-                  <span>Per Hari (Harian)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setReportPeriodMode('weekly')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    reportPeriodMode === 'weekly'
-                      ? 'bg-amber-500 text-slate-950 shadow-md'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <CalendarRange className="w-3.5 h-3.5" />
-                  <span>Per Minggu (Mingguan)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setReportPeriodMode('monthly')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    reportPeriodMode === 'monthly'
-                      ? 'bg-amber-500 text-slate-950 shadow-md'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span>Per Bulan (Bulanan)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setReportPeriodMode('custom')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    reportPeriodMode === 'custom'
-                      ? 'bg-amber-500 text-slate-950 shadow-md'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <Sliders className="w-3.5 h-3.5" />
-                  <span>Rentang Kustom</span>
-                </button>
-              </div>
-            </div>
-
-            {/* DYNAMIC DATE CONTROLS ACCORDING TO SELECTED MODE */}
-            <div className="p-3 bg-slate-950/70 rounded-xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              
-              {/* DAILY CONTROLS */}
-              {reportPeriodMode === 'daily' && (
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-300">Pilih Tanggal:</label>
+                {/* Kontrol Tanggal Dinamis Sesuai Mode Terpilih */}
+                {reportPeriodMode === 'daily' && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <input
                       type="date"
                       value={reportDailyDate}
                       onChange={(e) => setReportDailyDate(e.target.value)}
-                      className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500 font-mono font-bold"
+                      className="bg-[#121214] border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-zinc-100 focus:outline-none focus:border-zinc-500 font-mono font-medium tabular-nums cursor-pointer"
                     />
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setReportDailyDate(new Date().toISOString().split('T')[0])}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-amber-300 border border-slate-700"
+                      className="px-2 py-1 rounded bg-[#121214] hover:bg-zinc-800 text-[11px] font-medium text-zinc-300 border border-zinc-700 cursor-pointer transition-colors"
                     >
                       Hari Ini
                     </button>
@@ -2807,32 +3952,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         const yest = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
                         setReportDailyDate(yest);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300 border border-slate-700"
+                      className="px-2 py-1 rounded bg-[#121214] hover:bg-zinc-800 text-[11px] font-medium text-zinc-400 border border-zinc-700 cursor-pointer transition-colors"
                     >
                       Kemarin
                     </button>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* WEEKLY CONTROLS */}
-              {reportPeriodMode === 'weekly' && (
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-300">Pilih Minggu:</label>
+                {reportPeriodMode === 'weekly' && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <input
                       type="date"
                       value={reportWeeklyRefDate}
                       onChange={(e) => setReportWeeklyRefDate(e.target.value)}
-                      className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500 font-mono font-bold"
+                      className="bg-[#121214] border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-zinc-100 focus:outline-none focus:border-zinc-500 font-mono font-medium tabular-nums cursor-pointer"
                     />
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setReportWeeklyRefDate(new Date().toISOString().split('T')[0])}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-amber-300 border border-slate-700"
+                      className="px-2 py-1 rounded bg-[#121214] hover:bg-zinc-800 text-[11px] font-medium text-zinc-300 border border-zinc-700 cursor-pointer transition-colors"
                     >
                       Minggu Ini
                     </button>
@@ -2842,41 +3980,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         const lastWk = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
                         setReportWeeklyRefDate(lastWk);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300 border border-slate-700"
+                      className="px-2 py-1 rounded bg-[#121214] hover:bg-zinc-800 text-[11px] font-medium text-zinc-400 border border-zinc-700 cursor-pointer transition-colors"
                     >
                       Minggu Lalu
                     </button>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* MONTHLY CONTROLS */}
-              {reportPeriodMode === 'monthly' && (
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-300">Bulan & Tahun:</label>
+                {reportPeriodMode === 'monthly' && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <select
                       value={reportMonth}
                       onChange={(e) => setReportMonth(Number(e.target.value))}
-                      className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500 font-bold"
+                      className="bg-[#121214] border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500 font-medium cursor-pointer"
                     >
                       {MONTH_NAMES.map((m, idx) => (
-                        <option key={idx} value={idx + 1}>{m}</option>
+                        <option key={idx} value={idx + 1} className="bg-[#18181b]">{m}</option>
                       ))}
                     </select>
-
                     <select
                       value={reportYear}
                       onChange={(e) => setReportYear(Number(e.target.value))}
-                      className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500 font-bold"
+                      className="bg-[#121214] border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500 font-medium font-mono tabular-nums cursor-pointer"
                     >
                       {[2024, 2025, 2026, 2027, 2028].map(y => (
-                        <option key={y} value={y}>{y}</option>
+                        <option key={y} value={y} className="bg-[#18181b]">{y}</option>
                       ))}
                     </select>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -2884,335 +4014,524 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         setReportMonth(now.getMonth() + 1);
                         setReportYear(now.getFullYear());
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-amber-300 border border-slate-700"
+                      className="px-2 py-1 rounded bg-[#121214] hover:bg-zinc-800 text-[11px] font-medium text-zinc-300 border border-zinc-700 cursor-pointer transition-colors"
                     >
                       Bulan Ini
                     </button>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* CUSTOM CONTROLS */}
-              {reportPeriodMode === 'custom' && (
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-300">Dari:</label>
+                {reportPeriodMode === 'custom' && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] text-zinc-400">Dari:</span>
                     <input
                       type="date"
                       value={reportCustomStartDate}
                       onChange={(e) => setReportCustomStartDate(e.target.value)}
-                      className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500 font-mono font-bold"
+                      className="bg-[#121214] border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-100 font-mono font-medium tabular-nums cursor-pointer"
                     />
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-300">Sampai:</label>
+                    <span className="text-[11px] text-zinc-400">s/d</span>
                     <input
                       type="date"
                       value={reportCustomEndDate}
                       onChange={(e) => setReportCustomEndDate(e.target.value)}
-                      className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500 font-mono font-bold"
+                      className="bg-[#121214] border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-100 font-mono font-medium tabular-nums cursor-pointer"
                     />
                   </div>
-                </div>
-              )}
+                )}
+              </div>
 
-              {/* ACTIVE PERIOD BADGE */}
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-slate-400">Periode Aktif:</span>
-                <span className="px-3 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-xl text-xs font-black">
+              {/* Lencana Periode Aktif Ringkas */}
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-[11px] text-zinc-400">Periode:</span>
+                <span className="px-2.5 py-1 bg-[#121214] text-zinc-200 border border-zinc-700/80 rounded-md text-xs font-semibold">
                   {periodTitleLabel}
                 </span>
               </div>
-
             </div>
 
-          </div>
+            {/* GARIS PEMBATAS HALUS */}
+            <div className="h-px bg-zinc-800/80" />
 
-          {/* FILTER & SORT BAR FOR REPORTS */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-3 p-4 bg-slate-900/80 rounded-2xl border border-slate-700/80">
-            
-            {/* Search */}
-            <div className="md:col-span-2 relative">
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Cari Data Siswa</label>
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2" />
-                <input
-                  type="text"
-                  placeholder="Cari nama, NISN, atau kelas..."
-                  value={reportSearchTerm}
-                  onChange={(e) => setReportSearchTerm(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                />
+            {/* BARIS 2: 5 FILTER TERPADU (CARI, KELAS, TITIK PINTU, TIPE TAP, STATUS) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+              {/* Cari Data Siswa */}
+              <div className="lg:col-span-4 relative">
+                <label className="block text-[11px] font-medium text-zinc-400 mb-1">Cari Data Siswa</label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    placeholder="Cari nama, NISN, atau kelas..."
+                    value={reportSearchTerm}
+                    onChange={(e) => setReportSearchTerm(e.target.value)}
+                    className="w-full bg-[#121214] border border-zinc-700 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
+                  />
+                </div>
+              </div>
+
+              {/* Filter Kelas */}
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-medium text-zinc-400 mb-1">Filter Kelas</label>
+                <select
+                  value={reportClassFilter}
+                  onChange={(e) => setReportClassFilter(e.target.value)}
+                  className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500 cursor-pointer"
+                >
+                  <option value="ALL" className="bg-[#18181b]">Semua Kelas</option>
+                  {uniqueClasses.map(cls => (
+                    <option key={cls} value={cls} className="bg-[#18181b]">{cls}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filter Titik Pintu */}
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-medium text-zinc-400 mb-1">Filter Titik Pintu</label>
+                <select
+                  value={reportGateFilter}
+                  onChange={(e) => setReportGateFilter(e.target.value)}
+                  className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500 cursor-pointer"
+                >
+                  <option value="ALL" className="bg-[#18181b]">Semua Titik</option>
+                  <option value="pintu_depan" className="bg-[#18181b]">Pintu Depan</option>
+                  <option value="pintu_belakang" className="bg-[#18181b]">Pintu Belakang</option>
+                </select>
+              </div>
+
+              {/* Filter Tipe Tap */}
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-medium text-zinc-400 mb-1">Filter Tipe Tap</label>
+                <select
+                  value={reportTypeFilter}
+                  onChange={(e) => setReportTypeFilter(e.target.value)}
+                  className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500 cursor-pointer"
+                >
+                  <option value="ALL" className="bg-[#18181b]">Semua Tipe (Masuk & Pulang)</option>
+                  <option value="MASUK" className="bg-[#18181b]">Absen Masuk Pagi</option>
+                  <option value="PULANG" className="bg-[#18181b]">Absen Pulang Sore</option>
+                </select>
+              </div>
+
+              {/* Filter Status */}
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-medium text-zinc-400 mb-1">Filter Status</label>
+                <select
+                  value={reportStatusFilter}
+                  onChange={(e) => setReportStatusFilter(e.target.value)}
+                  className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500 cursor-pointer"
+                >
+                  <option value="ALL" className="bg-[#18181b]">Semua Status</option>
+                  <option value="TEPAT_WAKTU" className="bg-[#18181b]">Tepat Waktu</option>
+                  <option value="TERLAMBAT" className="bg-[#18181b]">Terlambat</option>
+                  <option value="PULANG" className="bg-[#18181b]">Pulang</option>
+                </select>
               </div>
             </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Filter Kelas</label>
-              <select
-                value={reportClassFilter}
-                onChange={(e) => setReportClassFilter(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
-              >
-                <option value="ALL">Semua Kelas</option>
-                {uniqueClasses.map(cls => (
-                  <option key={cls} value={cls}>{cls}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Filter Titik Pintu</label>
-              <select
-                value={reportGateFilter}
-                onChange={(e) => setReportGateFilter(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
-              >
-                <option value="ALL">Semua Titik</option>
-                <option value="pintu_depan">Pintu Depan</option>
-                <option value="pintu_belakang">Pintu Belakang</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Filter Tipe Tap</label>
-              <select
-                value={reportTypeFilter}
-                onChange={(e) => setReportTypeFilter(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
-              >
-                <option value="ALL">Semua Tipe (Masuk & Pulang)</option>
-                <option value="MASUK">Absen Masuk Pagi</option>
-                <option value="PULANG">Absen Pulang Sore</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Filter Status</label>
-              <select
-                value={reportStatusFilter}
-                onChange={(e) => setReportStatusFilter(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
-              >
-                <option value="ALL">Semua Status</option>
-                <option value="TEPAT_WAKTU">Tepat Waktu</option>
-                <option value="TERLAMBAT">Terlambat</option>
-                <option value="PULANG">Pulang</option>
-              </select>
-            </div>
-
           </div>
 
-          {/* REPORT STATS & SORTING HEADER */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-slate-900/80 border border-slate-800 p-3 rounded-2xl">
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Total Rekam</span>
-              <p className="text-xl font-black text-white">{reportStats.total}</p>
+          {/* STRIP RINGKASAN DATA ABSENSI SATU BARIS (CHARCOAL THEME) */}
+          <div className="flex flex-wrap items-center justify-between sm:justify-start gap-4 sm:gap-6 px-4 py-2.5 bg-[#18181b] border border-zinc-800 rounded-xl text-xs text-zinc-400">
+            <div className="flex items-center gap-1.5">
+              <span className="text-zinc-400 font-medium">Total Rekam:</span>
+              <span className="text-zinc-100 font-bold font-mono tabular-nums text-sm">{reportStats.total}</span>
             </div>
-
-            <div className="bg-emerald-950/30 border border-emerald-500/30 p-3 rounded-2xl">
-              <span className="text-[10px] text-emerald-400 uppercase font-bold">Tepat Waktu</span>
-              <p className="text-xl font-black text-emerald-300">{reportStats.onTime}</p>
+            <span className="text-zinc-700 hidden sm:inline">•</span>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span className="text-zinc-400 font-medium">Tepat Waktu:</span>
+              <span className="text-emerald-300 font-bold font-mono tabular-nums text-sm">{reportStats.onTime}</span>
             </div>
-
-            <div className="bg-amber-950/30 border border-amber-500/30 p-3 rounded-2xl">
-              <span className="text-[10px] text-amber-400 uppercase font-bold">Terlambat</span>
-              <p className="text-xl font-black text-amber-300">{reportStats.late}</p>
+            <span className="text-zinc-700 hidden sm:inline">•</span>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span className="text-zinc-400 font-medium">Terlambat:</span>
+              <span className="text-amber-300 font-bold font-mono tabular-nums text-sm">{reportStats.late}</span>
             </div>
-
-            <div className="bg-blue-950/30 border border-blue-500/30 p-3 rounded-2xl">
-              <span className="text-[10px] text-blue-400 uppercase font-bold">Absen Pulang</span>
-              <p className="text-xl font-black text-blue-300">{reportStats.checkouts}</p>
+            <span className="text-zinc-700 hidden sm:inline">•</span>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-zinc-400"></span>
+              <span className="text-zinc-400 font-medium">Absen Pulang:</span>
+              <span className="text-zinc-200 font-bold font-mono tabular-nums text-sm">{reportStats.checkouts}</span>
             </div>
           </div>
 
-          {/* SORTING SELECTOR FOR REPORTS & DATA HYGIENE ACTIONS */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <ArrowUpDown className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="font-semibold text-slate-300">Urutkan Laporan:</span>
-              <select
-                value={reportSortBy}
-                onChange={(e) => setReportSortBy(e.target.value)}
-                className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-indigo-300 font-bold focus:outline-none focus:border-indigo-500"
-              >
-                <option value="time_desc">Waktu Absen (Terbaru ke Terlama)</option>
-                <option value="time_asc">Waktu Absen (Terlama ke Terbaru)</option>
-                <option value="name_asc">Nama Siswa (A - Z)</option>
-                <option value="name_desc">Nama Siswa (Z - A)</option>
-                <option value="nisn_asc">NISN (Terkecil - Terbesar)</option>
-                <option value="nisn_desc">NISN (Terbesar - Terkecil)</option>
-                <option value="late_desc">Keterlambatan (Paling Telat Dulu)</option>
-                <option value="class_asc">Kelas (A - Z)</option>
-              </select>
-            </div>
-
+          {/* PENGURUTAN DATA & TOMBOL AKSI BERSANDINGAN (SATU BARIS TERPADU) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex items-center gap-2 flex-wrap">
+              {/* Dropdown Pengurutan */}
+              <div className="flex items-center gap-2 text-xs text-zinc-400 bg-[#18181b] px-3 py-1.5 rounded-lg border border-zinc-800">
+                <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
+                <span className="font-medium text-zinc-400">Urutkan:</span>
+                <select
+                  value={reportSortBy}
+                  onChange={(e) => setReportSortBy(e.target.value)}
+                  className="bg-transparent text-xs text-zinc-200 font-semibold focus:outline-none cursor-pointer"
+                >
+                  <option value="time_desc" className="bg-[#18181b] text-zinc-200">Waktu Absen (Terbaru)</option>
+                  <option value="time_asc" className="bg-[#18181b] text-zinc-200">Waktu Absen (Terlama)</option>
+                  <option value="name_asc" className="bg-[#18181b] text-zinc-200">Nama Siswa (A - Z)</option>
+                  <option value="name_desc" className="bg-[#18181b] text-zinc-200">Nama Siswa (Z - A)</option>
+                  <option value="nisn_asc" className="bg-[#18181b] text-zinc-200">NISN (Terkecil)</option>
+                  <option value="nisn_desc" className="bg-[#18181b] text-zinc-200">NISN (Terbesar)</option>
+                  <option value="late_desc" className="bg-[#18181b] text-zinc-200">Keterlambatan</option>
+                  <option value="class_asc" className="bg-[#18181b] text-zinc-200">Kelas (A - Z)</option>
+                </select>
+              </div>
+
+              {/* Tombol Aksi Bersandingan dengan Urutkan */}
               <button
                 type="button"
                 onClick={handleAutoHealRecords}
-                className="px-2.5 py-1 bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-500/40 text-indigo-300 hover:text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-2.5 py-1.5 bg-[#18181b] hover:bg-zinc-800 border border-zinc-700/80 text-zinc-300 hover:text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer"
                 title="Cocokkan kembali data siswa jika nama sempat hilang atau kosong"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
                 <span>Perbaiki & Sinkron Data</span>
               </button>
-
               <button
                 type="button"
                 onClick={handleCleanOrphanRecords}
-                className="px-2.5 py-1 bg-amber-950/50 hover:bg-amber-900/80 border border-amber-500/40 text-amber-300 hover:text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-2.5 py-1.5 bg-[#18181b] hover:bg-zinc-800 border border-zinc-700/80 text-amber-400 hover:text-amber-300 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer"
                 title="Hapus baris absensi yang tidak bertuan / data siswa kosong"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-3.5 h-3.5 text-amber-500/80" />
                 <span>Bersihkan Data Kosong</span>
               </button>
 
-              <span className="text-[11px] text-slate-400 font-medium ml-2">
-                Total: <strong className="text-white">{filteredAndSortedReports.length}</strong> baris
-              </span>
+              {/* FORMAT VIEW TOGGLE (Hanya jika bukan harian: Mingguan, Bulanan, Custom) */}
+              {reportPeriodMode !== 'daily' && (
+                <div className="flex items-center gap-1 bg-[#121214] p-1 rounded-lg border border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportViewFormat('aggregated');
+                      setReportCurrentPage(1);
+                    }}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold transition-all cursor-pointer ${
+                      reportViewFormat === 'aggregated'
+                        ? 'bg-zinc-700 text-white shadow-xs'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>Rekap Siswa</span>
+                    <span className="ml-1 px-1.5 py-0.2 text-[10px] bg-zinc-800 text-zinc-200 rounded font-mono tabular-nums">
+                      {periodicStudentSummaries.length}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportViewFormat('raw_logs');
+                      setReportCurrentPage(1);
+                    }}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold transition-all cursor-pointer ${
+                      reportViewFormat === 'raw_logs'
+                        ? 'bg-zinc-700 text-white shadow-xs'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>Log Mentah</span>
+                    <span className="ml-1 px-1.5 py-0.2 text-[10px] bg-zinc-800 text-zinc-300 rounded font-mono tabular-nums">
+                      {filteredAndSortedReports.length}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
+
+            <span className="text-[11px] text-zinc-400 font-medium font-mono tabular-nums">
+              {reportPeriodMode !== 'daily' && reportViewFormat === 'aggregated'
+                ? `Total: ${periodicStudentSummaries.length} siswa`
+                : `Total: ${filteredAndSortedReports.length} baris`}
+            </span>
           </div>
 
-          {/* Results Table Preview (Masuk & Pulang Bersandingan per Siswa per Hari) */}
-          <div className="overflow-x-auto rounded-2xl border border-slate-700/80">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead className="bg-slate-900/90 text-slate-400 uppercase font-semibold border-b border-slate-700">
-                <tr>
-                  <th className="py-3.5 px-4 text-center">No</th>
-                  <th className="py-3.5 px-4">Tanggal</th>
-                  <th className="py-3.5 px-4">NISN</th>
-                  <th className="py-3.5 px-4">Nama Siswa</th>
-                  <th className="py-3.5 px-4">Kelas</th>
-                  <th className="py-3.5 px-4">Tap Masuk</th>
-                  <th className="py-3.5 px-4">Tap Pulang</th>
-                  <th className="py-3.5 px-4">Status Kehadiran</th>
-                  <th className="py-3.5 px-4">Keterangan</th>
-                  <th className="py-3.5 px-4 text-center">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-700/60 bg-slate-900/40">
-                {filteredAndSortedReports.length === 0 ? (
+          {/* VIEW MODE 1: AGGREGATED STUDENT SUMMARY (PERIODIC: WEEKLY, MONTHLY, CUSTOM) */}
+          {reportPeriodMode !== 'daily' && reportViewFormat === 'aggregated' ? (
+            <div className="table-container-sharp overflow-x-auto">
+              <table className="w-full text-left text-xs text-zinc-300">
+                <thead className="bg-zinc-900 text-zinc-400 uppercase font-semibold border-b border-zinc-800">
                   <tr>
-                    <td colSpan={10} className="py-12 text-center text-slate-500">
-                      Tidak ada data absensi untuk periode atau filter yang dipilih.
-                    </td>
+                    <th className="py-3.5 px-4 text-center w-12">No</th>
+                    <th className="py-3.5 px-4">Nama Siswa</th>
+                    <th className="py-3.5 px-4">NISN</th>
+                    <th className="py-3.5 px-4">Kelas</th>
+                    <th className="py-3.5 px-4 text-center">Hadir</th>
+                    <th className="py-3.5 px-4 text-center">Tidak Hadir</th>
+                    <th className="py-3.5 px-4 text-center">Total Hari</th>
+                    <th className="py-3.5 px-4 text-center">Rata-rata Masuk</th>
+                    <th className="py-3.5 px-4 text-center">Tepat Waktu</th>
+                    <th className="py-3.5 px-4 text-center">Terlambat</th>
+                    <th className="py-3.5 px-4 text-center">Predikat Disiplin</th>
+                    <th className="py-3.5 px-4 text-center w-28">Aksi</th>
                   </tr>
-                ) : (
-                  filteredAndSortedReports.map((rec, idx) => (
-                    <tr key={rec.id} className={`hover:bg-slate-800/60 transition-colors ${rec.isOrphan ? 'bg-amber-950/10' : ''}`}>
-                      <td className="py-3.5 px-4 text-center text-slate-500 font-mono">{idx + 1}</td>
-                      <td className="py-3.5 px-4 font-mono whitespace-nowrap text-slate-300">{rec.dateFormatted}</td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-amber-200">{rec.nisn || '-'}</td>
-                      <td className="py-3.5 px-4 font-bold whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <span className={rec.studentName ? 'text-white' : 'text-slate-400 italic'}>
-                            {rec.studentName || '(Data Siswa Kosong / Terhapus)'}
-                          </span>
-                          {rec.isOrphan && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                              UID: {rec.rfidUid}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-300">{rec.studentClass || '-'}</td>
-                      
-                      {/* Tap Masuk Column */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-bold text-emerald-400 text-xs">
-                              {rec.entryTime !== '-' ? `${rec.entryTime} WIB` : '-'}
-                            </span>
-                            {rec.entryStatus !== 'BELUM_HADIR' && (
-                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
-                                rec.entryStatus === 'TEPAT_WAKTU' 
-                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                                  : rec.entryStatus === 'TERLAMBAT'
-                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                                  : 'bg-slate-700 text-slate-300'
-                              }`}>
-                                {rec.entryStatus === 'TEPAT_WAKTU' ? 'TEPAT' : rec.entryStatus === 'TERLAMBAT' ? `+${rec.lateMinutes || 0}m` : rec.entryStatus}
-                              </span>
-                            )}
-                          </div>
-                          {rec.entryGate && rec.entryGate !== '-' && (
-                            <span className="text-[10px] text-slate-400 block">{rec.entryGate}</span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Tap Pulang Column */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-1.5">
-                            {rec.exitTime !== 'Belum Pulang' ? (
-                              <span className="font-mono font-bold text-blue-400 text-xs">
-                                {rec.exitTime} WIB
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-800 text-slate-400 border border-slate-700">
-                                Belum Pulang
-                              </span>
-                            )}
-                          </div>
-                          {rec.exitGate && rec.exitGate !== '-' && (
-                            <span className="text-[10px] text-slate-400 block">{rec.exitGate}</span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Status Kehadiran Column */}
-                      <td className="py-3.5 px-4 font-semibold whitespace-nowrap">
-                        <span className={`px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 ${
-                          rec.entryStatus === 'TEPAT_WAKTU'
-                            ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
-                            : rec.entryStatus === 'TERLAMBAT'
-                            ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
-                            : 'bg-blue-500/10 text-blue-300 border border-blue-500/20'
-                        }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${
-                            rec.entryStatus === 'TEPAT_WAKTU' ? 'bg-emerald-400' : rec.entryStatus === 'TERLAMBAT' ? 'bg-amber-400' : 'bg-blue-400'
-                          }`} />
-                          {rec.summaryStatus}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-slate-400 text-[11px] max-w-xs truncate">{rec.notes || '-'}</td>
-
-                      {/* Actions Column */}
-                      <td className="py-3.5 px-4 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePairedRecord(rec)}
-                          className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
-                          title="Hapus baris absensi ini"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                </thead>
+                <tbody className="divide-y divide-zinc-800 bg-zinc-900/30">
+                  {periodicStudentSummaries.length === 0 ? (
+                    <tr>
+                      <td colSpan={12} className="py-12 text-center text-slate-500">
+                        Tidak ada data presensi siswa yang cocok pada periode ini.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ) : (
+                    paginatedSummaries.map((summary, idx) => {
+                      const rowIdx = (reportCurrentPage - 1) * reportPageSize + idx + 1;
+                      return (
+                        <tr key={summary.studentId} className="hover:bg-zinc-800/50 transition-colors">
+                          <td className="py-3.5 px-4 text-center text-zinc-500 font-mono tabular-nums">{rowIdx}</td>
+                          <td className="py-3.5 px-4 font-bold text-white whitespace-nowrap">
+                            {summary.name}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono font-bold text-amber-200 whitespace-nowrap">
+                            {summary.nisn || '-'}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded bg-[#121214] border border-zinc-700 text-zinc-300 font-medium">
+                              {summary.className}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span className="font-mono font-black text-emerald-400 text-sm tabular-nums">
+                              {summary.totalPresent}
+                            </span>
+                            <span className="text-[10px] text-zinc-400 ml-1">Hari</span>
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span className={`font-mono font-black text-sm tabular-nums ${summary.daysAbsent > 0 ? 'text-rose-400 font-bold' : 'text-zinc-400'}`}>
+                              {summary.daysAbsent}
+                            </span>
+                            <span className="text-[10px] text-zinc-400 ml-1">Hari</span>
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap font-mono text-zinc-400 text-xs tabular-nums">
+                            {summary.totalEffectiveDays} Hari
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap font-mono font-semibold text-zinc-200 text-xs tabular-nums">
+                            {summary.averageEntryTime}
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span className="font-mono font-bold text-emerald-300 tabular-nums">
+                              {summary.onTimeCount} Hari
+                            </span>
+                            <span className="text-[10px] text-zinc-400 block font-mono tabular-nums">
+                              ({summary.punctualityRate}%)
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            {summary.lateCount > 0 ? (
+                              <div>
+                                <span className="font-mono font-bold text-amber-400 tabular-nums">
+                                  {summary.lateCount} Hari
+                                </span>
+                                <span className="text-[10px] text-amber-300/80 block font-mono tabular-nums">
+                                  +{summary.totalLateMinutes} Menit
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-zinc-500 font-mono font-bold">0 Hari</span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span className={`px-2.5 py-1 rounded text-[10px] font-black border ${
+                              summary.disciplineGrade === 'Sangat Baik'
+                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                                : summary.disciplineGrade === 'Baik'
+                                ? 'bg-zinc-800 text-zinc-200 border-zinc-700'
+                                : summary.disciplineGrade === 'Cukup'
+                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                : 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                            }`}>
+                              {summary.disciplineGrade}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedStudentPeriodicDetail(summary)}
+                              className="px-2.5 py-1.5 bg-[#121214] hover:bg-zinc-800 text-zinc-200 hover:text-white rounded-lg text-xs font-semibold transition-all border border-zinc-700 flex items-center justify-center gap-1 mx-auto cursor-pointer"
+                              title="Lihat Log Riwayat Harian Siswa Ini"
+                            >
+                              <Eye className="w-3.5 h-3.5 text-zinc-400" />
+                              <span>Detail</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+
+              <TablePagination
+                currentPage={reportCurrentPage}
+                totalItems={periodicStudentSummaries.length}
+                pageSize={reportPageSize}
+                onPageChange={setReportCurrentPage}
+                onPageSizeChange={setReportPageSize}
+                itemName="siswa"
+              />
+            </div>
+          ) : (
+            /* VIEW MODE 2: RAW DAILY ATTENDANCE LOGS (HARIAN ATAU MODE RAW LOGS) */
+            <div className="table-container-sharp overflow-x-auto">
+              <table className="w-full text-left text-xs text-zinc-300">
+                <thead className="bg-zinc-900 text-zinc-400 uppercase font-semibold border-b border-zinc-800">
+                  <tr>
+                    <th className="py-3.5 px-4 text-center">No</th>
+                    <th className="py-3.5 px-4">Tanggal (DD-MM-YYYY)</th>
+                    <th className="py-3.5 px-4">NISN</th>
+                    <th className="py-3.5 px-4">Nama Siswa</th>
+                    <th className="py-3.5 px-4">Kelas</th>
+                    <th className="py-3.5 px-4">Tap Masuk</th>
+                    <th className="py-3.5 px-4">Tap Pulang</th>
+                    <th className="py-3.5 px-4">Status Kehadiran</th>
+                    <th className="py-3.5 px-4">Keterangan</th>
+                    <th className="py-3.5 px-4 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800 bg-zinc-900/30">
+                  {filteredAndSortedReports.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="py-12 text-center text-zinc-500">
+                        Tidak ada data absensi untuk periode atau filter yang dipilih.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedReports.map((rec, idx) => {
+                      const rowIdx = (reportCurrentPage - 1) * reportPageSize + idx + 1;
+                      return (
+                        <tr key={rec.id} className={`hover:bg-zinc-800/50 transition-colors ${rec.isOrphan ? 'bg-amber-950/10' : ''}`}>
+                          <td className="py-3.5 px-4 text-center text-zinc-500 font-mono tabular-nums">{rowIdx}</td>
+                          <td className="py-3.5 px-4 font-mono whitespace-nowrap text-zinc-300 tabular-nums">{formatToDDMMYYYY(rec.dateFormatted)}</td>
+                          <td className="py-3.5 px-4 font-mono font-bold text-amber-200">{rec.nisn || '-'}</td>
+                          <td className="py-3.5 px-4 font-bold whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className={rec.studentName ? 'text-white' : 'text-slate-400 italic'}>
+                                {rec.studentName || '(Data Siswa Kosong / Terhapus)'}
+                              </span>
+                              {rec.isOrphan && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                  UID: {rec.rfidUid}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-300">{rec.studentClass || '-'}</td>
+                          
+                          {/* Tap Masuk Column */}
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono font-bold text-emerald-400 text-xs tabular-nums">
+                                  {rec.entryTime !== '-' ? `${rec.entryTime} WIB` : '-'}
+                                </span>
+                                {rec.entryStatus !== 'BELUM_HADIR' && (
+                                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                                    rec.entryStatus === 'TEPAT_WAKTU' 
+                                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                      : rec.entryStatus === 'TERLAMBAT'
+                                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                      : 'bg-zinc-800 text-zinc-300 border border-zinc-700'
+                                  }`}>
+                                    {rec.entryStatus === 'TEPAT_WAKTU' ? 'TEPAT' : rec.entryStatus === 'TERLAMBAT' ? `+${rec.lateMinutes || 0}m` : rec.entryStatus}
+                                  </span>
+                                )}
+                              </div>
+                              {rec.entryGate && rec.entryGate !== '-' && (
+                                <span className="text-[10px] text-zinc-400 block">{rec.entryGate}</span>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Tap Pulang Column */}
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-1.5">
+                                {rec.exitTime !== 'Belum Pulang' ? (
+                                  <span className="font-mono font-bold text-zinc-200 text-xs tabular-nums">
+                                    {rec.exitTime} WIB
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-[#121214] text-zinc-400 border border-zinc-700">
+                                    Belum Pulang
+                                  </span>
+                                )}
+                              </div>
+                              {rec.exitGate && rec.exitGate !== '-' && (
+                                <span className="text-[10px] text-zinc-400 block">{rec.exitGate}</span>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Status Kehadiran Column */}
+                          <td className="py-3.5 px-4 font-semibold whitespace-nowrap">
+                            <span className={`px-2.5 py-1 rounded text-xs font-bold inline-flex items-center gap-1.5 ${
+                              rec.entryStatus === 'TEPAT_WAKTU'
+                                ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
+                                : rec.entryStatus === 'TERLAMBAT'
+                                ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
+                                : 'bg-zinc-800 text-zinc-300 border border-zinc-700'
+                            }`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${
+                                rec.entryStatus === 'TEPAT_WAKTU' ? 'bg-emerald-400' : rec.entryStatus === 'TERLAMBAT' ? 'bg-amber-400' : 'bg-zinc-400'
+                              }`} />
+                              {rec.summaryStatus}
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 px-4 text-slate-400 text-[11px] max-w-xs truncate">{rec.notes || '-'}</td>
+
+                          {/* Actions Column */}
+                          <td className="py-3.5 px-4 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePairedRecord(rec)}
+                              className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded transition-colors cursor-pointer"
+                              title="Hapus baris absensi ini"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+
+              <TablePagination
+                currentPage={reportCurrentPage}
+                totalItems={filteredAndSortedReports.length}
+                pageSize={reportPageSize}
+                onPageChange={setReportCurrentPage}
+                onPageSizeChange={setReportPageSize}
+                itemName="catatan absensi"
+              />
+            </div>
+          )}
 
         </div>
       )}
 
       {/* ========================================================================= */}
-      {/* TAB: RAPOR KEDISIPLINAN & SKOR PRESENSI SISWA */}
+      {/* TAB: REKAP KETERLAMBATAN MINGGUAN & BULANAN SISWA */}
       {/* ========================================================================= */}
-      {activeTab === 'discipline_reports' && (
-        <StudentDisciplineReport
-          students={students}
-          records={attendanceRecords}
-          classes={classes}
-          schedule={schedule}
-        />
+      {activeTab === 'late_reports' && (
+        <ErrorBoundary fallbackTitle="Rekap Keterlambatan Belum Dapat Ditampilkan">
+          <StudentLateRecapReport
+            students={students}
+            records={attendanceRecords}
+            classes={classes}
+            schedule={schedule}
+            onNavigateTab={(tab) => {
+              setActiveTab(tab as any);
+            }}
+          />
+        </ErrorBoundary>
       )}
+
 
       {/* ========================================================================= */}
       {/* TAB: REKAP & LAPORAN PRESENSI GURU & PTK */}
@@ -3228,168 +4547,194 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 5: LEADERBOARD URUTAN KEDATANGAN HARI INI */}
+      {/* TAB 5: LEADERBOARD & PERINGKAT KEDATANGAN HUB */}
+      {/* (Data Tercepat Hari Ini, Top Terpagi Siswa, & Top Terlambat Siswa) */}
       {/* ========================================================================= */}
       {activeTab === 'leaderboard' && (
-        <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-black text-white flex items-center gap-2">
-                <span>🏆 Data Lengkap Urutan Kedatangan Hari Ini</span>
-              </h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Diurutkan berdasarkan urutan waktu pertama kali tap kartu RFID saat presensi masuk.
-              </p>
-            </div>
+        <div className="space-y-6">
+          
+          {/* Sub-Navigation Switcher for Leaderboard Hub */}
+          <div className="card-container-compact p-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 bg-[#121214] p-1 rounded-lg border border-zinc-800 text-xs font-bold w-full sm:w-auto">
+              
+              {/* Sub-Tab 1: Urutan Kedatangan Hari Ini */}
+              <button
+                type="button"
+                onClick={() => setLeaderboardSubTab('today_arrival')}
+                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded text-xs font-semibold transition-colors cursor-pointer ${
+                  leaderboardSubTab === 'today_arrival'
+                    ? 'bg-emerald-600 text-white font-bold shadow-xs'
+                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>Urutan Hari Ini (Tercepat)</span>
+                {arrivalRankingToday.length > 0 && (
+                  <span className="px-1.5 py-0.2 bg-emerald-500/30 text-emerald-200 text-[10px] rounded font-mono font-bold tabular-nums">
+                    {arrivalRankingToday.length}
+                  </span>
+                )}
+              </button>
 
-            {/* Filter Toggle: Siswa / Guru / Semua */}
-            <div className="flex items-center bg-slate-900/80 p-1 rounded-2xl border border-slate-700 text-xs font-bold shrink-0">
+              {/* Sub-Tab 2: Top Siswa Terpagi & Rajin */}
               <button
                 type="button"
-                onClick={() => setLeaderboardFilter('STUDENT')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
-                  leaderboardFilter === 'STUDENT'
-                    ? 'bg-emerald-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white'
+                onClick={() => setLeaderboardSubTab('early_rank')}
+                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded text-xs font-semibold transition-colors cursor-pointer ${
+                  leaderboardSubTab === 'early_rank'
+                    ? 'bg-emerald-600 text-white font-bold shadow-xs'
+                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'
                 }`}
               >
-                🎓 Urutan Siswa
+                <Trophy className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Top Siswa Terpagi</span>
               </button>
+
+              {/* Sub-Tab 3: Top Siswa Sering Terlambat */}
               <button
                 type="button"
-                onClick={() => setLeaderboardFilter('TEACHER')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
-                  leaderboardFilter === 'TEACHER'
-                    ? 'bg-purple-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white'
+                onClick={() => setLeaderboardSubTab('late_rank')}
+                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded text-xs font-semibold transition-colors cursor-pointer ${
+                  leaderboardSubTab === 'late_rank'
+                    ? 'bg-rose-600 text-white font-bold shadow-xs'
+                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'
                 }`}
               >
-                👨‍🏫 Urutan Guru
-              </button>
-              <button
-                type="button"
-                onClick={() => setLeaderboardFilter('ALL')}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
-                  leaderboardFilter === 'ALL'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Semua ({arrivalRankingToday.length})
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-300" />
+                <span>Top Siswa Terlambat</span>
               </button>
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-700/80">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead className="bg-slate-900/90 text-slate-400 uppercase font-semibold border-b border-slate-700">
-                <tr>
-                  <th className="py-3.5 px-4 text-center">Urutan</th>
-                  <th className="py-3.5 px-4">Waktu Tap</th>
-                  <th className="py-3.5 px-4">Kategori</th>
-                  <th className="py-3.5 px-4">Nama Lengkap</th>
-                  <th className="py-3.5 px-4">Kelas / Jabatan</th>
-                  <th className="py-3.5 px-4">Titik Pintu</th>
-                  <th className="py-3.5 px-4">Status Kedatangan</th>
-                  <th className="py-3.5 px-4">Keterangan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-700/60 bg-slate-900/40">
-                {arrivalRankingToday.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-500">
-                      Belum ada catatan presensi masuk hari ini untuk filter yang dipilih.
-                    </td>
-                  </tr>
-                ) : (
-                  arrivalRankingToday.map((item) => {
-                    const isTeacher = item.record.userType === 'TEACHER' || !!item.record.teacherId;
-                    const displayName = isTeacher ? (item.record.teacherName || 'Guru') : (item.record.studentName || 'Siswa');
-                    const subLabel = isTeacher ? (item.record.teacherPosition || 'Guru / PTK') : (item.record.studentClass || 'Siswa');
-                    const idLabel = isTeacher ? `NIP: ${item.record.nip || '-'}` : `NISN: ${item.record.nisn || '-'}`;
+          {/* SUB-VIEW 1: URUTAN LIVE KEDATANGAN HARI INI */}
+          {leaderboardSubTab === 'today_arrival' && (
+            <div className="card-container space-y-6">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-black text-white flex items-center gap-2">
+                    <span>Data Lengkap Urutan Kedatangan Hari Ini</span>
+                  </h2>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    Diurutkan berdasarkan urutan waktu pertama kali tap kartu RFID saat presensi masuk hari ini ({new Date().toLocaleDateString('id-ID', { dateStyle: 'full' })}).
+                  </p>
+                </div>
 
-                    return (
-                      <tr key={item.record.id} className={`hover:bg-slate-800/60 transition-colors ${
-                        item.rank === 1 ? 'bg-amber-500/10' : item.rank <= 3 ? 'bg-slate-800/30' : ''
-                      }`}>
-                        <td className="py-3 px-4 text-center whitespace-nowrap">
-                          <span className={`inline-flex items-center justify-center w-7 h-7 rounded-full font-black text-xs ${
-                            item.rank === 1 ? 'bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-300' :
-                            item.rank === 2 ? 'bg-slate-300 text-slate-950 font-bold' :
-                            item.rank === 3 ? 'bg-amber-700 text-white font-bold' :
-                            'bg-slate-800 text-slate-300'
-                          }`}>
-                            #{item.rank}
-                          </span>
-                        </td>
+                {/* Siswa Arrival Status Badge */}
+                <div className="flex items-center gap-2 bg-[#121214] px-3 py-1.5 rounded-lg border border-zinc-800 text-xs font-semibold shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400" />
+                  <span className="text-zinc-400">Total Hadir:</span>
+                  <span className="text-emerald-400 font-mono font-bold tabular-nums text-sm">{arrivalRankingToday.length} Siswa</span>
+                </div>
+              </div>
 
-                        <td className="py-3 px-4 font-mono font-extrabold text-amber-300 text-sm whitespace-nowrap">
-                          {item.record.timeFormatted} WIB
-                        </td>
-
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                            isTeacher 
-                              ? 'bg-purple-900/60 text-purple-200 border border-purple-700'
-                              : 'bg-emerald-900/60 text-emerald-200 border border-emerald-700'
-                          }`}>
-                            {isTeacher ? 'GURU / PTK' : 'SISWA'}
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-4 font-bold text-white whitespace-nowrap">
-                          {displayName}
-                          <span className="block text-[10px] text-slate-500 font-mono">{idLabel}</span>
-                        </td>
-
-                        <td className="py-3 px-4 font-semibold text-slate-200 whitespace-nowrap">
-                          {subLabel}
-                        </td>
-
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 border border-slate-700 text-slate-200">
-                            {item.record.gateName}
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                            item.rank === 1
-                              ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40 shadow-sm'
-                              : !item.isLate
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                          }`}>
-                            {item.rank === 1 && `🥇 ${isTeacher ? 'GURU' : 'SISWA'} #1 TERCEPAT`}
-                            {item.rank > 1 && !item.isLate && '🟢 TEPAT WAKTU'}
-                            {item.isLate && `⚠️ TERLAMBAT (+${item.record.lateMinutes}m)`}
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-4 text-slate-400 text-[11px]">
-                          {item.record.notes || '-'}
+              <div className="table-container-sharp overflow-x-auto">
+                <table className="w-full text-left text-xs text-zinc-300">
+                  <thead className="bg-zinc-900 text-zinc-400 uppercase font-semibold border-b border-zinc-800">
+                    <tr>
+                      <th className="py-3.5 px-4 text-center">Urutan</th>
+                      <th className="py-3.5 px-4">Waktu Tap</th>
+                      <th className="py-3.5 px-4">NISN / NIS</th>
+                      <th className="py-3.5 px-4">Nama Lengkap Siswa</th>
+                      <th className="py-3.5 px-4">Kelas</th>
+                      <th className="py-3.5 px-4">Titik Pintu</th>
+                      <th className="py-3.5 px-4">Status Kedatangan</th>
+                      <th className="py-3.5 px-4">Keterangan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800 bg-zinc-900/30">
+                    {arrivalRankingToday.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="py-12 text-center text-slate-500">
+                          Belum ada catatan presensi masuk siswa hari ini.
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                    ) : (
+                      arrivalRankingToday.map((item) => {
+                        const std = students.find(s => s.id === item.record.studentId || (item.record.nisn && s.nisn === item.record.nisn));
+                        const nisnDisplay = item.record.nisn || std?.nisn || (item.record.nis ? `NIS: ${item.record.nis}` : '-');
+                        const displayName = item.record.studentName || std?.name || 'Siswa';
+                        const subLabel = item.record.studentClass || std?.class || '-';
+
+                        return (
+                          <tr key={item.record.id} className={`hover:bg-zinc-800/60 transition-colors ${
+                            item.rank === 1 ? 'bg-amber-500/10' : item.rank <= 3 ? 'bg-zinc-800/30' : ''
+                          }`}>
+                            <td className="py-3 px-4 text-center whitespace-nowrap">
+                              <span className={`inline-flex items-center justify-center w-7 h-6 rounded-sm font-mono font-bold text-xs ${
+                                item.rank === 1 ? 'bg-amber-400 text-black border border-amber-300' :
+                                item.rank === 2 ? 'bg-zinc-300 text-black' :
+                                item.rank === 3 ? 'bg-amber-800 text-amber-100' :
+                                'bg-zinc-800 text-zinc-300 border border-zinc-700'
+                              }`}>
+                                #{item.rank}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 font-mono font-extrabold text-amber-300 text-sm whitespace-nowrap tabular-nums">
+                              {item.record.timeFormatted} WIB
+                            </td>
+                            <td className="py-3 px-4 font-mono font-semibold text-zinc-300 whitespace-nowrap tabular-nums">
+                              {nisnDisplay}
+                            </td>
+                            <td className="py-3 px-4 font-bold text-white whitespace-nowrap">
+                              {displayName}
+                            </td>
+                            <td className="py-3 px-4 font-semibold text-zinc-200 whitespace-nowrap">
+                              {subLabel}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-[#121214] border border-zinc-700 text-zinc-200">
+                                {item.record.gateName}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold ${
+                                item.rank === 1
+                                  ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40 shadow-sm'
+                                  : !item.isLate
+                                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                  : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                              }`}>
+                                {item.rank === 1 && '#1 TERCEPAT (SISWA)'}
+                                {item.rank > 1 && !item.isLate && 'TEPAT WAKTU'}
+                                {item.isLate && `TERLAMBAT (+${item.record.lateMinutes}m)`}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-slate-400 text-[11px]">
+                              {item.record.notes || '-'}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* SUB-VIEW 2: TOP SISWA TERPAGI & DISIPLIN (PER MINGGU / BULAN / SEMESTER / ALL-TIME) */}
+          {leaderboardSubTab === 'early_rank' && (
+            <StudentEarlyLeaderboard schedule={schedule} />
+          )}
+
+          {/* SUB-VIEW 3: TOP SISWA PALING SERING TERLAMBAT (PER MINGGU / BULAN / SEMESTER / ALL-TIME) */}
+          {leaderboardSubTab === 'late_rank' && (
+            <StudentLateLeaderboard schedule={schedule} />
+          )}
+
         </div>
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 6: RUNNING TEXT & ANNOUNCEMENT */}
+      {/* TAB: PENGATURAN - KUSTOMISASI TAMPILAN KIOSK */}
       {/* ========================================================================= */}
       {activeTab === 'announcements' && (
         <div className="space-y-6 w-full">
-          
           {/* Header Card */}
-          <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
+          <div className="card-container flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
             <div>
               <div className="flex items-center gap-2">
-                <span className="p-2 bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-xl">
+                <span className="p-2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded">
                   <Megaphone className="w-5 h-5" />
                 </span>
                 <h2 className="text-xl font-bold text-white">
@@ -3400,17 +4745,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 Atur pengumuman siaran langsung pada monitor kiosk Pintu Depan & Pintu Belakang. Mendukung posisi <strong>Tengah (Center)</strong>, scrolling marquee berkecepatan dinamis, tema warna khusus hari raya, dan variasi ucapan instan.
               </p>
             </div>
-
-            <div className="flex items-center gap-2 bg-indigo-500/10 border border-indigo-500/30 px-3.5 py-2 rounded-2xl text-indigo-300 text-xs font-bold shrink-0">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-              <span>Sinkronisasi Otomatis 2 Arah</span>
+            <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-sm text-emerald-300 text-xs font-bold shrink-0 font-mono">
+              <span className="w-1.5 h-1.5 rounded-xs bg-emerald-400" />
+              <span>SINKRONISASI 2 ARAH</span>
             </div>
           </div>
 
           {/* 1. REALTIME MONITOR BANNER PREVIEW (SIMULASI LIVE KIOSK) */}
           {(() => {
-            const currentTheme = scheduleForm.marqueeTheme || 'gold';
-            const themeConfig = MARQUEE_THEMES_CONFIG[currentTheme] || MARQUEE_THEMES_CONFIG.gold;
+            const currentTheme = scheduleForm.marqueeTheme || 'emerald';
+            const themeConfig = MARQUEE_THEMES_CONFIG[currentTheme] || MARQUEE_THEMES_CONFIG.emerald;
             const displayMode = scheduleForm.marqueeDisplayMode || 'marquee_scroll';
             const isCentered = displayMode === 'center_pulse' || displayMode === 'center_static';
             const isPulsing = displayMode === 'center_pulse';
@@ -3431,29 +4775,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ? 'text-lg sm:text-xl font-black'
               : 'text-sm sm:text-base font-extrabold';
 
-            const badgeIcon = scheduleForm.marqueeBadgeIcon || '📢';
-            const badgeText = scheduleForm.marqueeBadgeText || 'PENGUMUMAN';
-            const mainText = scheduleForm.announcementText || 'Selamat Datang di SMK Ekonomika Depok';
+            const badgeIcon = scheduleForm.marqueeBadgeIcon || '';
+            const badgeText = scheduleForm.marqueeBadgeText || (marqueePreviewSession === 'exit' ? 'SESI PULANG' : 'PENGUMUMAN');
+            
+            const mainText = marqueePreviewSession === 'exit'
+              ? (scheduleForm.announcementTextExit || scheduleForm.announcementText || `Selamat Pulang Siswa-Siswi & Guru ${scheduleForm.schoolName || 'Sistem Presensi Sekolah'}! Hati-hati di perjalanan pulang.`)
+              : (scheduleForm.announcementTextEntry || scheduleForm.announcementText || `Selamat Datang di ${scheduleForm.schoolName || 'Sistem Presensi Sekolah'}! Harap selalu melakukan Tap Kartu RFID.`);
 
             return (
-              <div className="bg-slate-900/90 border border-slate-700/80 rounded-3xl p-5 shadow-2xl space-y-3">
+              <div className="card-container space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
-                    <span>Pratinjau Live Banner Monitor Kiosk (Realtime Display):</span>
-                  </span>
-                  <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
-                    <span className="px-2 py-0.5 bg-slate-800 rounded-md border border-slate-700">Tema: <strong className="text-white capitalize">{themeConfig.name}</strong></span>
-                    <span className="px-2 py-0.5 bg-slate-800 rounded-md border border-slate-700">Mode: <strong className="text-white">{isCentered ? (isPulsing ? 'Center Pulse' : 'Center Static') : 'Marquee Scroll'}</strong></span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-emerald-400" />
+                      <span>Pratinjau Live Banner Monitor Kiosk:</span>
+                    </span>
+                    {/* Preview Session Switcher */}
+                    <div className="flex items-center gap-1 bg-[#121214] p-0.5 rounded-lg border border-zinc-700 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setMarqueePreviewSession('entry')}
+                        className={`px-2.5 py-0.5 rounded font-bold transition-all cursor-pointer ${
+                          marqueePreviewSession === 'entry'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Sesi Masuk
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMarqueePreviewSession('exit')}
+                        className={`px-2.5 py-0.5 rounded font-bold transition-all cursor-pointer ${
+                          marqueePreviewSession === 'exit'
+                            ? 'bg-zinc-700 text-white shadow-xs'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        Sesi Pulang
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-400">
+                    <span className="px-2 py-0.5 bg-zinc-800 rounded border border-zinc-700">Tema: <strong className="text-white capitalize">{themeConfig.name}</strong></span>
+                    <span className="px-2 py-0.5 bg-zinc-800 rounded border border-zinc-700">Mode: <strong className="text-white">{isCentered ? (isPulsing ? 'Center Pulse' : 'Center Static') : 'Marquee Scroll'}</strong></span>
                   </div>
                 </div>
 
                 {/* Banner Simulator Canvas */}
-                <div className={`${themeConfig.bgClass} border-2 ${themeConfig.borderClass} ${themeConfig.accentGlowClass} rounded-2xl h-14 sm:h-16 flex items-center px-4 overflow-hidden shadow-lg w-full relative transition-all duration-300`}>
+                <div className={`${themeConfig.bgClass} border-2 ${themeConfig.borderClass} ${themeConfig.accentGlowClass} rounded-md h-14 sm:h-16 flex items-center px-4 overflow-hidden shadow-sm w-full relative transition-all duration-300`}>
                   
                   {/* Badge */}
-                  <div className={`flex items-center gap-1.5 ${themeConfig.badgeBgClass} px-3.5 py-1.5 rounded-xl text-xs font-black shrink-0 shadow-md z-10 mr-3 select-none`}>
-                    <span className="text-sm leading-none">{badgeIcon}</span>
+                  <div className={`flex items-center gap-1.5 ${themeConfig.badgeBgClass} px-3.5 py-1.5 rounded text-xs font-black shrink-0 shadow-sm z-10 mr-3 select-none`}>
+                    {badgeIcon && <span className="text-sm leading-none">{badgeIcon}</span>}
                     <span className={`uppercase tracking-wider text-[11px] sm:text-xs ${themeConfig.badgeTextClass} font-black`}>
                       {badgeText}
                     </span>
@@ -3481,23 +4856,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   )}
 
-                  {/* Live Ping Indicator */}
+                  {/* Live Status Indicator */}
                   <div className="hidden sm:flex items-center gap-1.5 ml-3 shrink-0 z-10">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                    <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">LIVE</span>
+                    <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400" />
+                    <span className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider">LIVE</span>
                   </div>
-
                 </div>
               </div>
             );
           })()}
 
           {/* 2. KOLEKSI VARIASI KATA-KATA HARI RAYA & HARI SPESIAL (1-CLICK PRESET) */}
-          <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl space-y-4">
+          <div className="card-container space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span>🎉</span>
                   <span>Koleksi Kata-Kata Hari Raya & Acara Spesial Sekolah</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
@@ -3513,7 +4886,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder="Cari hari raya / momen..."
                   value={holidaySearchQuery}
                   onChange={(e) => setHolidaySearchQuery(e.target.value)}
-                  className="w-full bg-slate-900/90 border border-slate-700 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#121214] border border-zinc-700 rounded pl-9 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
@@ -3525,13 +4898,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedHolidayCategory(cat.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     selectedHolidayCategory === cat.id
-                      ? 'bg-indigo-600 text-white shadow-md'
-                      : 'bg-slate-900/70 text-slate-300 hover:bg-slate-700 border border-slate-700/60'
+                      ? 'bg-emerald-600 text-white shadow-xs border border-emerald-500'
+                      : 'bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700/80 shadow-xs'
                   }`}
                 >
-                  <span>{cat.icon}</span>
                   <span>{cat.label}</span>
                 </button>
               ))}
@@ -3552,7 +4924,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               if (filteredPresets.length === 0) {
                 return (
-                  <div className="p-8 text-center bg-slate-900/40 rounded-2xl border border-slate-700/60 text-slate-400 text-xs">
+                  <div className="card-container-compact p-8 text-center text-slate-400 text-xs">
                     Tidak ditemukan ucapan untuk kata kunci "{holidaySearchQuery}".
                   </div>
                 );
@@ -3567,28 +4939,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     return (
                       <div
                         key={preset.id}
-                        className="bg-slate-900/80 hover:bg-slate-900 border border-slate-700/80 hover:border-indigo-500/60 rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all group shadow-sm hover:shadow-md min-w-0 overflow-hidden"
+                        className="card-container-compact hover:border-emerald-500/60 p-4 flex flex-col justify-between gap-3 transition-all group min-w-0 overflow-hidden"
                       >
                         <div className="space-y-2 min-w-0">
                           <div className="flex items-center justify-between gap-2 min-w-0">
                             <div className="flex items-center gap-1.5 font-bold text-white text-xs min-w-0 flex-1">
-                              <span className="text-base shrink-0">{preset.badgeIcon}</span>
                               <span className="truncate">{preset.title}</span>
                             </div>
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase shrink-0 whitespace-nowrap ${theme.badgeBgClass} ${theme.badgeTextClass}`}>
+                            <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase shrink-0 whitespace-nowrap ${theme.badgeBgClass} ${theme.badgeTextClass}`}>
                               {theme.shortName || theme.name}
                             </span>
                           </div>
 
-                          <p className="text-[11px] text-slate-300 font-sans leading-relaxed line-clamp-3 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800 break-words">
+                          <p className="text-[11px] text-zinc-300 font-sans leading-relaxed line-clamp-3 bg-[#121214] p-2.5 rounded-lg border border-zinc-800 break-words">
                             "{preset.mainText}"
                           </p>
 
-                          <div className="flex items-center gap-1.5 flex-wrap text-[10px] text-slate-400">
-                            <span className="px-2 py-0.5 bg-slate-800 rounded border border-slate-700 truncate max-w-full">
-                              {isCenterMode ? '🎯 Teks Tengah' : '↔️ Marquee Meluncur'}
+                          <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
+                            <span className="px-2 py-0.5 bg-zinc-800 text-zinc-200 rounded border border-zinc-700 truncate max-w-full font-medium">
+                              {isCenterMode ? 'Teks Tengah' : 'Marquee Meluncur'}
                             </span>
-                            <span className="px-2 py-0.5 bg-slate-800 rounded border border-slate-700 truncate max-w-full">
+                            <span className="px-2 py-0.5 bg-zinc-800 text-zinc-200 rounded border border-zinc-700 truncate max-w-full font-medium">
                               Badge: {preset.badgeText}
                             </span>
                           </div>
@@ -3597,9 +4968,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <button
                           type="button"
                           onClick={() => handleApplyHolidayPreset(preset)}
-                          className="w-full py-2 bg-indigo-600/30 hover:bg-indigo-600 text-indigo-300 hover:text-white font-bold text-xs rounded-xl border border-indigo-500/40 hover:border-indigo-500 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-sm mt-1"
+                          className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg border border-emerald-500 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs mt-1"
                         >
-                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                          <Sparkles className="w-3.5 h-3.5 shrink-0 text-white" />
                           <span>Terapkan Ucapan Ini</span>
                         </button>
                       </div>
@@ -3611,10 +4982,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           {/* 3. PENGATURAN KUSTOMISASI DETAIL (STYLE, POSISI, SPEED & FONT) */}
-          <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl space-y-6">
+          <div className="card-container space-y-6">
             <div>
               <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-indigo-400" />
+                <Sliders className="w-4 h-4 text-emerald-400" />
                 <span>Kustomisasi Gaya Tampilan, Posisi & Format Running Text</span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -3634,17 +5005,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setScheduleForm({ ...scheduleForm, marqueeDisplayMode: 'center_pulse' })}
-                    className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                    className={`p-3.5 rounded border text-left transition-all cursor-pointer ${
                       (scheduleForm.marqueeDisplayMode || 'marquee_scroll') === 'center_pulse'
-                        ? 'bg-amber-500/15 border-amber-500 text-white shadow-md'
-                        : 'bg-slate-900/70 border-slate-700/70 text-slate-300 hover:bg-slate-800'
+                        ? 'bg-amber-500/15 border-amber-500 text-white shadow-xs'
+                        : 'bg-[#121214] border-zinc-800 text-zinc-300 hover:bg-zinc-800'
                     }`}
                   >
                     <div className="flex items-center gap-2 font-bold text-xs text-amber-400">
                       <AlignCenter className="w-4 h-4" />
                       <span>Tengah Bercahaya (Pulse Glow)</span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                    <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
                       Teks berada persis di <strong>tengah (Center)</strong> dengan efek nafas bercahaya lembut. Sangat pas untuk ucapan hari raya khidmat.
                     </p>
                   </button>
@@ -3652,17 +5023,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setScheduleForm({ ...scheduleForm, marqueeDisplayMode: 'center_static' })}
-                    className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                    className={`p-3.5 rounded border text-left transition-all cursor-pointer ${
                       scheduleForm.marqueeDisplayMode === 'center_static'
-                        ? 'bg-indigo-500/15 border-indigo-500 text-white shadow-md'
-                        : 'bg-slate-900/70 border-slate-700/70 text-slate-300 hover:bg-slate-800'
+                        ? 'bg-emerald-500/15 border-emerald-500 text-white shadow-xs'
+                        : 'bg-[#121214] border-zinc-800 text-zinc-300 hover:bg-zinc-800'
                     }`}
                   >
-                    <div className="flex items-center gap-2 font-bold text-xs text-indigo-300">
+                    <div className="flex items-center gap-2 font-bold text-xs text-emerald-300">
                       <AlignCenter className="w-4 h-4" />
                       <span>Tengah Statis (Center Clean)</span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                    <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
                       Teks di posisi <strong>tengah</strong> tanpa animasi bergulir. Tampilan bersih, mantap, dan mudah dibaca dari kejauhan.
                     </p>
                   </button>
@@ -3670,17 +5041,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setScheduleForm({ ...scheduleForm, marqueeDisplayMode: 'marquee_scroll' })}
-                    className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                    className={`p-3.5 rounded border text-left transition-all cursor-pointer ${
                       (scheduleForm.marqueeDisplayMode || 'marquee_scroll') === 'marquee_scroll'
-                        ? 'bg-emerald-500/15 border-emerald-500 text-white shadow-md'
-                        : 'bg-slate-900/70 border-slate-700/70 text-slate-300 hover:bg-slate-800'
+                        ? 'bg-emerald-500/15 border-emerald-500 text-white shadow-xs'
+                        : 'bg-[#121214] border-zinc-800 text-zinc-300 hover:bg-zinc-800'
                     }`}
                   >
                     <div className="flex items-center gap-2 font-bold text-xs text-emerald-400">
                       <AlignLeft className="w-4 h-4" />
                       <span>Marquee Meluncur (Scrolling)</span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                    <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
                       Teks bergerak meluncur tanpa henti dari kanan ke kiri. Ideal untuk pengumuman panjang sekolah & tata tertib.
                     </p>
                   </button>
@@ -3688,36 +5059,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              {/* OPSI 2: PILIHAN TEMA WARNA (6 TEMA EKSKLUSIF) */}
+              {/* OPSI 2: PILIHAN TEMA WARNA (12 TEMA SOLID EKSKLUSIF) */}
               <div className="space-y-2">
                 <label className="block text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-                  <Palette className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>2. Pilihan Palet Tema Warna Banner</span>
+                  <Palette className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>2. Pilihan Palet Tema Warna Banner ({Object.keys(MARQUEE_THEMES_CONFIG).length} Tema Solid)</span>
                 </label>
                 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
                   {(Object.keys(MARQUEE_THEMES_CONFIG) as Array<keyof typeof MARQUEE_THEMES_CONFIG>).map(themeKey => {
                     const theme = MARQUEE_THEMES_CONFIG[themeKey];
-                    const isSelected = (scheduleForm.marqueeTheme || 'gold') === themeKey;
-
+                    const isSelected = (scheduleForm.marqueeTheme || 'emerald') === themeKey;
                     return (
                       <button
                         key={themeKey}
                         type="button"
                         onClick={() => setScheduleForm({ ...scheduleForm, marqueeTheme: themeKey })}
-                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between h-22 ${
+                        className={`p-3 rounded-lg border text-left transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between h-22 ${
                           isSelected
-                            ? 'ring-2 ring-indigo-400 border-white shadow-lg bg-slate-900'
-                            : 'border-slate-700/70 bg-slate-900/70 hover:bg-slate-900'
+                            ? 'ring-2 ring-emerald-400 border-emerald-400 shadow-sm bg-[#121214]'
+                            : 'border-zinc-800 bg-[#121214] hover:bg-zinc-800/80 hover:border-zinc-700'
                         }`}
+                        title={theme.description}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-white capitalize">{theme.name}</span>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400" />}
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-bold text-white leading-tight truncate">{theme.shortName || theme.name}</span>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
                         </div>
                         
-                        {/* Mini Color Strip */}
-                        <div className={`h-4 w-full rounded-md ${theme.bgClass} border ${theme.borderClass} flex items-center px-1.5`}>
+                        {/* Mini Solid Color Swatch (Tanpa Gradasi) */}
+                        <div className={`h-4 w-full rounded ${theme.previewGradient} flex items-center px-1.5 shadow-2xs`}>
                           <span className={`w-2 h-2 rounded-full ${theme.badgeBgClass}`} />
                         </div>
                       </button>
@@ -3730,42 +5101,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 
                 {/* Kecepatan */}
-                <div className="bg-slate-900/70 border border-slate-700/70 p-4 rounded-2xl space-y-2">
+                <div className="card-container-compact space-y-2">
                   <label className="block text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Gauge className="w-3.5 h-3.5 text-indigo-400" />
+                    <Gauge className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Kecepatan Animasi Marquee</span>
                   </label>
                   <div className="grid grid-cols-4 gap-1.5">
                     {[
-                      { id: 'slow', label: 'Lambat (38s)', icon: '🐢' },
-                      { id: 'normal', label: 'Standar (24s)', icon: '🚶' },
-                      { id: 'fast', label: 'Cepat (16s)', icon: '🏃' },
-                      { id: 'ultra_fast', label: 'Kilat (10s)', icon: '⚡' }
-                    ].map(spd => (
-                      <button
+                      { id: 'slow', label: 'Lambat (38s)' },
+                      { id: 'normal', label: 'Standar (24s)' },
+                      { id: 'fast', label: 'Cepat (16s)' },
+                      { id: 'ultra_fast', label: 'Kilat (10s)' }
+                    ].map(spd => (                      <button
                         key={spd.id}
                         type="button"
                         onClick={() => setScheduleForm({ ...scheduleForm, marqueeSpeed: spd.id as any })}
-                        className={`p-2 rounded-xl text-center border text-[11px] font-bold transition-all cursor-pointer ${
+                        className={`p-2 rounded text-center border text-[11px] font-bold transition-all cursor-pointer ${
                           (scheduleForm.marqueeSpeed || 'normal') === spd.id
-                            ? 'bg-indigo-600 border-indigo-400 text-white'
-                            : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                            ? 'bg-emerald-600 border-emerald-400 text-white shadow-xs'
+                            : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700'
                         }`}
                       >
-                        <div className="text-sm">{spd.icon}</div>
-                        <div className="text-[10px] mt-0.5">{spd.label}</div>
+                        <div className="text-[10px] font-bold">{spd.label}</div>
                       </button>
                     ))}
                   </div>
-                  <span className="text-[10px] text-slate-400 block">
+                  <span className="text-[10px] text-zinc-400 block">
                     Hanya berlaku saat mode Marquee Meluncur aktif.
                   </span>
                 </div>
 
                 {/* Ukuran Font */}
-                <div className="bg-slate-900/70 border border-slate-700/70 p-4 rounded-2xl space-y-2">
-                  <label className="block text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Type className="w-3.5 h-3.5 text-indigo-400" />
+                <div className="card-container-compact space-y-2">
+                  <label className="block text-xs font-bold text-zinc-200 flex items-center gap-1.5">
+                    <Type className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Ukuran Huruf Teks Utama</span>
                   </label>
                   <div className="grid grid-cols-4 gap-1.5">
@@ -3779,17 +5148,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         key={fnt.id}
                         type="button"
                         onClick={() => setScheduleForm({ ...scheduleForm, marqueeFontSize: fnt.id as any })}
-                        className={`p-2 rounded-xl text-center border text-[11px] font-bold transition-all cursor-pointer ${
+                        className={`p-2 rounded text-center border text-[11px] font-bold transition-all cursor-pointer ${
                           (scheduleForm.marqueeFontSize || 'lg') === fnt.id
-                            ? 'bg-indigo-600 border-indigo-400 text-white'
-                            : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                            ? 'bg-emerald-600 border-emerald-400 text-white shadow-xs'
+                            : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700'
                         }`}
                       >
                         <div className="text-[10px] font-bold">{fnt.label}</div>
                       </button>
                     ))}
                   </div>
-                  <span className="text-[10px] text-slate-400 block">
+                  <span className="text-[10px] text-zinc-400 block">
                     Pilih ukuran huruf agar proporsional dengan panjang kalimat Anda.
                   </span>
                 </div>
@@ -3799,39 +5168,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {/* OPSI 4: BADGE ICON & BADGE TEXT */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 
-                {/* Badge Icon */}
-                <div className="bg-slate-900/70 border border-slate-700/70 p-4 rounded-2xl space-y-2.5">
-                  <label className="block text-xs font-bold text-slate-200">
-                    Pilih Ikon Label (Badge Icon)
+                {/* Badge Icon / Tag */}
+                <div className="card-container-compact space-y-2.5">
+                  <label className="block text-xs font-bold text-zinc-200">
+                    Pilih Kategori Badge
                   </label>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {['📢', '🌙', '🕌', '🇮🇩', '📝', '🎓', '🏆', '🎖️', '⚡', '🎉', '🎄', '🏮', '⏰', '🌿', '👔', 'ℹ️', '⭐', '✨'].map(emoji => (
+                    {['PENGUMUMAN', 'INFORMASI', 'AGENDA', 'DISIPLIN', 'PERINGATAN', 'HARI BESAR'].map(tag => (
                       <button
-                        key={emoji}
+                        key={tag}
                         type="button"
-                        onClick={() => setScheduleForm({ ...scheduleForm, marqueeBadgeIcon: emoji })}
-                        className={`w-8 h-8 rounded-xl text-base flex items-center justify-center transition-all cursor-pointer ${
-                          (scheduleForm.marqueeBadgeIcon || '📢') === emoji
-                            ? 'bg-indigo-600 text-white ring-2 ring-indigo-400 scale-110'
-                            : 'bg-slate-800 hover:bg-slate-700 border border-slate-700'
+                        onClick={() => setScheduleForm({ ...scheduleForm, marqueeBadgeIcon: tag })}
+                        className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer ${
+                          scheduleForm.marqueeBadgeIcon === tag
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700'
                         }`}
                       >
-                        {emoji}
+                        {tag}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 {/* Badge Text */}
-                <div className="bg-slate-900/70 border border-slate-700/70 p-4 rounded-2xl space-y-2.5">
-                  <label className="block text-xs font-bold text-slate-200">
+                <div className="card-container-compact space-y-2.5">
+                  <label className="block text-xs font-bold text-zinc-200">
                     Teks Label Badge
                   </label>
                   <input
                     type="text"
                     value={scheduleForm.marqueeBadgeText || 'PENGUMUMAN'}
                     onChange={(e) => setScheduleForm({ ...scheduleForm, marqueeBadgeText: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 font-bold uppercase"
+                    className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500 font-bold uppercase"
                     placeholder="Contoh: PENGUMUMAN, HARI RAYA..."
                   />
                   <div className="flex flex-wrap gap-1">
@@ -3840,7 +5209,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         key={quickBadge}
                         type="button"
                         onClick={() => setScheduleForm({ ...scheduleForm, marqueeBadgeText: quickBadge })}
-                        className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded text-[10px] text-slate-300 font-bold"
+                        className="px-2 py-0.5 bg-zinc-800 hover:bg-zinc-700 rounded text-[10px] text-zinc-300 font-bold cursor-pointer"
                       >
                         {quickBadge}
                       </button>
@@ -3850,65 +5219,456 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               </div>
 
-              {/* OPSI 5: EDIT ISI TEKS UTAMA (TEXTAREA + QUICK FORMATTERS) */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-slate-200 uppercase tracking-wider">
-                    Isi Kalimat Teks Pengumuman
-                  </label>
-                  <div className="flex items-center gap-1.5">
+              {/* OPSI 5: EDIT ISI TEKS BERJALAN SESI MASUK & SESI PULANG */}
+              <div className="space-y-4 pt-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-200 uppercase tracking-wider">
+                      5. Isi Kalimat Running Text (Sesi Masuk & Sesi Pulang)
+                    </label>
+                    <p className="text-[11px] text-zinc-400">
+                      Tentukan pesan yang tampil di layar saat jam kedatangan pagi vs saat jam kepulangan siang/sore.
+                    </p>
+                  </div>
+
+                  {/* Switcher Edit Tab */}
+                  <div className="flex items-center gap-1 bg-[#121214] p-1 rounded border border-zinc-800">
                     <button
                       type="button"
-                      onClick={() => setScheduleForm({ ...scheduleForm, announcementText: (scheduleForm.announcementText || '').toUpperCase() })}
-                      className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-[10px] text-indigo-300 font-bold cursor-pointer"
+                      onClick={() => setMarqueeActiveEditTab('entry')}
+                      className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        marqueeActiveEditTab === 'entry'
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
                     >
-                      HURUF BESAR (UPPERCASE)
+                      <span>Sesi Masuk</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => setScheduleForm({ ...scheduleForm, announcementText: `${scheduleForm.announcementText || ''} • ` })}
-                      className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-[10px] text-amber-300 font-bold cursor-pointer"
+                      onClick={() => setMarqueeActiveEditTab('exit')}
+                      className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        marqueeActiveEditTab === 'exit'
+                          ? 'bg-zinc-700 text-white shadow-xs'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
                     >
-                      + Titik Pemisah (•)
+                      <span>Sesi Pulang</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => setScheduleForm({ ...scheduleForm, announcementText: `✨ ${scheduleForm.announcementText || ''} ✨` })}
-                      className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-[10px] text-emerald-300 font-bold cursor-pointer"
+                      onClick={() => setMarqueeActiveEditTab('all')}
+                      className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        marqueeActiveEditTab === 'all'
+                          ? 'bg-zinc-700 text-white shadow-xs'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
                     >
-                      + Bintang (✨)
+                      <span>Umum / Cadangan</span>
                     </button>
                   </div>
                 </div>
 
-                <textarea
-                  rows={4}
-                  value={scheduleForm.announcementText}
-                  onChange={(e) => setScheduleForm({ ...scheduleForm, announcementText: e.target.value })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-2xl p-4 text-xs sm:text-sm text-white focus:outline-none focus:border-indigo-500 leading-relaxed font-sans shadow-inner"
-                  placeholder="Tuliskan pesan pengumuman atau ucapan hari raya sekolah..."
-                  required
-                />
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>Panjang Teks: <strong>{scheduleForm.announcementText?.length || 0}</strong> karakter</span>
-                  <span className="text-emerald-400 font-medium">✨ Tersimpan otomatis & langsung diperbarui pada kiosk</span>
-                </div>
+                {/* 1. Teks Sesi Masuk */}
+                {(marqueeActiveEditTab === 'entry' || marqueeActiveEditTab === 'all') && (
+                  <div className="card-container border-emerald-500/30 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                        <span>Teks Berjalan Sesi Masuk (Pagi)</span>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setScheduleForm({ ...scheduleForm, announcementTextEntry: (scheduleForm.announcementTextEntry || scheduleForm.announcementText || '').toUpperCase() })}
+                          className="px-2 py-0.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded text-[10px] text-emerald-300 font-bold cursor-pointer"
+                        >
+                          HURUF BESAR
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setScheduleForm({ ...scheduleForm, announcementTextEntry: `${scheduleForm.announcementTextEntry || scheduleForm.announcementText || ''} • ` })}
+                          className="px-2 py-0.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded text-[10px] text-amber-300 font-bold cursor-pointer"
+                        >
+                          + Titik (•)
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={scheduleForm.announcementTextEntry ?? scheduleForm.announcementText}
+                      onChange={(e) => setScheduleForm({ ...scheduleForm, announcementTextEntry: e.target.value })}
+                      className="w-full bg-[#121214] border border-emerald-500/40 rounded p-3 text-xs text-white focus:outline-none focus:border-emerald-400 font-sans shadow-inner"
+                      placeholder="Tuliskan ucapan selamat pagi dan instruksi tap kartu saat siswa/guru datang..."
+                      required
+                    />
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Panjang Teks Masuk: <strong className="font-mono tabular-nums">{(scheduleForm.announcementTextEntry ?? scheduleForm.announcementText)?.length || 0}</strong> karakter</span>
+                      <span className="text-emerald-400 font-semibold font-mono tabular-nums">Tampil pada jam {scheduleForm.entryStartTime} - {scheduleForm.exitStartTime} WIB</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. Teks Sesi Pulang */}
+                {(marqueeActiveEditTab === 'exit' || marqueeActiveEditTab === 'all') && (
+                  <div className="card-container border-zinc-700/80 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-zinc-200 flex items-center gap-1.5">
+                        <span>Teks Berjalan Sesi Pulang (Siang / Sore)</span>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setScheduleForm({ ...scheduleForm, announcementTextExit: (scheduleForm.announcementTextExit || scheduleForm.announcementText || '').toUpperCase() })}
+                          className="px-2 py-0.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded text-[10px] text-zinc-300 font-bold cursor-pointer"
+                        >
+                          HURUF BESAR
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setScheduleForm({ ...scheduleForm, announcementTextExit: `${scheduleForm.announcementTextExit || scheduleForm.announcementText || ''} • ` })}
+                          className="px-2 py-0.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded text-[10px] text-amber-300 font-bold cursor-pointer"
+                        >
+                          + Titik (•)
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={scheduleForm.announcementTextExit ?? scheduleForm.announcementText}
+                      onChange={(e) => setScheduleForm({ ...scheduleForm, announcementTextExit: e.target.value })}
+                      className="w-full bg-[#121214] border border-zinc-700 rounded p-3 text-xs text-white focus:outline-none focus:border-zinc-500 font-sans shadow-inner"
+                      placeholder="Tuliskan ucapan selamat jalan / hati-hati di perjalanan saat kepulangan..."
+                      required
+                    />
+                    <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                      <span>Panjang Teks Pulang: <strong className="font-mono tabular-nums">{(scheduleForm.announcementTextExit ?? scheduleForm.announcementText)?.length || 0}</strong> karakter</span>
+                      <span className="text-zinc-300 font-semibold font-mono tabular-nums">Tampil pada jam {scheduleForm.exitStartTime} - {scheduleForm.exitEndTime || '17:00'} WIB</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. Teks Cadangan / Fallback Umum */}
+                {marqueeActiveEditTab === 'all' && (
+                  <div className="card-container space-y-2">
+                    <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                      <span>Teks Pengumuman Cadangan (Fallback General)</span>
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={scheduleForm.announcementText}
+                      onChange={(e) => setScheduleForm({ ...scheduleForm, announcementText: e.target.value })}
+                      className="w-full bg-[#121214] border border-zinc-700 rounded-lg p-3 text-xs text-white focus:outline-none focus:border-zinc-500 font-sans shadow-inner placeholder-zinc-500"
+                      placeholder="Teks umum default jika teks sesi masuk atau pulang kosong..."
+                    />
+                  </div>
+                )}
               </div>
 
               {/* SAVE BUTTON */}
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="flex items-center justify-center gap-2.5 w-full sm:w-auto px-8 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs sm:text-sm rounded-2xl shadow-xl shadow-indigo-600/30 transition-all cursor-pointer"
+                  className="btn-primary-sharp px-8 py-3.5 text-xs sm:text-sm flex items-center justify-center gap-2.5 w-full sm:w-auto"
                 >
                   <Save className="w-4 h-4" />
-                  <span>Simpan & Siarkan Realtime Ke Semua Layar Monitor</span>
+                  <span>Simpan & Siarkan Waktu Nyata Ke Semua Layar Monitor</span>
                 </button>
               </div>
-
             </form>
           </div>
 
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB: PENGATURAN - SIMULATOR & DEBUGGING RFID */}
+      {/* ========================================================================= */}
+      {activeTab === 'rfid_simulator' && (
+        <div className="space-y-6 w-full">
+          {/* Header Card */}
+          <div className="card-container flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="p-2 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded">
+                  <Radio className="w-5 h-5" />
+                </span>
+                <h2 className="text-xl font-bold text-white">
+                  Simulator & Debugging RFID Kiosk
+                </h2>
+              </div>
+              <p className="text-xs text-slate-400 mt-1.5 max-w-3xl leading-relaxed">
+                Uji coba tap kartu secara virtual, buka/tutup kunci gerbang manual override untuk testing, dan tinjau modal visual kartu yang tampil sebelum digunakan di Kiosk fisik.
+              </p>
+            </div>
+            <div>
+              {scheduleForm.manualGateOverride ? (
+                <div className="flex items-center gap-2 bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 rounded-sm text-amber-300 text-xs font-bold font-mono">
+                  <span className="w-1.5 h-1.5 rounded-xs bg-amber-400" />
+                  <span>OVERRIDE AKTIF: BEBAS TAP 24/7</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-sm text-emerald-300 text-xs font-bold font-mono">
+                  <span className="w-1.5 h-1.5 rounded-xs bg-emerald-400" />
+                  <span>STATUS NORMAL: SESUAI JADWAL</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 1. KONTROL MANUAL OVERRIDE GERBANG */}
+          <div className="card-container border-amber-500/30 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Unlock className="w-4 h-4 text-amber-400" />
+                  <span>Buka Kunci Sesi Gerbang (Manual Override Uji Coba)</span>
+                </h3>
+                <p className="text-xs text-zinc-400 max-w-2xl leading-relaxed">
+                  Di luar jam operasional (lewat batas jam tap pulang), monitor Kiosk beralih ke layar Standby jam digital & pengumuman sekolah tanpa tombol tap kartu. Aktifkan opsi ini untuk mengabaikan batasan jam agar kartu RFID fisik atau simulator dapat diuji coba kapan saja.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleManualGateOverride}
+                className={`px-4 py-2.5 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-2 shrink-0 shadow-lg ${
+                  scheduleForm.manualGateOverride
+                    ? 'bg-amber-600 hover:bg-amber-500 text-white border border-amber-400'
+                    : 'bg-zinc-800 hover:bg-emerald-600 text-zinc-200 hover:text-white border border-zinc-700 hover:border-emerald-500'
+                }`}
+              >
+                {scheduleForm.manualGateOverride ? (
+                  <>
+                    <Lock className="w-4 h-4 text-white" />
+                    <span>Kunci Kembali (Ikuti Jadwal Normal)</span>
+                  </>
+                ) : (
+                  <>
+                    <Unlock className="w-4 h-4 text-emerald-400" />
+                    <span>Buka Kunci Sesi Gerbang Sekarang</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* 2. FORM SIMULATOR TAP KARTU */}
+          <div className="card-container space-y-6">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-emerald-400" />
+                <span>Panel Eksekusi Uji Coba Tap Kartu</span>
+              </h3>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Pilih siswa dari database atau masukkan nomor UID kartu untuk menguji validasi kehadiran, perhitungan keterlambatan, dan melihat pop-up hasil yang muncul di Kiosk.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Target Siswa */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-zinc-200">
+                  Pilih Siswa Terdaftar:
+                </label>
+                <select
+                  value={simulatorSelectedStudentId}
+                  onChange={(e) => {
+                    setSimulatorSelectedStudentId(e.target.value);
+                    if (e.target.value) {
+                      const std = students.find(s => s.id === e.target.value);
+                      if (std?.rfidUid) setSimulatorManualUid(std.rfidUid);
+                    }
+                  }}
+                  className="w-full bg-[#121214] border border-zinc-700 rounded p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="">-- Atau Input Manual UID Di Bawah --</option>
+                  {students.map(std => (
+                    <option key={std.id} value={std.id}>
+                      {std.name} ({std.class}) - UID: {std.rfidUid || 'Belum Terdaftar'}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[10px] text-zinc-400 block">
+                  Memilih siswa akan otomatis menyalin nomor UID RFID miliknya.
+                </span>
+              </div>
+
+              {/* Manual UID Input */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-zinc-200">
+                  Nomor UID Kartu RFID (Hex / Dec):
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={simulatorManualUid}
+                    onChange={(e) => {
+                      setSimulatorManualUid(e.target.value);
+                      setSimulatorSelectedStudentId('');
+                    }}
+                    placeholder="Contoh: 0014283941 atau A1B2C3D4"
+                    className="w-full bg-[#121214] border border-zinc-700 rounded p-2.5 text-xs text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const registered = students.find(s => s.rfidUid);
+                      if (registered) {
+                        setSimulatorSelectedStudentId(registered.id);
+                        setSimulatorManualUid(registered.rfidUid);
+                      } else {
+                        setSimulatorManualUid('0014283941');
+                      }
+                    }}
+                    className="px-2 py-0.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded text-[10px] text-emerald-300 font-bold cursor-pointer"
+                  >
+                    Sampel Siswa Terdaftar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSimulatorSelectedStudentId('');
+                      setSimulatorManualUid('9999999999');
+                    }}
+                    className="px-2 py-0.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded text-[10px] text-rose-300 font-bold cursor-pointer"
+                  >
+                    Sampel Kartu Baru (Non-Reg)
+                  </button>
+                </div>
+              </div>
+
+              {/* Lokasi Gerbang */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-zinc-200">
+                  Lokasi Gerbang Kiosk:
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSimulatorGate('pintu_depan')}
+                    className={`p-2.5 rounded text-center border text-xs font-bold transition-all cursor-pointer ${
+                      simulatorGate === 'pintu_depan'
+                        ? 'bg-emerald-600 border-emerald-400 text-white shadow-xs'
+                        : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700'
+                    }`}
+                  >
+                    Pintu Depan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSimulatorGate('pintu_belakang')}
+                    className={`p-2.5 rounded text-center border text-xs font-bold transition-all cursor-pointer ${
+                      simulatorGate === 'pintu_belakang'
+                        ? 'bg-emerald-600 border-emerald-400 text-white shadow-xs'
+                        : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700'
+                    }`}
+                  >
+                    Pintu Belakang
+                  </button>
+                </div>
+                <span className="text-[10px] text-zinc-400 block">
+                  Simulasikan perangkat scanner RFID yang menerima sinyal kartu.
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-start">
+              <button
+                type="button"
+                onClick={handleExecuteSimulatedTap}
+                className="btn-primary-sharp px-6 py-3 text-xs sm:text-sm flex items-center gap-2 cursor-pointer shadow-lg"
+              >
+                <Radio className="w-4 h-4 text-emerald-200 animate-pulse" />
+                <span>Eksekusi Tap Kartu & Tinjau Modal Hasil</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 3. LOG HASIL SIMULASI SESI INI */}
+          <div className="card-container space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-zinc-400" />
+                  <span>Log Riwayat Uji Coba Tap ({simulatorLogs.length} Catatan)</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Daftar eksekusi pengujian tap kartu RFID yang telah dicoba pada sesi admin saat ini.
+                </p>
+              </div>
+              {simulatorLogs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSimulatorLogs([])}
+                  className="px-3 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 rounded text-xs font-bold cursor-pointer"
+                >
+                  Bersihkan Log
+                </button>
+              )}
+            </div>
+
+            <div className="table-container-sharp overflow-x-auto">
+              <table className="w-full text-left text-xs text-zinc-300">
+                <thead className="bg-zinc-900 text-zinc-400 uppercase font-semibold border-b border-zinc-800">
+                  <tr>
+                    <th className="py-2.5 px-3">Waktu</th>
+                    <th className="py-2.5 px-3">UID Kartu</th>
+                    <th className="py-2.5 px-3">Nama Target</th>
+                    <th className="py-2.5 px-3">Peran</th>
+                    <th className="py-2.5 px-3">Gerbang</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">Respon Sistem</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800 bg-zinc-900/30 font-medium">
+                  {simulatorLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-zinc-500">
+                        Belum ada pengujian tap kartu. Pilih siswa atau masukkan nomor UID di atas lalu klik &ldquo;Eksekusi Tap Kartu&rdquo;.
+                      </td>
+                    </tr>
+                  ) : (
+                    simulatorLogs.map(log => (
+                      <tr key={log.id} className="hover:bg-zinc-800/50">
+                        <td className="py-2.5 px-3 font-mono font-bold text-zinc-200 whitespace-nowrap">
+                          {log.timestamp} WIB
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-emerald-400 whitespace-nowrap">
+                          {log.uid}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-white whitespace-nowrap">
+                          {log.name}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-zinc-800 border border-zinc-700 text-zinc-300">
+                            {log.role}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-zinc-300">
+                          {log.gate}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className={`badge-sharp font-bold ${
+                            log.success
+                              ? log.status === 'TERLAMBAT'
+                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                          }`}>
+                            {log.status}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-400 text-[11px] max-w-xs truncate">
+                          {log.reason || '-'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 
@@ -3917,55 +5677,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* ========================================================================= */}
       {activeTab === 'backup' && (
         <div className="space-y-6">
-          
-          {/* Sub-tab Switcher: Laporan & Database (Rekap Siswa <-> Rapor Disiplin <-> Rekap Guru <-> Backup Cloud) */}
-          <div className="flex flex-wrap items-center gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 w-fit">
-            <button
-              type="button"
-              onClick={() => setActiveTab('reports')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800"
-            >
-              <Users className="w-3.5 h-3.5 text-indigo-300" />
-              <span>Rekapitulasi Siswa</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('discipline_reports')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800"
-            >
-              <Award className="w-3.5 h-3.5 text-amber-400" />
-              <span>Rapor Kedisiplinan Siswa</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('teacher_reports')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800"
-            >
-              <UserCheck className="w-3.5 h-3.5 text-purple-400" />
-              <span>Rekapitulasi Guru & PTK</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('backup')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer bg-indigo-600 text-white shadow-md"
-            >
-              <Database className="w-3.5 h-3.5 text-amber-400" />
-              <span>Backup & Database Cloud</span>
-            </button>
-          </div>
-
           {/* Cloud Database Status Card */}
-          <div className="bg-slate-800/80 border border-emerald-500/40 rounded-3xl p-6 shadow-xl space-y-4">
+          <div className="card-container border-emerald-500/40 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="p-3 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-2xl">
+                <div className="p-3 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded">
                   <Database className="w-6 h-6" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-base font-black text-white">Database Cloud Real-Time (Firestore)</h3>
-                    <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold rounded-full flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span className="px-2 py-0.5 bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 text-[10px] font-mono font-bold rounded-sm flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400" />
                       AKTIF & TERHUBUNG
                     </span>
                   </div>
@@ -3975,10 +5698,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
+                  type="button"
+                  onClick={() => setIsOfflineModalOpen(true)}
+                  className={`px-3.5 py-2 rounded text-xs font-bold border flex items-center gap-2 cursor-pointer transition-colors ${
+                    offlinePendingCount > 0
+                      ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-500/40 ring-1 ring-amber-400/50'
+                      : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700'
+                  }`}
+                >
+                  <WifiOff className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Auto-Save Offline</span>
+                  {offlinePendingCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black font-mono tabular-nums">
+                      {offlinePendingCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
                   onClick={refreshAllData}
-                  className="px-3.5 py-2 bg-slate-900 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold border border-slate-700 flex items-center gap-2 cursor-pointer transition-colors"
+                  className="px-3.5 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-xs font-bold border border-zinc-700 flex items-center gap-2 cursor-pointer transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Sinkronisasi Ulang</span>
@@ -3987,19 +5728,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
-              <div className="p-3 bg-slate-900/90 rounded-2xl border border-slate-700/80">
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Akses Multi-Perangkat</span>
+              <div className="card-container-compact p-3">
+                <span className="text-zinc-400 block text-[10px] uppercase font-bold">Akses Multi-Perangkat</span>
                 <strong className="text-emerald-300 font-bold block mt-0.5">Laptop, Tablet, HP & Kiosk</strong>
-                <p className="text-[10px] text-slate-500 mt-1">Data sinkron realtime saat kartu di-tap</p>
+                <p className="text-[10px] text-zinc-500 mt-1">Data sinkron waktu nyata saat kartu dipindai</p>
               </div>
-              <div className="p-3 bg-slate-900/90 rounded-2xl border border-slate-700/80">
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Penyimpanan Terpusat</span>
-                <strong className="text-indigo-300 font-bold block mt-0.5">{students.length} Siswa • {classes.length} Kelas</strong>
-                <p className="text-[10px] text-slate-500 mt-1">Tersimpan aman di Google Cloud Firestore</p>
+              <div className="card-container-compact p-3">
+                <span className="text-zinc-400 block text-[10px] uppercase font-bold">Penyimpanan Terpusat</span>
+                <strong className="text-emerald-400 font-bold block mt-0.5 font-mono tabular-nums">{students.length} Siswa • {classes.length} Kelas</strong>
+                <p className="text-[10px] text-zinc-500 mt-1">Tersimpan aman di Google Cloud Firestore</p>
               </div>
-              <div className="p-3 bg-slate-900/90 rounded-2xl border border-slate-700/80">
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Offline Resilience</span>
-                <strong className="text-blue-300 font-bold block mt-0.5">Cache Lokal Otomatis</strong>
+              <div className="card-container-compact p-3">
+                <span className="text-zinc-400 block text-[10px] uppercase font-bold">Offline Resilience</span>
+                <strong className="text-zinc-200 font-bold block mt-0.5">Cache Lokal Otomatis</strong>
                 <p className="text-[10px] text-slate-500 mt-1">Kiosk tetap bisa tap jika koneksi internet terputus</p>
               </div>
             </div>
@@ -4008,10 +5749,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             
             {/* Download Backup Section */}
-            <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl space-y-4 flex flex-col justify-between">
+            <div className="card-container space-y-4 flex flex-col justify-between">
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 rounded-2xl">
+                  <div className="p-2.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded">
                     <Download className="w-5 h-5" />
                   </div>
                   <div>
@@ -4021,23 +5762,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
 
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Fitur ini akan menghasilkan berkas cadangan terenkripsi berformat <code className="text-indigo-300 font-mono">.json</code> yang berisi seluruh data siswa, NISN, UID kartu RFID, daftar kelas, jadwal sekolah, dan seluruh riwayat absensi.
+                  Fitur ini akan menghasilkan berkas cadangan terenkripsi berformat <code className="text-emerald-300 font-mono">.json</code> yang berisi seluruh data siswa, NISN, UID kartu RFID, daftar kelas, jadwal sekolah, dan seluruh riwayat absensi.
                 </p>
 
-                <div className="p-3 bg-slate-900 rounded-2xl border border-slate-800 space-y-1.5 text-xs">
+                <div className="card-container-compact p-3 space-y-1.5 text-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Ringkasan Data yang Akan Dicadangkan:</span>
                   <div className="grid grid-cols-3 gap-2 font-mono pt-1">
-                    <div className="bg-slate-950 p-2 rounded-xl text-center border border-slate-800">
+                    <div className="card-container-compact p-2 text-center">
                       <span className="text-[10px] text-slate-400 block">Siswa</span>
-                      <strong className="text-sm text-indigo-400">{students.length}</strong>
+                      <strong className="text-sm text-emerald-400 font-mono tabular-nums">{students.length}</strong>
                     </div>
-                    <div className="bg-slate-950 p-2 rounded-xl text-center border border-slate-800">
+                    <div className="card-container-compact p-2 text-center">
                       <span className="text-[10px] text-slate-400 block">Kelas</span>
-                      <strong className="text-sm text-emerald-400">{classes.length}</strong>
+                      <strong className="text-sm text-emerald-400 font-mono tabular-nums">{classes.length}</strong>
                     </div>
-                    <div className="bg-slate-950 p-2 rounded-xl text-center border border-slate-800">
+                    <div className="card-container-compact p-2 text-center">
                       <span className="text-[10px] text-slate-400 block">Log Absen</span>
-                      <strong className="text-sm text-amber-400">{attendanceRecords.length}</strong>
+                      <strong className="text-sm text-amber-400 font-mono tabular-nums">{attendanceRecords.length}</strong>
                     </div>
                   </div>
                 </div>
@@ -4046,9 +5787,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 onClick={() => {
                   AttendanceStorage.downloadBackupFile();
-                  showToast('✅ Berkas cadangan database berhasil diunduh!');
+                  showToast('Berkas cadangan database berhasil diunduh!');
                 }}
-                className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="btn-primary-sharp w-full py-3 text-xs flex items-center justify-center gap-2"
               >
                 <Download className="w-4 h-4" />
                 <span>Unduh File Cadangan Database (.JSON)</span>
@@ -4056,10 +5797,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             {/* Restore Database Section */}
-            <div className="bg-slate-800/80 border border-slate-700/80 rounded-3xl p-6 shadow-xl space-y-4 flex flex-col justify-between">
+            <div className="card-container space-y-4 flex flex-col justify-between">
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-2xl">
+                  <div className="p-2.5 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded">
                     <UploadCloud className="w-5 h-5" />
                   </div>
                   <div>
@@ -4073,7 +5814,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </p>
 
                 {/* Upload File Input */}
-                <div className="p-4 bg-slate-900 border-2 border-dashed border-slate-700 hover:border-indigo-500/60 rounded-2xl text-center space-y-2 transition-colors">
+                <div className="card-container-compact p-4 border-2 border-dashed border-slate-700 hover:border-emerald-500/60 text-center space-y-2 transition-colors">
                   <input
                     type="file"
                     id="restore-file-input"
@@ -4110,20 +5851,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 {/* Preview Box if file selected */}
                 {restorePreview && (
-                  <div className="p-3.5 bg-indigo-950/60 border border-indigo-500/40 rounded-2xl space-y-2 text-xs">
-                    <div className="flex items-center justify-between text-indigo-300">
+                  <div className="card-container-compact border-emerald-500/40 p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center justify-between text-emerald-300">
                       <span className="font-bold uppercase text-[10px]">Ringkasan File Cadangan:</span>
                       <button
                         onClick={() => setRestorePreview(null)}
-                        className="text-[10px] text-slate-400 hover:text-white"
+                        className="text-[10px] text-slate-400 hover:text-white cursor-pointer"
                       >
                         Batal
                       </button>
                     </div>
                     <div className="text-[11px] text-slate-300 space-y-1">
-                      <p>🏫 <strong>Sekolah:</strong> {restorePreview.schoolName || restorePreview.data?.schedule?.schoolName || '-'}</p>
-                      <p>📅 <strong>Waktu Ekspor:</strong> {new Date(restorePreview.exportDate).toLocaleString('id-ID')}</p>
-                      <p>📊 <strong>Isi Data:</strong> {restorePreview.data?.students?.length || 0} Siswa, {restorePreview.data?.classes?.length || 0} Kelas, {restorePreview.data?.attendanceRecords?.length || 0} Log Absensi</p>
+                      <p><strong>Sekolah:</strong> {restorePreview.schoolName || restorePreview.data?.schedule?.schoolName || '-'}</p>
+                      <p><strong>Waktu Ekspor:</strong> {new Date(restorePreview.exportDate).toLocaleString('id-ID')}</p>
+                      <p><strong>Isi Data:</strong> <span className="font-mono tabular-nums">{restorePreview.data?.students?.length || 0}</span> Siswa, <span className="font-mono tabular-nums">{restorePreview.data?.classes?.length || 0}</span> Kelas, <span className="font-mono tabular-nums">{restorePreview.data?.attendanceRecords?.length || 0}</span> Log Absensi</p>
                     </div>
                   </div>
                 )}
@@ -4142,12 +5883,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     if (res.success) {
                       setRestorePreview(null);
                       refreshAllData();
-                      showToast(`✅ ${res.message}`);
+                      showToast(res.message);
                     } else {
                       alert(res.message);
                     }
                   }}
-                  className="w-full py-3 bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs rounded shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <RefreshCw className={`w-4 h-4 ${isRestoring ? 'animate-spin' : ''}`} />
                   <span>{isRestoring ? 'Memulihkan Data ke Cloud...' : 'Konfirmasi & Pulihkan Database'}</span>
@@ -4155,77 +5896,132 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ) : (
                 <button
                   disabled
-                  className="w-full py-3 bg-slate-800 text-slate-500 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 cursor-not-allowed"
+                  className="w-full py-3 bg-zinc-800 text-zinc-500 font-extrabold text-xs rounded flex items-center justify-center gap-2 cursor-not-allowed"
                 >
                   <UploadCloud className="w-4 h-4" />
                   <span>Pilih File Terlebih Dahulu</span>
                 </button>
               )}
             </div>
-
           </div>
 
         </div>
       )}
 
       {/* ========================================================================= */}
+      {/* TAB: KELOLA AKUN PENGGUNA SISTEM & HAK AKSES (CRUD SYSTEM USERS) */}
+      {/* ========================================================================= */}
+      {activeTab === 'users' && (
+        <UserManagement
+          showToast={showToast}
+          currentUsername={currentUser?.username}
+        />
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB: ARSIP AKADEMIK & ALUMNI LULUS (TAHUN AJARAN ROLLOVER & REKAP TAHUNAN) */}
+      {/* ========================================================================= */}
+      {activeTab === 'alumni_archive' && (
+        <ErrorBoundary fallbackTitle="Arsip Akademik Belum Dapat Ditampilkan">
+          <AlumniArchiveManagement
+            showToast={showToast}
+            onOpenRolloverModal={() => setIsAcademicRolloverModalOpen(true)}
+          />
+        </ErrorBoundary>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB: REKAP MATRIKS BULANAN PER KELAS (BLANGKO ABSENSI TANGGAL 1 - 31)    */}
+      {/* ========================================================================= */}
+      {activeTab === 'monthly_matrix' && (
+        <ErrorBoundary fallbackTitle="Rekap Matriks Bulanan Belum Dapat Ditampilkan">
+          <StudentMonthlyMatrixReport
+            students={students}
+            records={attendanceRecords}
+            classes={classes}
+            schedule={schedule}
+          />
+        </ErrorBoundary>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB: URUTAN & PERINGKAT GURU / KARYAWAN (TOP TERPAGI & TERLAMBAT)       */}
+      {/* ========================================================================= */}
+      {activeTab === 'teacher_leaderboard' && (
+        <ErrorBoundary fallbackTitle="Peringkat Guru Belum Dapat Ditampilkan">
+          <TeacherLeaderboard
+            teachers={teachers}
+            onNavigateTab={(tab) => setActiveTab(tab as any)}
+          />
+        </ErrorBoundary>
+      )}
+
+      {/* ========================================================================= */}
       {/* STUDENT ADD/EDIT MODAL (NISN RESTORED, NIS & PARENT PHONE REMOVED) */}
       {/* ========================================================================= */}
       {isStudentModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-4">
-            <h3 className="text-lg font-bold text-white">
-              {editingStudent ? 'Edit Data Siswa & NISN' : 'Tambah Siswa Baru'}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="modal-dialog-container max-w-lg w-full space-y-4">
+            <h3 className="text-base font-bold text-white tracking-tight">
+              {editingStudent ? 'Edit Biodata & Kartu Siswa' : 'Tambah Siswa Baru'}
             </h3>
-
             <form onSubmit={handleSaveStudent} className="space-y-4">
               
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Nama Lengkap Siswa *</label>
+                <label className="block text-xs font-bold text-zinc-300 mb-1">Nama Lengkap Siswa *</label>
                 <input
                   type="text"
                   value={studentForm.name}
                   onChange={(e) => setStudentForm({ ...studentForm, name: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
                   placeholder="e.g. Ahmad Rizky Pratama"
                   required
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">NISN</label>
+                  <label className="block text-xs font-bold text-zinc-300 mb-1">NIS (Nomor Induk)</label>
+                  <input
+                    type="text"
+                    value={studentForm.nis}
+                    onChange={(e) => setStudentForm({ ...studentForm, nis: e.target.value })}
+                    className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs font-mono font-bold text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
+                    placeholder="e.g. 26270115"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-zinc-300 mb-1">NISN (Nasional)</label>
                   <input
                     type="text"
                     value={studentForm.nisn}
                     onChange={(e) => setStudentForm({ ...studentForm, nisn: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs font-mono font-bold text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
                     placeholder="e.g. 0068492011"
                   />
                 </div>
-
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-300">Kelas *</label>
+                    <label className="block text-xs font-bold text-zinc-300">Kelas *</label>
                     <button
                       type="button"
                       onClick={() => {
                         setAddClassMode('single');
                         setIsAddClassModalOpen(true);
                       }}
-                      className="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold"
+                      className="text-[10px] text-emerald-400 hover:text-emerald-300 font-bold cursor-pointer"
                     >
-                      + Tambah Kelas Baru
+                      + Tambah Kelas
                     </button>
                   </div>
                   <select
                     value={studentForm.class}
                     onChange={(e) => setStudentForm({ ...studentForm, class: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 font-bold"
+                    className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-zinc-500 font-medium cursor-pointer"
                     required
                   >
                     {uniqueClasses.map((cls) => (
-                      <option key={cls} value={cls}>
+                      <option key={cls} value={cls} className="bg-[#18181b]">
                         {cls}
                       </option>
                     ))}
@@ -4235,24 +6031,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Jenis Kelamin</label>
+                  <label className="block text-xs font-bold text-zinc-300 mb-1">Jenis Kelamin</label>
                   <select
                     value={studentForm.gender}
                     onChange={(e) => setStudentForm({ ...studentForm, gender: e.target.value as 'L' | 'P' })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-zinc-500 cursor-pointer"
                   >
-                    <option value="L">Laki-laki (L)</option>
-                    <option value="P">Perempuan (P)</option>
+                    <option value="L" className="bg-[#18181b]">Laki-laki (L)</option>
+                    <option value="P" className="bg-[#18181b]">Perempuan (P)</option>
                   </select>
                 </div>
-
                 <div>
-                  <label className="block text-xs font-semibold text-amber-400 mb-1">RFID Tag UID *</label>
+                  <label className="block text-xs font-bold text-emerald-400 mb-1">RFID Tag UID *</label>
                   <input
                     type="text"
                     value={studentForm.rfidUid}
                     onChange={(e) => setStudentForm({ ...studentForm, rfidUid: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-amber-300 font-mono font-bold focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-emerald-300 font-mono font-bold focus:outline-none focus:border-zinc-500"
                     placeholder="e.g. 0008451293 atau A34F221C"
                     required
                   />
@@ -4260,22 +6055,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               {/* FOTO PROFIL SECTION WITH FILE UPLOAD & PREVIEW */}
-              <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-700/80 space-y-3">
-                <label className="block text-xs font-semibold text-slate-300">Foto Profil Siswa</label>
+              <div className="card-container-compact space-y-3">
+                <label className="block text-xs font-bold text-slate-300">Foto Profil Siswa (Pasfoto 3x4)</label>
                 
                 <div className="flex items-center gap-4">
-                  {/* Photo Preview */}
+                  {/* Photo Preview - Pasfoto 3x4 Ratio */}
                   <div className="relative group shrink-0">
-                    <img
-                      src={studentForm.avatarUrl || (studentForm.gender === 'P' ? "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80" : "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80")}
-                      alt="Preview"
-                      className="w-16 h-16 rounded-2xl object-cover border-2 border-indigo-500/50 shadow-md bg-slate-900"
+                    <UserAvatar
+                      name={studentForm.name || 'Siswa'}
+                      avatarUrl={studentForm.avatarUrl}
+                      gender={studentForm.gender}
+                      role="SISWA"
+                      size="lg"
+                      shape="passport"
                     />
                     {studentForm.avatarUrl && (
                       <button
                         type="button"
                         onClick={() => setStudentForm({ ...studentForm, avatarUrl: '' })}
-                        className="absolute -top-1.5 -right-1.5 p-1 bg-rose-600 hover:bg-rose-500 text-white rounded-full shadow transition-colors"
+                        className="absolute -top-1.5 -right-1.5 p-1 bg-rose-600 hover:bg-rose-500 text-white rounded shadow transition-colors cursor-pointer"
                         title="Hapus foto"
                       >
                         <X className="w-3 h-3" />
@@ -4286,8 +6084,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {/* Upload Actions */}
                   <div className="flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <label className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow cursor-pointer transition-all">
-                        <UploadCloud className="w-3.5 h-3.5" />
+                      <label className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold rounded border border-zinc-700 cursor-pointer transition-all">
+                        <UploadCloud className="w-3.5 h-3.5 text-emerald-400" />
                         <span>Upload File Foto (JPG/PNG)</span>
                         <input
                           type="file"
@@ -4299,7 +6097,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               try {
                                 const compressedBase64 = await processAndCompressImage(file, 256, 256, 0.82);
                                 setStudentForm(prev => ({ ...prev, avatarUrl: compressedBase64 }));
-                                showToast('📸 Foto siswa berhasil diunggah & siap disimpan ke database!');
+                                showToast('Foto siswa berhasil diunggah & siap disimpan ke database!');
                               } catch (err: any) {
                                 alert(err.message || 'Gagal memproses file foto');
                               }
@@ -4315,36 +6113,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         type="text"
                         value={studentForm.avatarUrl}
                         onChange={(e) => setStudentForm({ ...studentForm, avatarUrl: e.target.value })}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-[11px] text-white focus:outline-none focus:border-indigo-500 placeholder-slate-500"
-                        placeholder="Atau tempel URL foto (https://...)"
+                        className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-1.5 text-[11px] text-white focus:outline-none focus:border-emerald-500 placeholder-zinc-500"
+                        placeholder="Atau tempel URL foto lokal/CDN (https://...)"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* Quick Avatar Presets */}
-                <div className="flex items-center gap-2 pt-1 border-t border-slate-800 text-[11px] text-slate-400">
-                  <span>Preset Foto Cepat:</span>
+                <div className="flex items-center gap-2 pt-1 border-t border-zinc-800 text-[11px] text-zinc-400">
+                  <span>Format Pasfoto:</span>
+                  <span className="font-mono text-zinc-300">Rasio 3:4 Resmi</span>
+                  <span className="text-zinc-600">/</span>
                   <button
                     type="button"
-                    onClick={() => setStudentForm({ ...studentForm, avatarUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80' })}
-                    className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[10px]"
+                    onClick={() => setStudentForm({ ...studentForm, avatarUrl: '' })}
+                    className="px-2 py-0.5 rounded bg-[#121214] hover:bg-zinc-800 text-zinc-300 border border-zinc-700 text-[10px] cursor-pointer"
                   >
-                    👦 Siswa L
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStudentForm({ ...studentForm, avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80' })}
-                    className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[10px]"
-                  >
-                    👧 Siswi P
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStudentForm({ ...studentForm, avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80' })}
-                    className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[10px]"
-                  >
-                    👦 Siswa 2
+                    Gunakan Monogram Inisial
                   </button>
                 </div>
               </div>
@@ -4353,19 +6139,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsStudentModalOpen(false)}
-                  className="px-4 py-2 bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-bold"
+                  className="btn-secondary-sharp"
                 >
                   Batal
                 </button>
                 
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                  className="btn-primary-sharp"
                 >
                   Simpan Siswa
                 </button>
               </div>
-
             </form>
           </div>
         </div>
@@ -4375,35 +6160,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* MODAL: TAMBAH KELAS (SATUAN / MASSAL) */}
       {/* ========================================================================= */}
       {isAddClassModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="modal-dialog-container max-w-lg w-full space-y-4 bg-[#18181b] border border-zinc-800 rounded-lg">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl border border-indigo-500/30">
+                <div className="p-2 bg-zinc-800 text-emerald-400 rounded border border-zinc-700">
                   <GraduationCap className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-base font-extrabold text-white">Tambah Data Kelas Baru</h3>
-                  <p className="text-[11px] text-slate-400">Pilih metode input satuan atau sekaligus banyak (massal)</p>
+                  <p className="text-[11px] text-zinc-400">Pilih metode input satuan atau sekaligus banyak (massal)</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsAddClassModalOpen(false)}
-                className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-xl transition-colors"
+                className="p-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white rounded border border-zinc-700 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Mode Switcher */}
-            <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+            <div className="grid grid-cols-2 gap-2 bg-[#121214] p-1.5 rounded border border-zinc-800">
               <button
                 type="button"
                 onClick={() => setAddClassMode('single')}
-                className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                className={`py-2 px-3 rounded text-xs font-bold transition-all cursor-pointer ${
                   addClassMode === 'single'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 + Tambah 1 Kelas
@@ -4411,10 +6196,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setAddClassMode('batch')}
-                className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                className={`py-2 px-3 rounded text-xs font-bold transition-all cursor-pointer ${
                   addClassMode === 'batch'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 + Tambah Banyak (Massal)
@@ -4424,33 +6209,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {addClassMode === 'single' ? (
               <form onSubmit={handleAddSingleClass} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
                     Nama Kelas *
                   </label>
                   <input
                     type="text"
                     value={singleClassName}
                     onChange={(e) => setSingleClassName(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 font-bold"
+                    className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500 font-bold input-control-sharp"
                     placeholder="Contoh: X RPL 1, XI MIPA 2, XII OTKP 3"
                     autoFocus
                     required
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Format disarankan: [Tingkat] [Jurusan] [Nomor], contoh: <span className="text-indigo-400 font-mono">X RPL 1</span>
+                  <p className="text-[11px] text-zinc-400 mt-1">
+                    Format disarankan: [Tingkat] [Jurusan] [Nomor], contoh: <span className="text-emerald-400 font-mono">X RPL 1</span>
                   </p>
                 </div>
 
                 {/* Quick chip suggestions */}
-                <div className="space-y-1.5 pt-1 border-t border-slate-800">
-                  <span className="text-[11px] text-slate-400">Contoh format cepat:</span>
+                <div className="space-y-1.5 pt-1 border-t border-zinc-800">
+                  <span className="text-[11px] text-zinc-400">Contoh format cepat:</span>
                   <div className="flex flex-wrap gap-1.5">
                     {['X RPL 1', 'XI TKJ 1', 'XII OTKP 1', 'X MIPA 1', 'XI IPS 2'].map((chip) => (
                       <button
                         key={chip}
                         type="button"
                         onClick={() => setSingleClassName(chip)}
-                        className="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-700 rounded-lg text-[11px] font-mono cursor-pointer transition-colors"
+                        className="px-2.5 py-1 bg-[#121214] hover:bg-zinc-800 text-zinc-300 border border-zinc-700 rounded text-[11px] font-mono cursor-pointer transition-colors"
                       >
                         + {chip}
                       </button>
@@ -4462,13 +6247,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsAddClassModalOpen(false)}
-                    className="px-4 py-2 bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-bold"
+                    className="btn-secondary-sharp text-xs cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                    className="btn-primary-sharp text-xs shadow-sm cursor-pointer"
                   >
                     Simpan Kelas
                   </button>
@@ -4477,37 +6262,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ) : (
               <form onSubmit={handleAddBatchClasses} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
                     Daftar Nama Kelas (Pisahkan dengan Baris Baru atau Koma) *
                   </label>
                   <textarea
                     rows={6}
                     value={batchClassInput}
                     onChange={(e) => setBatchClassInput(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs font-mono text-white focus:outline-none focus:border-indigo-500 leading-relaxed"
+                    className="w-full bg-[#121214] border border-zinc-700 rounded p-3 text-xs font-mono text-white focus:outline-none focus:border-emerald-500 leading-relaxed"
                     placeholder={`X RPL 1\nX RPL 2\nXI TKJ 1\nXI TKJ 2\nXII AKL 1\nXII AKL 2`}
                     autoFocus
                     required
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="text-[11px] text-zinc-400 mt-1">
                     Anda dapat menyalin daftar nama kelas langsung dari Excel, Google Sheets, atau notepad.
                   </p>
                 </div>
 
                 {/* Preset Fast Buttons */}
-                <div className="flex items-center gap-2 pt-1 border-t border-slate-800">
-                  <span className="text-[11px] text-slate-400">Template Cepat:</span>
+                <div className="flex items-center gap-2 pt-1 border-t border-zinc-800">
+                  <span className="text-[11px] text-zinc-400">Template Cepat:</span>
                   <button
                     type="button"
                     onClick={() => setBatchClassInput(`X RPL 1\nX RPL 2\nX TKJ 1\nX TKJ 2\nXI RPL 1\nXI RPL 2\nXI TKJ 1\nXI TKJ 2\nXII RPL 1\nXII RPL 2\nXII TKJ 1\nXII TKJ 2`)}
-                    className="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-indigo-300 border border-indigo-500/30 rounded-lg text-[10px] font-bold"
+                    className="px-2.5 py-1 bg-[#121214] hover:bg-zinc-800 text-emerald-400 border border-emerald-500/30 rounded text-[10px] font-bold cursor-pointer"
                   >
                     Template SMK (RPL/TKJ)
                   </button>
                   <button
                     type="button"
                     onClick={() => setBatchClassInput(`X MIPA 1\nX MIPA 2\nX IPS 1\nX IPS 2\nXI MIPA 1\nXI MIPA 2\nXI IPS 1\nXI IPS 2\nXII MIPA 1\nXII MIPA 2\nXII IPS 1\nXII IPS 2`)}
-                    className="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-indigo-300 border border-indigo-500/30 rounded-lg text-[10px] font-bold"
+                    className="px-2.5 py-1 bg-[#121214] hover:bg-zinc-800 text-emerald-400 border border-emerald-500/30 rounded text-[10px] font-bold cursor-pointer"
                   >
                     Template SMA (MIPA/IPS)
                   </button>
@@ -4517,13 +6302,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsAddClassModalOpen(false)}
-                    className="px-4 py-2 bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-bold"
+                    className="btn-secondary-sharp text-xs cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                    className="btn-primary-sharp text-xs shadow-sm cursor-pointer"
                   >
                     Tambah Semua Kelas
                   </button>
@@ -4538,21 +6323,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* MODAL: BULK DELETE KELAS */}
       {/* ========================================================================= */}
       {isBulkDeleteClassModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-          <div className="bg-slate-900 border border-rose-500/40 rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="modal-dialog-container border-rose-500/40 max-w-lg w-full space-y-4 bg-[#18181b] border border-zinc-800 rounded-lg">
             <div className="flex items-center gap-3 text-rose-400">
-              <div className="p-3 bg-rose-500/20 border border-rose-500/30 rounded-2xl">
+              <div className="p-3 bg-rose-500/20 border border-rose-500/30 rounded">
                 <Trash2 className="w-6 h-6" />
               </div>
               <div>
                 <h3 className="text-base font-black text-white">Konfirmasi Hapus Massal Kelas</h3>
-                <p className="text-xs text-slate-400">Tindakan ini akan menghapus {selectedClassNames.length} kelas terpilih</p>
+                <p className="text-xs text-zinc-400">Tindakan ini akan menghapus {selectedClassNames.length} kelas terpilih</p>
               </div>
             </div>
 
             {/* List of classes to be deleted */}
-            <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 max-h-40 overflow-y-auto space-y-1.5">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+            <div className="p-3 bg-[#121214] rounded border border-zinc-800 max-h-40 overflow-y-auto space-y-1.5">
+              <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">
                 Daftar Kelas yang akan dihapus:
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -4561,7 +6346,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   return (
                     <span
                       key={cls}
-                      className="px-2.5 py-1 bg-slate-900 border border-slate-700 text-slate-200 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5"
+                      className="px-2.5 py-1 bg-zinc-800 border border-zinc-700 text-zinc-200 rounded text-xs font-mono font-bold flex items-center gap-1.5"
                     >
                       <span>{cls}</span>
                       {studentCount > 0 && (
@@ -4581,7 +6366,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               return (
                 <div className="space-y-3">
                   {totalAffectedStudents > 0 ? (
-                    <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-xs space-y-2">
+                    <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded text-xs space-y-2">
                       <p className="font-bold text-amber-300 flex items-center gap-1.5">
                         <AlertCircle className="w-4 h-4 shrink-0" />
                         <span>Terdapat total {totalAffectedStudents} siswa di dalam kelas-kelas ini!</span>
@@ -4614,14 +6399,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setIsBulkDeleteClassModalOpen(false);
                   setDeleteClassWithStudents(false);
                 }}
-                className="px-4 py-2 bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-bold"
+                className="btn-secondary-sharp text-xs cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleConfirmBulkDeleteClasses}
-                className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shadow-lg transition-all cursor-pointer"
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded text-xs font-bold shadow-lg transition-all cursor-pointer"
               >
                 Ya, Hapus ({selectedClassNames.length}) Kelas Sekarang
               </button>
@@ -4634,21 +6419,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* MODAL: UBAH / RENAME NAMA KELAS */}
       {/* ========================================================================= */}
       {editingClassModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="modal-dialog-container max-w-md w-full space-y-4 bg-[#18181b] border border-zinc-800 rounded-lg">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl border border-indigo-500/30">
+                <div className="p-2 bg-zinc-800 text-emerald-400 rounded border border-zinc-700">
                   <Edit3 className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-base font-extrabold text-white">Ubah Nama Kelas</h3>
-                  <p className="text-[11px] text-slate-400">Ubah nama kelas "{editingClassModal.oldName}"</p>
+                  <p className="text-[11px] text-zinc-400">Ubah nama kelas "{editingClassModal.oldName}"</p>
                 </div>
               </div>
               <button
                 onClick={() => setEditingClassModal(null)}
-                className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-xl transition-colors"
+                className="p-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white rounded border border-zinc-700 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -4656,19 +6441,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <form onSubmit={handleSaveRenameClass} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                   Nama Kelas Baru *
                 </label>
                 <input
                   type="text"
                   value={editingClassModal.newName}
                   onChange={(e) => setEditingClassModal({ ...editingClassModal, newName: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500 input-control-sharp"
                   autoFocus
                   required
                 />
                 <p className="text-[11px] text-slate-400 mt-1.5">
-                  💡 Seluruh siswa dan data absensi yang saat ini berada di kelas <span className="text-indigo-300 font-bold">{editingClassModal.oldName}</span> akan otomatis ter-update ke nama kelas baru ini.
+                  Seluruh siswa dan data absensi yang saat ini berada di kelas <span className="text-emerald-400 font-bold">{editingClassModal.oldName}</span> akan otomatis ter-update ke nama kelas baru ini.
                 </p>
               </div>
 
@@ -4676,13 +6461,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingClassModal(null)}
-                  className="px-4 py-2 bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-bold"
+                  className="btn-secondary-sharp text-xs cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                  className="btn-primary-sharp text-xs shadow-sm cursor-pointer"
                 >
                   Simpan Perubahan
                 </button>
@@ -4696,11 +6481,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* MODAL: KONFIRMASI RESET ABSENSI HARI INI */}
       {/* ========================================================================= */}
       {isResetTodayModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
-          <div className="bg-slate-900 border border-rose-500/40 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 animate-in fade-in zoom-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="modal-dialog-container border-rose-500/40 max-w-md w-full space-y-4 animate-in fade-in zoom-in duration-150 bg-[#18181b] border border-zinc-800 rounded-lg">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="p-2.5 bg-rose-500/20 text-rose-400 rounded-2xl border border-rose-500/30">
+                <div className="p-2.5 bg-rose-500/20 text-rose-400 rounded border border-rose-500/30">
                   <RotateCcw className="w-5 h-5 text-rose-400" />
                 </div>
                 <div>
@@ -4710,19 +6495,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
               <button
                 onClick={() => setIsResetTodayModalOpen(false)}
-                className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-xl transition-colors"
+                className="p-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white rounded border border-zinc-700 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 bg-rose-950/30 rounded-2xl border border-rose-500/30 text-xs text-slate-300 space-y-2">
+            <div className="p-4 bg-rose-950/30 rounded border border-rose-500/30 text-xs text-zinc-300 space-y-2">
               <p className="font-bold text-rose-300 flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
                 Tindakan ini akan menghapus seluruh rekaman tap masuk & pulang tanggal:
               </p>
-              <div className="p-2 bg-slate-950 rounded-xl text-center font-mono font-black text-amber-300 text-sm border border-slate-800">
-                📅 {new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              <div className="p-2 bg-[#121214] rounded text-center font-mono font-bold text-amber-300 text-sm border border-zinc-800">
+                {new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
               </div>
               <ul className="list-disc list-inside space-y-1 text-[11px] text-slate-400 pt-1">
                 <li>Cocok digunakan jika ada pengujian atau kesalahan pembacaan kartu RFID.</li>
@@ -4734,14 +6519,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setIsResetTodayModalOpen(false)}
-                className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl text-xs font-bold transition-colors"
+                className="btn-secondary-sharp text-xs cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleResetTodayAttendance}
-                className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-rose-950/50 transition-all flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded text-xs font-bold shadow-lg shadow-rose-950/50 transition-all flex items-center gap-2 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Ya, Reset Absensi Hari Ini</span>
@@ -4773,9 +6558,315 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         onOpenBulkImport={() => setIsBulkImportOpen(true)}
       />
 
+      {/* DAILY ARCHIVE RECAP & DAY ROLLOVER MODAL */}
+      {activeRecapData && (
+        <DayRolloverModal
+          isOpen={isArchiveRecapModalOpen}
+          onClose={() => setIsArchiveRecapModalOpen(false)}
+          previousDate={activeRecapData.previousDate}
+          newDate={activeRecapData.newDate}
+          recap={activeRecapData.recap}
+          onViewReports={() => setActiveTab('reports')}
+        />
+      )}
+
+      {/* OFFLINE AUTO-SAVE & RESILIENCE MODAL */}
+      <OfflineSyncModal
+        isOpen={isOfflineModalOpen}
+        onClose={() => setIsOfflineModalOpen(false)}
+        onSyncCompleted={refreshAllData}
+      />
+
+      {/* ACADEMIC YEAR ROLLOVER & PROMOTION WIZARD MODAL */}
+      <AcademicRolloverModal
+        isOpen={isAcademicRolloverModalOpen}
+        onClose={() => setIsAcademicRolloverModalOpen(false)}
+        onRolloverSuccess={(msg) => {
+          refreshAllData();
+          showToast(msg);
+        }}
+        currentSchedule={scheduleForm}
+        adminName={currentUser?.name || 'Super Administrator'}
+        onNavigateToStudents={() => setActiveTab('students')}
+        onNavigateToAlumni={() => setActiveTab('alumni_archive')}
+      />
+
+      {/* MODAL: DETAIL RIWAYAT ABSENSI SISWA PER PERIODE */}
+      {selectedStudentPeriodicDetail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto">
+          <div className="modal-dialog-container max-w-3xl w-full p-5 sm:p-6 space-y-5 relative my-auto animate-in fade-in zoom-in-95 duration-150 bg-[#18181b] border border-zinc-800 rounded-lg">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 font-black">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">
+                    {selectedStudentPeriodicDetail.name}
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    NISN: <span className="font-mono text-amber-300 font-bold">{selectedStudentPeriodicDetail.nisn || '-'}</span> · Kelas: <span className="text-emerald-400 font-bold">{selectedStudentPeriodicDetail.className}</span> · {periodTitleLabel}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedStudentPeriodicDetail(null)}
+                className="p-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* 4 KPI Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="card-container-compact space-y-1">
+                <span className="text-[10px] text-zinc-400 font-bold uppercase">Total Hadir</span>
+                <p className="text-xl font-black text-emerald-400 font-mono tabular-nums">{selectedStudentPeriodicDetail.totalPresent} Hari</p>
+              </div>
+              <div className="card-container-compact space-y-1">
+                <span className="text-[10px] text-zinc-400 font-bold uppercase">Tepat Waktu</span>
+                <p className="text-xl font-black text-emerald-300 font-mono tabular-nums">{selectedStudentPeriodicDetail.onTimeCount} Hari ({selectedStudentPeriodicDetail.punctualityRate}%)</p>
+              </div>
+              <div className="card-container-compact space-y-1">
+                <span className="text-[10px] text-zinc-400 font-bold uppercase">Terlambat</span>
+                <p className="text-xl font-black text-amber-400 font-mono tabular-nums">{selectedStudentPeriodicDetail.lateCount} Hari</p>
+              </div>
+              <div className="card-container-compact space-y-1">
+                <span className="text-[10px] text-zinc-400 font-bold uppercase">Total Menit Terlambat</span>
+                <p className="text-xl font-black text-amber-300 font-mono tabular-nums">+{selectedStudentPeriodicDetail.totalLateMinutes} m</p>
+              </div>
+            </div>
+
+            {/* Daily History Table */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider">
+                Catatan Presensi Harian ({selectedStudentPeriodicDetail.dailyLogs.length} Catatan)
+              </h4>
+              <div className="table-container-sharp max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-xs text-zinc-300">
+                  <thead className="bg-zinc-900 text-zinc-400 uppercase font-semibold border-b border-zinc-800 sticky top-0">
+                    <tr>
+                      <th className="py-2.5 px-3">Tanggal</th>
+                      <th className="py-2.5 px-3">Tap Masuk</th>
+                      <th className="py-2.5 px-3">Tap Pulang</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3">Keterangan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800 bg-zinc-900/30 font-medium">
+                    {selectedStudentPeriodicDetail.dailyLogs.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-6 text-center text-zinc-500">
+                          Tidak ada catatan presensi pada periode ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      selectedStudentPeriodicDetail.dailyLogs.map(log => (
+                        <tr key={log.id} className="hover:bg-zinc-800/50">
+                          <td className="py-2.5 px-3 font-mono font-bold text-zinc-200 whitespace-nowrap">
+                            {formatToDDMMYYYY(log.dateFormatted)}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span className="font-mono text-emerald-400 font-bold">
+                              {log.entryTime !== '-' ? `${log.entryTime} WIB` : '-'}
+                            </span>
+                            {log.entryGate && log.entryGate !== '-' && (
+                              <span className="text-[10px] text-zinc-400 block">{log.entryGate}</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span className="font-mono text-zinc-200 font-semibold">
+                              {log.exitTime !== 'Belum Pulang' ? `${log.exitTime} WIB` : 'Belum Pulang'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span className={`badge-sharp font-mono tabular-nums ${
+                              log.entryStatus === 'TEPAT_WAKTU'
+                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                                : log.entryStatus === 'TERLAMBAT'
+                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                : 'bg-[#121214] text-zinc-400 border-zinc-700'
+                            }`}>
+                              {log.entryStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : log.entryStatus === 'TERLAMBAT' ? `Terlambat +${log.lateMinutes}m` : log.entryStatus}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-400 text-[11px] truncate max-w-[180px]">
+                            {log.notes || '-'}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="flex justify-end pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setSelectedStudentPeriodicDetail(null)}
+                className="btn-secondary-sharp text-xs cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RFID SIMULATOR MODAL PRESENTATION */}
+      {simulatedResultModal && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="card-container max-w-lg w-full space-y-5 border-2 shadow-2xl relative animate-in fade-in zoom-in duration-200 bg-[#18181b] border-zinc-800">
+            {/* Header with Close */}
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 bg-zinc-800 text-amber-300 border border-zinc-700 rounded text-xs">
+                  <Radio className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                    Hasil Pratinjau Modal Kiosk
+                  </h3>
+                  <span className="text-[10px] text-zinc-400">
+                    Tampilan persis seperti yang muncul pada monitor Kiosk gerbang
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSimulatedResultModal(null)}
+                className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded border border-zinc-700 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Simulated Kiosk Card Display */}
+            <div className={`p-6 rounded-md border-2 text-center space-y-4 shadow-lg text-white ${
+              simulatedResultModal.success
+                ? simulatedResultModal.record?.type === 'PULANG'
+                  ? 'bg-[#18181b] border-zinc-600'
+                  : simulatedResultModal.status === 'TERLAMBAT'
+                  ? 'bg-[#181308] border-amber-500'
+                  : 'bg-[#18181b] border-emerald-500'
+                : 'bg-[#1a0808] border-rose-500'
+            }`}>
+              {/* Avatar / Monogram */}
+              <div className="flex justify-center">
+                {simulatedResultModal.student?.avatarUrl || simulatedResultModal.teacher?.avatarUrl ? (
+                  <img
+                    src={simulatedResultModal.student?.avatarUrl || simulatedResultModal.teacher?.avatarUrl}
+                    alt={simulatedResultModal.student?.name || simulatedResultModal.teacher?.name}
+                    className="w-20 h-24 rounded-sm object-cover border-2 border-zinc-700 shadow-md"
+                  />
+                ) : (
+                  <div className="w-20 h-24 rounded-sm flex flex-col items-center justify-center border-2 border-zinc-700 bg-[#18181b] text-white shadow-md">
+                    <span className="text-2xl font-black text-zinc-200 font-mono tracking-wider">
+                      {(simulatedResultModal.student?.name || simulatedResultModal.teacher?.name || 'ID').slice(0, 2).toUpperCase()}
+                    </span>
+                    <span className="text-[9px] text-zinc-400 mt-1 uppercase tracking-widest font-mono">
+                      {simulatedResultModal.teacher ? 'GURU' : 'SISWA'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Status Badge */}
+              <div className="inline-block">
+                <span className={`px-3 py-1 rounded-sm text-xs font-black uppercase tracking-wider ${
+                  simulatedResultModal.success
+                    ? simulatedResultModal.record?.type === 'PULANG'
+                      ? 'bg-zinc-700 text-white border border-zinc-600'
+                      : simulatedResultModal.status === 'TERLAMBAT'
+                      ? 'bg-amber-500 text-black border border-amber-400'
+                      : 'bg-emerald-600 text-white border border-emerald-500'
+                    : 'bg-rose-600 text-white border border-rose-500'
+                }`}>
+                  {simulatedResultModal.success
+                    ? simulatedResultModal.record?.type === 'PULANG'
+                      ? 'PRESENSI PULANG DITERIMA'
+                      : simulatedResultModal.status === 'TERLAMBAT'
+                      ? `TERLAMBAT (+${simulatedResultModal.lateMinutes || simulatedResultModal.record?.lateMinutes || 0}m)`
+                      : 'PRESENSI TEPAT WAKTU'
+                    : simulatedResultModal.reason === 'UNREGISTERED_CARD'
+                    ? 'KARTU BELUM TERDAFTAR'
+                    : 'PRESENSI DITOLAK'}
+                </span>
+              </div>
+
+              {/* Name & Target */}
+              <div>
+                <h4 className="text-xl font-black text-white tracking-tight">
+                  {simulatedResultModal.student?.name ||
+                   simulatedResultModal.teacher?.name ||
+                   (simulatedResultModal.reason === 'UNREGISTERED_CARD' ? 'Kartu RFID Anonim' : 'Presensi Tidak Sah')}
+                </h4>
+                <p className="text-xs text-zinc-300 mt-1">
+                  {simulatedResultModal.student ? (
+                    <>Kelas: <strong>{simulatedResultModal.student.class}</strong> &bull; NISN: <strong className="font-mono tabular-nums">{simulatedResultModal.student.nisn}</strong></>
+                  ) : simulatedResultModal.teacher ? (
+                    <>Guru / PTK: <strong>{simulatedResultModal.teacher.position}</strong> &bull; NIP: <strong className="font-mono tabular-nums">{simulatedResultModal.teacher.nip}</strong></>
+                  ) : (
+                    <span>UID: <strong className="font-mono">{simulatedResultModal.rfidUid || '-'}</strong></span>
+                  )}
+                </p>
+              </div>
+
+              {/* Information Grid */}
+              <div className="grid grid-cols-2 gap-2 text-left bg-[#121214] p-3 rounded-sm border border-zinc-800 text-xs">
+                <div>
+                  <span className="text-[10px] text-zinc-400 block font-bold uppercase tracking-wider">Waktu Tap Scanner</span>
+                  <span className="font-mono font-bold text-white tabular-nums">{simulatedResultModal.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-zinc-400 block font-bold uppercase tracking-wider">Lokasi Gerbang</span>
+                  <span className="font-bold text-emerald-400">{simulatedResultModal.gateName || 'Pintu Depan'}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-zinc-400 block font-bold uppercase tracking-wider">Nomor UID Kartu</span>
+                  <span className="font-mono text-amber-300">{simulatedResultModal.student?.rfidUid || simulatedResultModal.teacher?.rfidUid || simulatedResultModal.rfidUid || '-'}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-zinc-400 block font-bold uppercase tracking-wider">Urutan Kedatangan</span>
+                  <span className="font-mono font-bold text-amber-300 tabular-nums">
+                    {simulatedResultModal.arrivalRankText || (simulatedResultModal.arrivalRank ? `#${simulatedResultModal.arrivalRank}` : '-')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Message / Audio Simulation Text */}
+              <div className="p-2.5 rounded-sm bg-[#121214] border border-zinc-800 text-xs text-zinc-300 text-left">
+                <span className="text-[10px] font-bold uppercase text-zinc-500 block">Pesan Suara / Respon Kiosk:</span>
+                <p className="font-medium text-zinc-200 mt-0.5">
+                  &ldquo;{simulatedResultModal.message}&rdquo;
+                </p>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setSimulatedResultModal(null)}
+                className="btn-primary-sharp px-5 py-2 text-xs cursor-pointer"
+              >
+                Tutup Pratinjau
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+        </div>
+      </div>
+
       {/* REALTIME TOAST NOTIFICATION POPUP */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-emerald-600 text-white font-bold px-5 py-3.5 rounded-2xl shadow-2xl border-2 border-emerald-400 animate-bounce">
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-emerald-600 text-white font-bold px-5 py-3 rounded shadow-lg border border-emerald-400 animate-bounce">
           <CheckCircle2 className="w-5 h-5 text-amber-300 shrink-0" />
           <span className="text-xs sm:text-sm">{toastMessage}</span>
         </div>

@@ -3,7 +3,7 @@
  * Ensures profile pictures (JPG/PNG/WebP) are resized to optimal dimensions (max 256x256)
  * and compressed (~15-40KB) so they can be saved safely into Firestore database documents.
  */
-export async function processAndCompressImage(file: File, maxWidth = 256, maxHeight = 256, quality = 0.82): Promise<string> {
+export async function processAndCompressImage(file: File, maxWidth = 300, maxHeight = 400, quality = 0.84): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
       reject(new Error('File yang diunggah harus berupa gambar (JPG, PNG, WebP)!'));

@@ -1,7 +1,72 @@
-import { Student, Teacher, SchoolSchedule, AttendanceRecord } from '../types';
+import { Student, Teacher, SchoolSchedule, AttendanceRecord, SystemUser } from '../types';
+
+export const initialSystemUsers: SystemUser[] = [
+  {
+    id: "usr-admin-1",
+    username: "admin",
+    password: "admin123",
+    name: "Super Administrator",
+    role: "admin",
+    allowedFeatures: [
+      'monitoring',
+      'manual_checkin',
+      'export_recap',
+      'student_ranks',
+      'followup_actions',
+      'manage_students',
+      'manage_teachers',
+      'manage_classes',
+      'manage_schedule',
+      'backup_database',
+      'manage_users'
+    ],
+    phone: "081234567890",
+    email: "admin@sekolah.sch.id",
+    isActive: true,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z"
+  },
+  {
+    id: "usr-piket-1",
+    username: "gurupiket",
+    password: "piket123",
+    name: "Petugas Guru Piket",
+    role: "guru_piket",
+    allowedFeatures: [
+      'monitoring',
+      'manual_checkin',
+      'export_recap',
+      'student_ranks'
+    ],
+    phone: "081298765432",
+    email: "gurupiket@sekolah.sch.id",
+    isActive: true,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z"
+  },
+  {
+    id: "usr-kesiswaan-1",
+    username: "kesiswaan",
+    password: "kesiswaan123",
+    name: "Tim Kesiswaan & Bimbingan Konseling (BK)",
+    role: "kesiswaan",
+    allowedFeatures: [
+      'monitoring',
+      'student_ranks',
+      'followup_actions',
+      'export_recap'
+    ],
+    phone: "081234567891",
+    email: "kesiswaan@sekolah.sch.id",
+    isActive: true,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z"
+  }
+];
 
 export const initialSchedule: SchoolSchedule = {
   schoolName: "SMK EKONOMIKA DEPOK",
+  academicYear: "2026/2027",
   schoolAddress: "Jl. Raya Sawangan No. 45, Pancoran Mas, Kota Depok, Jawa Barat",
   entryStartTime: "06:00",
   entryDeadlineTime: "07:15",
@@ -10,7 +75,11 @@ export const initialSchedule: SchoolSchedule = {
   exitEndTime: "17:00",
   cooldownSeconds: 60, // 60 detik pencegahan double tap
   activeDays: ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"],
-  announcementText: "📢 Selamat Datang di SMK EKONOMIKA DEPOK! Harap selalu melakukan Tap Kartu RFID saat Masuk Pagi & Pulang Sore. Utamakan Kedisiplinan & Keselamatan."
+  announcementText: "Selamat Datang di SMK EKONOMIKA DEPOK. Harap selalu melakukan Tap Kartu RFID saat Masuk Pagi & Pulang Sore. Utamakan Kedisiplinan & Keselamatan.",
+  announcementTextEntry: "SESI MASUK PAGI: Selamat Datang di SMK EKONOMIKA DEPOK. Awali hari dengan penuh semangat dan disiplin. Harap lakukan Tap Kartu RFID pada sensor gerbang.",
+  manualGateOverride: false,
+  marqueeTheme: "emerald",
+  deviceSecretPin: "789012" // Default 6-digit PIN Otorisasi Perangkat Sekolah
 };
 
 export const initialTeachers: Teacher[] = [
@@ -69,7 +138,7 @@ export const initialStudents: Student[] = [
     class: "X MIPA 1",
     rfidUid: "0008451293",
     gender: "L",
-    avatarUrl: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-002",
@@ -78,7 +147,7 @@ export const initialStudents: Student[] = [
     class: "X MIPA 1",
     rfidUid: "A34F221C",
     gender: "P",
-    avatarUrl: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-003",
@@ -87,7 +156,7 @@ export const initialStudents: Student[] = [
     class: "X MIPA 2",
     rfidUid: "0009988771",
     gender: "L",
-    avatarUrl: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-004",
@@ -96,7 +165,7 @@ export const initialStudents: Student[] = [
     class: "X MIPA 2",
     rfidUid: "B891002F",
     gender: "P",
-    avatarUrl: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-005",
@@ -105,7 +174,7 @@ export const initialStudents: Student[] = [
     class: "XI IPS 1",
     rfidUid: "0012849201",
     gender: "L",
-    avatarUrl: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-006",
@@ -114,7 +183,7 @@ export const initialStudents: Student[] = [
     class: "XI IPS 1",
     rfidUid: "0039281048",
     gender: "P",
-    avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-007",
@@ -123,7 +192,7 @@ export const initialStudents: Student[] = [
     class: "XI IPS 2",
     rfidUid: "0048291048",
     gender: "L",
-    avatarUrl: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-008",
@@ -132,7 +201,7 @@ export const initialStudents: Student[] = [
     class: "XI IPS 2",
     rfidUid: "0009823145",
     gender: "P",
-    avatarUrl: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-009",
@@ -141,7 +210,7 @@ export const initialStudents: Student[] = [
     class: "XII MIPA 2",
     rfidUid: "0007738210",
     gender: "L",
-    avatarUrl: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-010",
@@ -150,7 +219,7 @@ export const initialStudents: Student[] = [
     class: "XII MIPA 2",
     rfidUid: "0006284910",
     gender: "P",
-    avatarUrl: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-011",
@@ -159,7 +228,7 @@ export const initialStudents: Student[] = [
     class: "XII IPS 1",
     rfidUid: "0005519382",
     gender: "L",
-    avatarUrl: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   },
   {
     id: "std-012",
@@ -168,95 +237,11 @@ export const initialStudents: Student[] = [
     class: "XII IPS 1",
     rfidUid: "0004928103",
     gender: "P",
-    avatarUrl: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80"
+    avatarUrl: ""
   }
 ];
 
-export const getInitialAttendanceLogs = (students: Student[]): AttendanceRecord[] => {
-  const today = new Date().toISOString().split('T')[0];
-  
-  return [
-    {
-      id: "att-1001",
-      userType: "STUDENT",
-      studentId: students[0]?.id || "std-001",
-      studentName: students[0]?.name || "Ahmad Rizky Pratama",
-      nisn: students[0]?.nisn || "0068492011",
-      studentClass: students[0]?.class || "X MIPA 1",
-      rfidUid: students[0]?.rfidUid || "0008451293",
-      timestamp: `${today}T06:45:12.000Z`,
-      timeFormatted: "06:45:12",
-      dateFormatted: today,
-      type: "MASUK",
-      status: "TEPAT_WAKTU",
-      gateLocation: "pintu_depan",
-      gateName: "Pintu Depan"
-    },
-    {
-      id: "att-1002",
-      userType: "STUDENT",
-      studentId: students[1]?.id || "std-002",
-      studentName: students[1]?.name || "Siti Nurhaliza",
-      nisn: students[1]?.nisn || "0072849102",
-      studentClass: students[1]?.class || "X MIPA 1",
-      rfidUid: students[1]?.rfidUid || "A34F221C",
-      timestamp: `${today}T06:58:30.000Z`,
-      timeFormatted: "06:58:30",
-      dateFormatted: today,
-      type: "MASUK",
-      status: "TEPAT_WAKTU",
-      gateLocation: "pintu_belakang",
-      gateName: "Pintu Belakang"
-    },
-    {
-      id: "att-1003",
-      userType: "STUDENT",
-      studentId: students[2]?.id || "std-003",
-      studentName: students[2]?.name || "Budi Santoso",
-      nisn: students[2]?.nisn || "0061928475",
-      studentClass: students[2]?.class || "X MIPA 2",
-      rfidUid: students[2]?.rfidUid || "0009988771",
-      timestamp: `${today}T07:22:15.000Z`,
-      timeFormatted: "07:22:15",
-      dateFormatted: today,
-      type: "MASUK",
-      status: "TERLAMBAT",
-      gateLocation: "pintu_depan",
-      gateName: "Pintu Depan",
-      lateMinutes: 7,
-      notes: "Terlambat 7 menit (Batas 07:15)"
-    },
-    {
-      id: "att-1004",
-      userType: "TEACHER",
-      teacherId: "tch-001",
-      teacherName: "Drs. H. Bambang Sujarwo, M.Pd.",
-      nip: "196805121994031005",
-      teacherPosition: "Kepala Sekolah & Guru PKn",
-      rfidUid: "TCH-990182",
-      timestamp: `${today}T06:30:00.000Z`,
-      timeFormatted: "06:30:00",
-      dateFormatted: today,
-      type: "MASUK",
-      status: "TEPAT_WAKTU",
-      gateLocation: "pintu_depan",
-      gateName: "Pintu Depan"
-    },
-    {
-      id: "att-1005",
-      userType: "TEACHER",
-      teacherId: "tch-002",
-      teacherName: "Siti Rahmawati, S.Pd.",
-      nip: "198207192008012015",
-      teacherPosition: "Waka Kurikulum & Guru Matematika",
-      rfidUid: "TCH-882190",
-      timestamp: `${today}T06:40:15.000Z`,
-      timeFormatted: "06:40:15",
-      dateFormatted: today,
-      type: "MASUK",
-      status: "TEPAT_WAKTU",
-      gateLocation: "pintu_depan",
-      gateName: "Pintu Depan"
-    }
-  ];
+export const getInitialAttendanceLogs = (_students?: Student[]): AttendanceRecord[] => {
+  return [];
 };
+

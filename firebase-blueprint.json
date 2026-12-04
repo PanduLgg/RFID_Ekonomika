@@ -93,6 +93,73 @@
         "updatedAt": { "type": "string", "description": "ISO timestamp of last setting change" }
       },
       "required": ["id", "schoolName", "entryStartTime", "entryDeadlineTime", "exitStartTime", "exitEndTime"]
+    },
+    "SystemUser": {
+      "title": "SystemUser",
+      "description": "System accounts authorized to log into Admin or Guru Piket dashboards",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique system user identifier" },
+        "username": { "type": "string", "description": "Login username", "maxLength": 100 },
+        "password": { "type": "string", "description": "Login password", "maxLength": 200 },
+        "name": { "type": "string", "description": "Full name / display name", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin", "guru_piket", "kesiswaan"], "description": "User role access" },
+        "allowedFeatures": { "type": "array", "description": "List of allowed feature keys permitted for this user" },
+        "phone": { "type": "string", "description": "Phone number", "maxLength": 50 },
+        "email": { "type": "string", "description": "Email address", "maxLength": 200 },
+        "isActive": { "type": "boolean", "description": "Whether account is active" },
+        "lastLogin": { "type": "string", "description": "ISO timestamp of last login" },
+        "createdAt": { "type": "string", "description": "ISO timestamp of creation" },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last update" }
+      },
+      "required": ["id", "username", "password", "name", "role", "isActive"]
+    },
+    "DailyAttendanceRecap": {
+      "title": "DailyAttendanceRecap",
+      "description": "Daily attendance archived recap snapshot for historical reporting",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique recap identifier (e.g. recap-YYYY-MM-DD)" },
+        "dateFormatted": { "type": "string", "description": "Date formatted YYYY-MM-DD" },
+        "dayName": { "type": "string", "description": "Indonesian day name" },
+        "timestamp": { "type": "string", "description": "ISO timestamp when archived" },
+        "savedBy": { "type": "string", "description": "Actor who triggered archive (e.g. AUTO_DAY_ROLLOVER)" },
+        "studentStats": { "type": "object", "description": "Calculated student attendance statistics" },
+        "teacherStats": { "type": "object", "description": "Calculated teacher attendance statistics" },
+        "classSummaries": { "type": "array", "description": "Per-class breakdown summaries" },
+        "totalRecordsCount": { "type": "number", "description": "Total attendance records on that day" }
+      },
+      "required": ["id", "dateFormatted", "dayName", "timestamp", "studentStats", "teacherStats"]
+    },
+    "AlumniStudent": {
+      "title": "AlumniStudent",
+      "description": "Graduated student alumni master record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique alumni identifier" },
+        "name": { "type": "string", "description": "Alumni full name", "maxLength": 200 },
+        "nisn": { "type": "string", "description": "Nomor Induk Siswa Nasional (NISN)", "maxLength": 50 },
+        "graduationYear": { "type": "string", "description": "Graduation academic year (e.g. 2026/2027)", "maxLength": 20 },
+        "lastClass": { "type": "string", "description": "Last class name before graduation", "maxLength": 100 },
+        "rfidUid": { "type": "string", "description": "Former RFID UID (unbound or archived)", "maxLength": 100 },
+        "graduatedAt": { "type": "string", "description": "ISO timestamp of graduation" }
+      },
+      "required": ["id", "name", "nisn", "graduationYear", "lastClass"]
+    },
+    "AcademicYearArchive": {
+      "title": "AcademicYearArchive",
+      "description": "Historical frozen snapshot of an academic school year",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique archive identifier (e.g. archive-2025-2026)" },
+        "academicYear": { "type": "string", "description": "Academic year name", "maxLength": 50 },
+        "schoolName": { "type": "string", "description": "School name", "maxLength": 200 },
+        "archivedAt": { "type": "string", "description": "ISO timestamp when archived" },
+        "totalStudents": { "type": "number", "description": "Total students in academic year" },
+        "totalTeachers": { "type": "number", "description": "Total teachers in academic year" },
+        "totalAttendanceRecords": { "type": "number", "description": "Total attendance records frozen" }
+      },
+      "required": ["id", "academicYear", "archivedAt"]
     }
   },
   "firestore": {
@@ -115,6 +182,14 @@
     "/settings/{settingId}": {
       "schema": "SchoolScheduleSettings",
       "description": "School operational schedule and global settings"
+    },
+    "/system_users/{userId}": {
+      "schema": "SystemUser",
+      "description": "Master collection of system users authorized to access admin and guru piket dashboards"
+    },
+    "/daily_attendance_recap/{recapId}": {
+      "schema": "DailyAttendanceRecap",
+      "description": "Historical snapshots of daily attendance summaries"
     }
   }
 }

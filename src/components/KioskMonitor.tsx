@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { GateLocation, SchoolSchedule, AttendanceAttemptResult, AttendanceRecord, AttendanceStats, Role } from '../types';
+import { GateLocation, SchoolSchedule, AttendanceAttemptResult, AttendanceRecord, AttendanceStats, Role, Student, Teacher } from '../types';
 import { AttendanceStorage } from '../lib/storage';
 import { soundEngine } from '../lib/audio';
 import { SchoolLogo } from './SchoolLogo';
@@ -7,6 +7,7 @@ import { MARQUEE_THEMES_CONFIG } from '../data/holidayGreetings';
 import { 
   Clock, 
   MapPin, 
+  CheckCircle,
   CheckCircle2, 
   AlertTriangle, 
   XCircle, 
@@ -16,6 +17,7 @@ import {
   ShieldCheck,
   Building2,
   Bell,
+  BellOff,
   Sun,
   Moon,
   Sunset,
@@ -36,10 +38,160 @@ import {
   X,
   ChevronRight,
   Sliders,
+  SlidersHorizontal,
   Award,
-  GraduationCap
+  GraduationCap,
+  Lock,
+  Unlock,
+  KeyRound,
+  TrendingDown
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { KioskPinModal } from './KioskPinModal';
+import { OfflineSyncModal } from './OfflineSyncModal';
+import { EarlyCheckoutModal } from './EarlyCheckoutModal';
+import { UserAvatar } from './UserAvatar';
+
+// Helper to parse time string for animated digital clock
+const parseClockParts = (str?: string) => {
+  if (!str) return { hours: '00', minutes: '00', seconds: '00', sep: '.' };
+  const sep = str.includes('.') ? '.' : ':';
+  const parts = str.split(sep);
+  const h = (parts[0] || '00').padStart(2, '0');
+  const m = (parts[1] || '00').padStart(2, '0');
+  const s = (parts[2] || '00').padStart(2, '0');
+  return {
+    hours: h,
+    minutes: m,
+    seconds: s,
+    sep
+  };
+};
+
+interface AnimatedDigitProps {
+  digit: string;
+  className?: string;
+}
+
+// Vertical slide-up with fade-in animated digit
+const AnimatedDigit: React.FC<AnimatedDigitProps> = React.memo(({ digit, className = '' }) => {
+  return (
+    <span 
+      className="relative inline-flex items-center justify-center overflow-hidden h-[1.15em] w-[0.62em] align-middle select-none"
+    >
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={digit}
+          initial={{ y: '30%', opacity: 0 }}
+          animate={{ y: '0%', opacity: 1 }}
+          exit={{ y: '-30%', opacity: 0 }}
+          transition={{
+            duration: 0.28,
+            ease: [0.16, 1, 0.3, 1]
+          }}
+          className={`absolute inset-0 flex items-center justify-center tabular-nums leading-none ${className}`}
+        >
+          {digit}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+});
+
+interface AnimatedDigitalClockProps {
+  timeStr: string;
+  className?: string;
+  wibClassName?: string;
+  variant?: 'emerald' | 'slate';
+}
+
+// Precision Master Clock with multi-chamber display and live telemetry
+const AnimatedDigitalClock: React.FC<AnimatedDigitalClockProps> = React.memo(({
+  timeStr,
+  className = '',
+  wibClassName = '',
+  variant = 'emerald'
+}) => {
+  const { hours, minutes, seconds } = useMemo(() => parseClockParts(timeStr), [timeStr]);
+
+  const isEmerald = variant === 'emerald';
+  const textColor = isEmerald 
+    ? 'text-emerald-400 drop-shadow-[0_0_10px_rgba(52,211,153,0.55)] drop-shadow-[0_0_20px_rgba(16,185,129,0.25)]' 
+    : 'text-slate-900 drop-shadow-[0_1px_2px_rgba(0,0,0,0.08)]';
+
+  const secTextColor = isEmerald
+    ? 'text-emerald-300 drop-shadow-[0_0_12px_rgba(52,211,153,0.7)] drop-shadow-[0_0_24px_rgba(16,185,129,0.35)]'
+    : 'text-emerald-700 drop-shadow-[0_1px_2px_rgba(0,0,0,0.06)]';
+
+  const colonColor = isEmerald
+    ? 'text-emerald-400/90 drop-shadow-[0_0_8px_rgba(52,211,153,0.5)]'
+    : 'text-slate-400';
+
+  const chamberClass = isEmerald
+    ? 'bg-[#0f1412] border border-emerald-500/25 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-[0_0_12px_rgba(16,185,129,0.08)] shadow-[inset_0_1px_1px_rgba(255,255,255,0.06)]'
+    : 'bg-white border border-slate-200/90 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs';
+
+  const secChamberClass = isEmerald
+    ? 'bg-emerald-950/30 border border-emerald-500/50 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-[0_0_22px_rgba(16,185,129,0.22)] shadow-[inset_0_1px_1px_rgba(52,211,153,0.15)]'
+    : 'bg-emerald-50/70 border border-emerald-300/80 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs';
+
+  return (
+    <div className="flex flex-col items-center justify-center select-none w-full max-w-md mx-auto">
+      {/* Main Segmented Digital Chambers */}
+      <div className={`inline-flex items-center justify-center gap-1.5 sm:gap-2.5 font-mono font-black tabular-nums tracking-tight ${className}`}>
+        {/* Hours Module */}
+        <div className="flex flex-col items-center">
+          <div className={chamberClass}>
+            <div className="inline-flex items-center">
+              <AnimatedDigit digit={hours[0]} className={textColor} />
+              <AnimatedDigit digit={hours[1]} className={textColor} />
+            </div>
+          </div>
+        </div>
+
+        {/* Pulsing Colon Separator */}
+        <div className="flex flex-col items-center justify-center pb-4">
+          <span className={`font-black animate-pulse text-2xl sm:text-3xl lg:text-4xl select-none ${colonColor}`}>
+            :
+          </span>
+        </div>
+
+        {/* Minutes Module */}
+        <div className="flex flex-col items-center">
+          <div className={chamberClass}>
+            <div className="inline-flex items-center">
+              <AnimatedDigit digit={minutes[0]} className={textColor} />
+              <AnimatedDigit digit={minutes[1]} className={textColor} />
+            </div>
+          </div>
+        </div>
+
+        {/* Pulsing Colon Separator */}
+        <div className="flex flex-col items-center justify-center pb-4">
+          <span className={`font-black animate-pulse text-2xl sm:text-3xl lg:text-4xl select-none ${colonColor}`}>
+            :
+          </span>
+        </div>
+
+        {/* Seconds Module (Highlighted Living Chamber) */}
+        <div className="flex flex-col items-center">
+          <div className={secChamberClass}>
+            <div className="inline-flex items-center">
+              <AnimatedDigit 
+                digit={seconds[0]} 
+                className={secTextColor} 
+              />
+              <AnimatedDigit 
+                digit={seconds[1]} 
+                className={secTextColor} 
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
 
 interface KioskMonitorProps {
   gateLocation: GateLocation;
@@ -72,6 +224,16 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const [allTodayLogs, setAllTodayLogs] = useState<AttendanceRecord[]>([]);
   const [arrivalFeedTab, setArrivalFeedTab] = useState<'all' | 'students' | 'teachers'>('all');
 
+  // Kiosk Lock Screen & Security PIN state
+  const [isKioskLocked, setIsKioskLocked] = useState<boolean>(() => AttendanceStorage.isKioskLocked());
+  const [isPinModalOpen, setIsPinModalOpen] = useState<boolean>(false);
+  const [pinModalTitle, setPinModalTitle] = useState<string>('Buka Kunci Layar Kiosk');
+  const [pendingProtectedAction, setPendingProtectedAction] = useState<(() => void) | null>(null);
+
+  // Early Checkout (Siswa Pulang Lebih Awal di Tengah KBM)
+  const [isEarlyCheckoutModalOpen, setIsEarlyCheckoutModalOpen] = useState<boolean>(false);
+  const [earlyCheckoutStudent, setEarlyCheckoutStudent] = useState<Student | null>(null);
+
   useEffect(() => {
     setCurrentSchedule(schedule);
   }, [schedule]);
@@ -89,28 +251,157 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
   // Last Tap Result Overlay state
   const [activeOverlay, setActiveOverlay] = useState<AttendanceAttemptResult | null>(null);
+  const [hoveredLogId, setHoveredLogId] = useState<string | null>(null);
   const overlayTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Auto-dismiss active tap overlay strictly after 3 seconds
+  useEffect(() => {
+    if (!activeOverlay) return;
+    const timer = setTimeout(() => {
+      setActiveOverlay(null);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [activeOverlay]);
 
   // Buffer for USB RFID Card Reader wedge keyboard inputs
   const [keystrokeBuffer, setKeystrokeBuffer] = useState<string>('');
   const bufferTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Network & Database Real-time Health State
-  const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [isOnline, setIsOnline] = useState<boolean>(() => AttendanceStorage.isNetworkOnline());
+  const [pendingOfflineCount, setPendingOfflineCount] = useState<number>(() => AttendanceStorage.getPendingSyncQueue().length);
   const [isDbConnected, setIsDbConnected] = useState<boolean>(true);
   const [lastSyncTime, setLastSyncTime] = useState<string>('Baru saja');
   const [isDbInfoModalOpen, setIsDbInfoModalOpen] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isMobileKioskMenuOpen, setIsMobileKioskMenuOpen] = useState<boolean>(false);
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState<boolean>(false);
+  const actionMenuRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdown on click outside or escape key
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (actionMenuRef.current && !actionMenuRef.current.contains(event.target as Node)) {
+        setIsActionMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsActionMenuOpen(false);
+      }
+    };
+
+    if (isActionMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isActionMenuOpen]);
+
+  // Protected action executor that checks lock status
+  const executeProtectedAction = (action: () => void, title: string = 'Buka Kunci Layar Kiosk') => {
+    if (isKioskLocked) {
+      setPinModalTitle(title);
+      setPendingProtectedAction(() => action);
+      setIsPinModalOpen(true);
+    } else {
+      action();
+    }
+  };
+
+  const handleUnlockSuccess = () => {
+    setIsPinModalOpen(false);
+    if (pendingProtectedAction) {
+      const action = pendingProtectedAction;
+      setPendingProtectedAction(null);
+      action();
+    } else {
+      setIsKioskLocked(false);
+      AttendanceStorage.setKioskLocked(false);
+      try {
+        if ('keyboard' in navigator && (navigator as any).keyboard?.unlock) {
+          (navigator as any).keyboard.unlock();
+        }
+      } catch {
+        // Ignore if not supported
+      }
+    }
+  };
+
+  const handleToggleLock = () => {
+    if (isKioskLocked) {
+      setPinModalTitle('Buka Kunci Layar Kiosk');
+      setPendingProtectedAction(() => {
+        setIsKioskLocked(false);
+        AttendanceStorage.setKioskLocked(false);
+        try {
+          if ('keyboard' in navigator && (navigator as any).keyboard?.unlock) {
+            (navigator as any).keyboard.unlock();
+          }
+        } catch {
+          // Ignore
+        }
+      });
+      setIsPinModalOpen(true);
+    } else {
+      setIsKioskLocked(true);
+      AttendanceStorage.setKioskLocked(true);
+
+      // Otomatis aktifkan layar penuh (Fullscreen) saat mengunci layar kiosk
+      const docEl = document.documentElement as any;
+      const isCurrentlyFs = !!(document.fullscreenElement || docEl.webkitFullscreenElement || docEl.mozFullScreenElement || docEl.msFullscreenElement);
+      if (!isCurrentlyFs) {
+        const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.mozRequestFullScreen || docEl.msRequestFullscreen;
+        if (reqFs) {
+          reqFs.call(docEl).then(() => {
+            try {
+              if ('keyboard' in navigator && (navigator as any).keyboard?.lock) {
+                (navigator as any).keyboard.lock(['Escape', 'F11', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F12']).catch(() => {});
+              }
+            } catch {
+              // Ignore
+            }
+          }).catch(() => {});
+        }
+      } else {
+        try {
+          if ('keyboard' in navigator && (navigator as any).keyboard?.lock) {
+            (navigator as any).keyboard.lock(['Escape', 'F11', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F12']).catch(() => {});
+          }
+        } catch {
+          // Ignore
+        }
+      }
+    }
+  };
 
   // Fullscreen toggle handler
   const toggleFullscreen = () => {
     try {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
+      const doc = document as any;
+      const docEl = document.documentElement as any;
+      const isCurrentlyFs = !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || doc.msFullscreenElement);
+
+      if (!isCurrentlyFs) {
+        const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.mozRequestFullScreen || docEl.msRequestFullscreen;
+        if (reqFs) {
+          reqFs.call(docEl).then(() => {
+            if (isKioskLocked) {
+              try {
+                if ('keyboard' in navigator && (navigator as any).keyboard?.lock) {
+                  (navigator as any).keyboard.lock(['Escape', 'F11', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F12']).catch(() => {});
+                }
+              } catch {}
+            }
+          }).catch(() => {});
+        }
       } else {
-        if (document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
+        const exitFs = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
+        if (exitFs) {
+          exitFs.call(doc).catch(() => {});
         }
       }
     } catch {
@@ -120,11 +411,46 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
+      const doc = document as any;
+      const active = !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || doc.msFullscreenElement);
+      setIsFullscreen(active);
+
+      if (active && isKioskLocked) {
+        try {
+          if ('keyboard' in navigator && (navigator as any).keyboard?.lock) {
+            (navigator as any).keyboard.lock(['Escape', 'F11', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F12']).catch(() => {});
+          }
+        } catch {
+          // Ignore
+        }
+      }
     };
+
     document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, []);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+    document.addEventListener('MSFullscreenChange', handleFullscreenChange);
+
+    handleFullscreenChange();
+
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+      document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
+      document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
+    };
+  }, [isKioskLocked]);
+
+  // Prevent context menu (right click) when Kiosk is locked
+  useEffect(() => {
+    const handleContextMenu = (e: MouseEvent) => {
+      if (isKioskLocked) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('contextmenu', handleContextMenu);
+    return () => window.removeEventListener('contextmenu', handleContextMenu);
+  }, [isKioskLocked]);
 
   // Check Database & Network Health
   const checkDatabaseHealth = () => {
@@ -170,14 +496,39 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     };
   }, []);
 
+  // Students and Teachers cache for fast UID lookup, 3x4 photos, and rich hover biodata
+  const [allStudents, setAllStudents] = useState<Student[]>(() => AttendanceStorage.getStudents());
+  const [allTeachers, setAllTeachers] = useState<Teacher[]>(() => AttendanceStorage.getTeachers());
+
+  const studentMap = useMemo(() => {
+    const map = new Map<string, Student>();
+    allStudents.forEach(s => {
+      if (s.id) map.set(s.id, s);
+      if (s.rfidUid) map.set(s.rfidUid.toUpperCase().trim(), s);
+    });
+    return map;
+  }, [allStudents]);
+
+  const teacherMap = useMemo(() => {
+    const map = new Map<string, Teacher>();
+    allTeachers.forEach(t => {
+      if (t.id) map.set(t.id, t);
+      if (t.rfidUid) map.set(t.rfidUid.toUpperCase().trim(), t);
+    });
+    return map;
+  }, [allTeachers]);
+
   // Refresh recent logs & stats for today ONLY (fresh daily start)
   const refreshLogsAndStats = () => {
+    AttendanceStorage.checkAndProcessDayRollover();
     const all = AttendanceStorage.getAttendanceRecords();
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = AttendanceStorage.getTodayDate();
     const todayLogs = all.filter(r => r.dateFormatted === todayStr);
     setAllTodayLogs(todayLogs);
     setRecentLogs(todayLogs.slice(0, 10)); // Keep up to 10 most recent taps
     setStats(AttendanceStorage.getStatsToday());
+    setAllStudents(AttendanceStorage.getStudents());
+    setAllTeachers(AttendanceStorage.getTeachers());
   };
 
   // Chronological arrival ranking today (separate for Student vs Teacher)
@@ -211,22 +562,74 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     return map;
   }, [teacherArrivalsToday]);
 
+  // Open full-screen tap overlay for any log (from click or hover inspection)
+  const handlePreviewLog = (log: AttendanceRecord) => {
+    const isTeacher = log.userType === 'TEACHER' || !!log.teacherId || !!log.teacherName;
+    const student = !isTeacher ? studentMap.get(log.studentId || log.rfidUid) : undefined;
+    const teacher = isTeacher ? teacherMap.get(log.teacherId || log.rfidUid) : undefined;
+    
+    const rankNum = log.type === 'MASUK'
+      ? (isTeacher
+          ? (log.teacherId ? teacherRankMap.get(log.teacherId) : undefined)
+          : (log.studentId ? studentRankMap.get(log.studentId) : undefined))
+      : undefined;
+
+    const rankText = rankNum
+      ? (isTeacher ? `Guru Ke-${rankNum}` : `Siswa Ke-${rankNum}`)
+      : undefined;
+
+    setActiveOverlay({
+      success: true,
+      message: log.type === 'MASUK'
+        ? (log.status === 'TERLAMBAT' ? 'Presensi Masuk (Terlambat)' : 'Presensi Masuk (Tepat Waktu)')
+        : 'Presensi Pulang Tercatat',
+      userType: isTeacher ? 'TEACHER' : 'STUDENT',
+      status: log.status,
+      record: log,
+      student,
+      teacher,
+      rfidUid: log.rfidUid,
+      scanTime: `${log.timeFormatted} WIB`,
+      arrivalRank: rankNum,
+      arrivalRankText: rankText
+    });
+
+    if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+    overlayTimerRef.current = setTimeout(() => {
+      setActiveOverlay(null);
+    }, 3000);
+  };
+
   // Date watcher for automatic midnight / next-day rollover
-  const [currentDateKey, setCurrentDateKey] = useState(() => new Date().toISOString().split('T')[0]);
+  const [currentDateKey, setCurrentDateKey] = useState(() => AttendanceStorage.getTodayDate());
 
   useEffect(() => {
     const checkDateInterval = setInterval(() => {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = AttendanceStorage.getTodayDate();
       if (todayStr !== currentDateKey) {
         setCurrentDateKey(todayStr);
+        AttendanceStorage.checkAndProcessDayRollover();
         refreshLogsAndStats();
       }
-    }, 1000);
+    }, 30000);
     return () => clearInterval(checkDateInterval);
   }, [currentDateKey]);
 
   useEffect(() => {
     refreshLogsAndStats();
+
+    const updateConnHealth = () => {
+      setIsOnline(AttendanceStorage.isNetworkOnline());
+      setPendingOfflineCount(AttendanceStorage.getPendingSyncQueue().length);
+      const lastSync = AttendanceStorage.getLastSyncTime();
+      if (lastSync) {
+        setLastSyncTime(new Date(lastSync).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB');
+      }
+    };
+
+    updateConnHealth();
+    window.addEventListener('online', updateConnHealth);
+    window.addEventListener('offline', updateConnHealth);
     
     // Subscribe to realtime changes from other windows/tabs
     const unsubscribe = AttendanceStorage.subscribeToSync((evt) => {
@@ -234,18 +637,40 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         evt.type === 'ATTENDANCE_UPDATED' ||
         evt.type === 'STUDENTS_UPDATED' ||
         evt.type === 'SCHEDULE_UPDATED' ||
-        evt.type === 'STORAGE_UPDATED'
+        evt.type === 'BACKUP_RESTORED' ||
+        evt.type === 'STORAGE_UPDATED' ||
+        evt.type === 'DAY_CHANGED' ||
+        evt.type === 'DAILY_RECAP_SAVED'
       ) {
         refreshLogsAndStats();
         setCurrentSchedule(AttendanceStorage.getSchedule());
       }
+      if (evt.type === 'KIOSK_LOCK_CHANGED') {
+        setIsKioskLocked(AttendanceStorage.isKioskLocked());
+      }
+      if (
+        evt.type === 'OFFLINE_QUEUE_UPDATED' ||
+        evt.type === 'OFFLINE_SYNC_COMPLETED' ||
+        evt.type === 'NETWORK_STATUS_CHANGED' ||
+        evt.type === 'SIMULATE_OFFLINE_CHANGED'
+      ) {
+        updateConnHealth();
+        refreshLogsAndStats();
+      }
     });
 
-    return () => unsubscribe();
+    return () => {
+      window.removeEventListener('online', updateConnHealth);
+      window.removeEventListener('offline', updateConnHealth);
+      unsubscribe();
+    };
   }, []);
 
-  // Realtime clock
+  // Realtime clock with precision millisecond synchronization
   useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout>;
+    let intervalId: ReturnType<typeof setInterval>;
+
     const updateTime = () => {
       const now = new Date();
       setTimeStr(now.toLocaleTimeString('id-ID', { hour12: false }));
@@ -257,46 +682,125 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       }));
       setCurrentHour(now.getHours());
     };
+
     updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
+
+    // Synchronize to the start of the next second for razor-sharp ticks
+    const now = new Date();
+    const msUntilNextSecond = 1000 - now.getMilliseconds();
+    timeoutId = setTimeout(() => {
+      updateTime();
+      intervalId = setInterval(updateTime, 1000);
+    }, msUntilNextSecond);
+
+    return () => {
+      clearTimeout(timeoutId);
+      clearInterval(intervalId);
+    };
   }, []);
 
-  // Determine Session Type (MASUK vs PULANG) & Operational Cutoff (After 17:00)
-  const [exitStartH, exitStartM] = (currentSchedule.exitStartTime || "14:00").split(':').map(Number);
-  const exitStartMins = exitStartH * 60 + (exitStartM || 0);
+  // Helper to parse time string "HH:MM" to minutes from midnight
+  const parseTimeToMinutes = (timeStr?: string, defaultMins = 0): number => {
+    if (!timeStr) return defaultMins;
+    const [h, m] = timeStr.split(':').map(Number);
+    if (isNaN(h)) return defaultMins;
+    return h * 60 + (isNaN(m) ? 0 : m);
+  };
 
-  const [exitEndH, exitEndM] = (currentSchedule.exitEndTime || "17:00").split(':').map(Number);
-  const exitEndMins = (exitEndH || 17) * 60 + (exitEndM || 0);
+  // Dynamic Greeting based strictly on hour: Pagi, Siang, Sore, Malam (hanya salam saja)
+  const getDynamicGreeting = (hour: number): string => {
+    if (hour >= 4 && hour < 11) return 'Selamat Pagi';
+    if (hour >= 11 && hour < 15) return 'Selamat Siang';
+    if (hour >= 15 && hour < 18) return 'Selamat Sore';
+    return 'Selamat Malam';
+  };
+
+  const dynamicGreeting = getDynamicGreeting(currentHour);
+
+  // Operational schedules in minutes
+  const entryStartMins = parseTimeToMinutes(currentSchedule.entryStartTime, 6 * 60);
+  const entryEndMins = parseTimeToMinutes(currentSchedule.entryEndTime || currentSchedule.entryDeadlineTime, 8 * 60 + 30);
+  const exitStartMins = parseTimeToMinutes(currentSchedule.exitStartTime, 13 * 60);
+  const exitEndMins = parseTimeToMinutes(currentSchedule.exitEndTime, 17 * 60);
 
   const now = new Date();
   const currentMins = now.getHours() * 60 + now.getMinutes();
-  const isCheckoutSession = currentMins >= exitStartMins;
 
-  // Lewat jam batas tutup pembaca kartu: Kiosk beralih ke layar Selamat Datang (Standby) tanpa tap kartu
-  const isAfterHours = currentMins >= exitEndMins;
-  const [isManualOverrideActive, setIsManualOverrideActive] = useState(false);
-  const isKioskClosed = isAfterHours && !isManualOverrideActive;
+  // Active operational windows
+  const isWithinEntryHours = currentMins >= entryStartMins && currentMins <= entryEndMins;
+  const isWithinExitHours = currentMins >= exitStartMins && currentMins <= exitEndMins;
+  const hasManualOverride = Boolean(currentSchedule.manualGateOverride);
 
-  // Global Keypress Listener for USB RFID Card Readers & Custom Simulator Tap Event
+  // Machine is ready only during official operational hours (entry or exit) or if manual override is active
+  const isOperationalActive = hasManualOverride || isWithinEntryHours || isWithinExitHours;
+  const isKioskClosed = !isOperationalActive;
+
+  // Session type: Pulang vs Masuk
+  const isCheckoutSession = isWithinExitHours || (hasManualOverride && currentMins >= exitStartMins);
+  const isEntrySession = isWithinEntryHours || (hasManualOverride && !isCheckoutSession);
+
+  // Global Keypress Listener for USB RFID Card Readers, Fullscreen/F11 Interception & Custom Simulator Tap Event
   useEffect(() => {
     const handleCustomTap = (e: Event) => {
       const customEvt = e as CustomEvent;
       if (customEvt.detail && customEvt.detail.uid) {
-        if (!isKioskClosed) {
-          handleRfidCardTap(customEvt.detail.uid);
-        }
+        handleRfidCardTap(customEvt.detail.uid);
       }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't capture when explicitly typing in form inputs (like search bars or modal text fields)
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
+      // 1. Intercept F11 (Fullscreen Toggle / Minimize)
+      if (e.key === 'F11' || e.code === 'F11' || (e as any).keyCode === 122) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isKioskLocked) {
+          setPinModalTitle('Buka Kunci Layar Kiosk untuk Ubah Layar Penuh / Minimize');
+          setPendingProtectedAction(() => {
+            toggleFullscreen();
+          });
+          setIsPinModalOpen(true);
+        } else {
+          toggleFullscreen();
+        }
         return;
       }
 
-      if (isKioskClosed) {
-        return; // Jangan rekam tap kartu di luar jam operasional
+      // 2. Intercept Escape when locked (Prevent exiting fullscreen without PIN)
+      if (e.key === 'Escape' || e.code === 'Escape' || (e as any).keyCode === 27) {
+        if (isKioskLocked) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!isPinModalOpen && !isDbInfoModalOpen && !isMobileKioskMenuOpen) {
+            setPinModalTitle('Buka Kunci Layar Kiosk untuk Keluar');
+            setPendingProtectedAction(() => {
+              const doc = document as any;
+              const exitFs = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
+              if (exitFs) {
+                exitFs.call(doc).catch(() => {});
+              }
+            });
+            setIsPinModalOpen(true);
+          }
+          return;
+        }
+      }
+
+      // 3. Block Developer tools shortcuts and window close if Kiosk is locked
+      if (isKioskLocked) {
+        if (
+          e.key === 'F12' ||
+          (e.ctrlKey && e.shiftKey && ['I', 'i', 'J', 'j', 'C', 'c', 'K', 'k'].includes(e.key)) ||
+          (e.ctrlKey && ['u', 'U', 'r', 'R', 'w', 'W'].includes(e.key))
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+      }
+
+      // Don't capture when explicitly typing in form inputs (like search bars or modal text fields)
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
+        return;
       }
 
       if (e.key === 'Enter') {
@@ -321,26 +825,54 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('rfid_tap_event', handleCustomTap);
 
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('rfid_tap_event', handleCustomTap);
     };
-  }, [keystrokeBuffer, gateLocation, schedule, isMuted, isKioskClosed]);
+  }, [keystrokeBuffer, gateLocation, schedule, isMuted, isKioskClosed, isKioskLocked, isPinModalOpen, isDbInfoModalOpen, isMobileKioskMenuOpen]);
 
   // Execute Tap Processing
   const handleRfidCardTap = (rfidUid: string) => {
+    const cleanUid = rfidUid.trim().toUpperCase();
+    const isTeacher = teacherMap.has(cleanUid);
+
+    // Jika sistem absensi berada di luar jam operasional siswa, tolak kartu siswa,
+    // TETAPI izinkan guru/tenaga pendidik memindai kartu kapan saja tanpa batas jam!
+    if (isKioskClosed && !isTeacher) {
+      if (!isMuted) {
+        soundEngine.playWarning();
+        soundEngine.speakText('Perhatian, Mesin Terkunci. Silakan Pindai Kartu pada Jam Operasional.');
+      }
+      if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+      setActiveOverlay({
+        success: false,
+        message: 'Mesin Terkunci. Silakan Pindai Kartu pada Jam Operasional',
+        reason: 'OUTSIDE_HOURS',
+        rfidUid,
+        scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
+      });
+      overlayTimerRef.current = setTimeout(() => {
+        setActiveOverlay(null);
+      }, 3500);
+      return;
+    }
+
     const result = AttendanceStorage.processRfidTap(rfidUid, gateLocation);
     
+    // Deteksi jika siswa tap di tengah jam KBM sebelum jam pulang dibuka untuk izin pulang awal
+    if (result.reason === 'ALREADY_CHECKED_IN' && result.student && !isCheckoutSession) {
+      setEarlyCheckoutStudent(result.student);
+      setIsEarlyCheckoutModalOpen(true);
+      return;
+    }
+
     // Clear existing timer if any
     if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
 
-    // Always show the enlarged 3-second presentation overlay as requested:
-    // "pada saat tap kartu buat tampilan hover besar di kolom tap kartu rfid menampilkan data user guru ataupun siswa,
-    // dan hover dibuat selama 3 detik dan membesar sementara sebelum kembali ke ukuran semula,
-    // hover bisa expand sampai menutupi header, dan kolom absensi terkini serta total siswa,tepat waktu dan terlambat dan sudah pulang juga ikut terhide agar data user bisa lebih mendapat higlight"
+    // Show the enlarged 3-second presentation overlay as requested
     setActiveOverlay({
       ...result,
       scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
@@ -350,15 +882,11 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       // Audio & TTS Greeting Feedback
       if (!isMuted) {
         if (result.userType === 'TEACHER' && result.teacher) {
-          if (result.status === 'TERLAMBAT') {
-            soundEngine.playWarning();
-            soundEngine.speakText(`Perhatian Bapak Ibu ${result.teacher.name}, Presensi Terlambat.`);
-          } else if (result.record?.type === 'PULANG') {
-            soundEngine.playSuccess();
-            soundEngine.speakText(`Selamat Siang Bapak Ibu ${result.teacher.name}! Terima kasih dan hati-hati di jalan.`);
+          soundEngine.playSuccess();
+          if (result.type === 'PULANG' || result.record?.type === 'PULANG') {
+            soundEngine.speakText(`Terima kasih Bapak Ibu ${result.teacher.name}. Selamat beristirahat.`);
           } else {
-            soundEngine.playSuccess();
-            soundEngine.speakText(`Selamat Pagi Bapak Ibu ${result.teacher.name}! Presensi Diterima.`);
+            soundEngine.speakText(`Selamat bertugas, Bapak Ibu ${result.teacher.name}. Presensi masuk berhasil.`);
           }
         } else {
           if (result.status === 'TERLAMBAT') {
@@ -408,194 +936,386 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
   const gateTitle = gateLocation === 'pintu_depan' ? 'PINTU DEPAN' : 'PINTU BELAKANG';
 
-  // Dynamic Greeting based on time
-  const getGreetingText = () => {
-    if (currentHour >= 5 && currentHour < 11) {
-      return 'SELAMAT PAGI!';
-    } else if (currentHour >= 11 && currentHour < 15) {
-      return 'SELAMAT SIANG!';
-    } else if (currentHour >= 15 && currentHour < 18) {
-      return 'SELAMAT SORE!';
-    } else {
-      return 'SELAMAT MALAM!';
-    }
-  };
-
-  const greeting = getGreetingText();
-
   return (
-    <div className="h-full w-full max-w-full overflow-hidden bg-gradient-to-br from-slate-100 via-indigo-50/30 to-slate-100 text-slate-900 flex flex-col justify-between p-2 sm:p-3.5 font-sans select-none relative">
+    <div className="h-full w-full max-w-full overflow-hidden bg-[#f8fafc] text-slate-800 flex flex-col justify-between p-2 sm:p-3.5 font-sans select-none relative">
       
-      {/* 1. KIOSK TOP INFO HEADER (COMPACT & SLEEK - COLLAPSES ON TAP) */}
+      {/* SCREEN AMBIENT RADIAL FLASH / BORDER GLOW ON TAP */}
+      <AnimatePresence>
+        {activeOverlay && (
+          <motion.div
+            key={`edge-glow-${activeOverlay.scanTime}`}
+            initial={{ opacity: 0.85 }}
+            animate={{ opacity: [0.85, 0.4, 0] }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1.6, ease: "easeOut" }}
+            className={`fixed inset-0 pointer-events-none z-40 border-[8px] sm:border-[12px] ${
+              activeOverlay.success
+                ? activeOverlay.status === 'TERLAMBAT'
+                  ? 'border-amber-500 shadow-[inset_0_0_80px_rgba(245,158,11,0.35)]'
+                  : activeOverlay.record?.type === 'PULANG'
+                  ? 'border-slate-500 shadow-[inset_0_0_80px_rgba(100,116,139,0.3)]'
+                  : 'border-emerald-500 shadow-[inset_0_0_80px_rgba(16,185,129,0.35)]'
+                : 'border-rose-500 shadow-[inset_0_0_80px_rgba(244,63,94,0.35)]'
+            }`}
+          />
+        )}
+      </AnimatePresence>
+      
+      {/* 1. KIOSK TOP INFO HEADER (AUTOMATICALLY HIDES ON TAP FOR 3 SECONDS TO HIGHLIGHT USER DATA) */}
       <AnimatePresence>
         {!activeOverlay && (
           <motion.div
-            key="kiosk-top-header"
+            key="kiosk-top-navbar"
             initial={{ opacity: 0, height: 0, y: -20 }}
             animate={{ opacity: 1, height: 'auto', y: 0 }}
             exit={{ opacity: 0, height: 0, y: -20 }}
             transition={{ duration: 0.25, ease: 'easeInOut' }}
-            className="bg-white/95 border border-slate-200/90 rounded-2xl p-2 sm:p-2.5 px-2.5 sm:px-4 shadow-xs backdrop-blur-md shrink-0 w-full max-w-full overflow-hidden"
+            className="bg-white border border-slate-200/90 rounded-lg p-2 sm:p-2.5 px-3 sm:px-4 shadow-sm shrink-0 w-full max-w-full text-slate-900"
           >
             
-            {/* DESKTOP HEADER (LARGE SCREENS: FULL CONTROLS & GREETING) */}
-            <div className="hidden lg:flex items-center justify-between gap-3 w-full">
-              {/* Left: School Logo, Name & Gate Selection */}
-              <div className="flex items-center gap-3 min-w-0 shrink-0">
-                <div className="bg-white px-2 py-1 rounded-xl border border-slate-200/90 shadow-sm flex items-center justify-center shrink-0">
+            {/* DESKTOP HEADER (LARGE SCREENS: MATHEMATICALLY CENTERED CLOCK & LARGER TYPOGRAPHY) */}
+            <div className="hidden lg:grid grid-cols-[1fr_auto_1fr] items-center gap-2 xl:gap-4 w-full min-w-0">
+              {/* Left: School Logo & Brand Title matching requested design */}
+              <div className="justify-self-start flex items-center gap-2.5 xl:gap-3.5 shrink-0">
+                <div className="bg-white p-1 xl:p-1.5 rounded-lg border border-slate-200 shadow-xs flex items-center justify-center shrink-0">
                   <SchoolLogo size="sm" variant="full" />
                 </div>
-                <div className="min-w-0">
-                  <h1 className="text-sm font-black text-slate-900 tracking-wide truncate max-w-xs xl:max-w-md">
-                    {currentSchedule.schoolName}
-                  </h1>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase shrink-0">
-                      {gateTitle}
-                    </span>
-                    <div className="flex items-center gap-0.5 bg-slate-100/90 p-0.5 rounded-lg border border-slate-200 text-[11px] shrink-0">
-                      <button
-                        onClick={() => setGateLocation('pintu_depan')}
-                        className={`px-2.5 py-0.5 rounded font-extrabold transition-all cursor-pointer ${
-                          gateLocation === 'pintu_depan' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        Pintu Depan
-                      </button>
-                      <button
-                        onClick={() => setGateLocation('pintu_belakang')}
-                        className={`px-2.5 py-0.5 rounded font-extrabold transition-all cursor-pointer ${
-                          gateLocation === 'pintu_belakang' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        Pintu Belakang
-                      </button>
-                    </div>
-                  </div>
+                
+                <div className="flex flex-col justify-center min-w-0">
+                  <span className="font-black text-sm sm:text-base xl:text-lg text-slate-900 tracking-tight uppercase leading-tight select-none truncate">
+                    {currentSchedule.schoolName || 'Sistem Presensi Sekolah'}
+                  </span>
+                  <span className="text-[9px] sm:text-[10px] xl:text-[11px] font-black text-emerald-600 tracking-wider uppercase leading-tight select-none mt-0.5">
+                    SMART SYSTEM RFID ATTENDANCE
+                  </span>
                 </div>
               </div>
 
-              {/* Center: Dynamic Greeting & Realtime Clock */}
-              <div className="flex items-center gap-3 text-center shrink-0">
-                <div className="min-w-0">
-                  <span className="text-base xl:text-lg font-black text-indigo-950 tracking-tight block">
-                    {greeting}
-                  </span>
-                  <span className="text-[10px] text-indigo-600 font-extrabold uppercase tracking-widest block">
-                    {dateStr}
-                  </span>
-                </div>
-                <div className="h-6 w-px bg-slate-200 shrink-0" />
-                <div className="bg-indigo-950 px-3 py-1.5 rounded-xl border border-indigo-900/80 shadow-inner shrink-0">
-                  <div className="text-xl xl:text-2xl font-mono font-black text-amber-300 tracking-wider">
-                    {timeStr || '00:00:00'}
-                  </div>
-                </div>
+              {/* Center: Date Display Clearly Displayed */}
+              <div className="justify-self-center flex items-center justify-center text-center min-w-0">
+                <span className="text-sm sm:text-base xl:text-lg font-black text-slate-800 uppercase tracking-wide block">
+                  {dateStr}
+                </span>
               </div>
 
-              {/* Right: Discreet System Access & Controls */}
-              <div className="flex items-center gap-1.5 xl:gap-2 shrink-0">
-                {/* REALTIME CONNECTION & DATABASE STATUS BADGE */}
+              {/* Right: Consolidated Action Container (Single Parent Button) */}
+              <div className="justify-self-end relative shrink-0" ref={actionMenuRef}>
                 <button
-                  onClick={() => setIsDbInfoModalOpen(true)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-xs ${
-                    isOnline && isDbConnected
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                      : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                  onClick={() => setIsActionMenuOpen(prev => !prev)}
+                  className={`relative flex items-center justify-center w-9 h-9 rounded-lg border transition-all cursor-pointer shadow-xs ${
+                    isActionMenuOpen 
+                      ? 'bg-zinc-700 text-white border-zinc-500 shadow-md ring-2 ring-zinc-500/30' 
+                      : 'bg-[#18181b] hover:bg-zinc-800 text-zinc-200 border-zinc-700 hover:border-zinc-600'
                   }`}
-                  title="Klik untuk melihat Status Database Terhubung"
+                  title="Menu Kontrol Kiosk"
+                  aria-label="Menu Kontrol Kiosk"
+                  aria-expanded={isActionMenuOpen}
                 >
-                  <span className={`w-2 h-2 rounded-full ${isOnline && isDbConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                  <span className="hidden xl:inline">{isOnline && isDbConnected ? 'Database Cloud' : 'Mode Offline'}</span>
-                  <span className="xl:hidden">{isOnline && isDbConnected ? 'Online' : 'Offline'}</span>
-                </button>
-
-                {/* FULLSCREEN TOGGLE BUTTON */}
-                <button
-                  onClick={toggleFullscreen}
-                  className="p-1.5 sm:p-2 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all shrink-0 cursor-pointer shadow-xs"
-                  title={isFullscreen ? 'Keluar dari Layar Penuh' : 'Masuk ke Layar Penuh (Fullscreen)'}
-                >
-                  {isFullscreen ? (
-                    <Minimize2 className="w-4 h-4" />
+                  {isActionMenuOpen ? (
+                    <X className="w-4 h-4 text-zinc-200" />
                   ) : (
-                    <Maximize2 className="w-4 h-4" />
+                    <SlidersHorizontal className="w-4 h-4 text-zinc-200" />
                   )}
+
+                  {/* Ambient Status Dot: Indicates system status at a glance without text clutter */}
+                  <span 
+                    className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-[#18181b] ${
+                      !isOnline || pendingOfflineCount > 0
+                        ? 'bg-amber-400 animate-pulse'
+                        : isKioskLocked 
+                        ? 'bg-amber-400' 
+                        : 'bg-emerald-400'
+                    }`}
+                  />
                 </button>
 
-                {setIsMuted && (
-                  <button
-                    onClick={() => setIsMuted(!isMuted)}
-                    className={`p-1.5 sm:p-2 rounded-xl border text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                      isMuted ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                    }`}
-                    title={isMuted ? 'Suara Dimatikan' : 'Suara Aktif'}
-                  >
-                    <Bell className="w-4 h-4" />
-                  </button>
-                )}
+                {/* DARK GLASSMORPHISM POPOVER DROPDOWN */}
+                <AnimatePresence>
+                  {isActionMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -8, scale: 0.96 }}
+                      transition={{ duration: 0.15, ease: 'easeOut' }}
+                      className="absolute right-0 top-full mt-2 w-72 sm:w-80 bg-[#18181b]/98 backdrop-blur-md rounded-xl border border-zinc-700 shadow-2xl p-3 z-50 text-zinc-200 divide-y divide-zinc-800 space-y-2.5"
+                    >
+                      {/* Dropdown Header */}
+                      <div className="flex items-center justify-between pb-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-[#121214] border border-zinc-700 flex items-center justify-center text-zinc-300 shrink-0">
+                            <Monitor className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-black text-white tracking-wide uppercase truncate">
+                              Kontrol Kiosk RFID
+                            </div>
+                            <div className="text-[10px] text-zinc-400 font-medium truncate">
+                              {currentSchedule.schoolName || 'Sistem Presensi Sekolah'}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => setIsActionMenuOpen(false)}
+                          className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                          title="Tutup Menu"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
 
-                {currentUser ? (
-                  <button
-                    onClick={() => onOpenDashboard(currentUser.role)}
-                    className="flex items-center px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-600/20 transition-all cursor-pointer shrink-0"
-                  >
-                    {currentUser.role === 'admin' ? 'Panel Admin' : 'Guru Piket'}
-                  </button>
-                ) : (
-                  <button
-                    onClick={onOpenLogin}
-                    className="flex items-center px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-600/20 transition-all cursor-pointer shrink-0"
-                  >
-                    Login Sistem
-                  </button>
-                )}
+                      {/* 1. Status Koneksi Cloud & Antrean Offline */}
+                      <div className="pt-2.5">
+                        <button
+                          onClick={() => {
+                            setIsActionMenuOpen(false);
+                            setIsDbInfoModalOpen(true);
+                          }}
+                          className={`w-full p-2.5 rounded-lg border text-left transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
+                            isOnline && pendingOfflineCount === 0
+                              ? 'bg-emerald-950/30 hover:bg-emerald-900/40 text-emerald-200 border-emerald-500/30'
+                              : pendingOfflineCount > 0
+                              ? 'bg-amber-950/30 hover:bg-amber-900/40 text-amber-200 border-amber-500/30 ring-1 ring-amber-400/50'
+                              : 'bg-amber-950/30 hover:bg-amber-900/40 text-amber-200 border-amber-500/30'
+                          }`}
+                          title="Klik untuk melihat Status Koneksi & Antrean Offline"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {isOnline ? (
+                              pendingOfflineCount > 0 ? (
+                                <Activity className="w-4 h-4 text-amber-300 animate-spin shrink-0" />
+                              ) : (
+                                <Wifi className="w-4 h-4 text-emerald-400 shrink-0" />
+                              )
+                            ) : (
+                              <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold leading-tight truncate">
+                                {!isOnline 
+                                  ? `Auto-Save Offline (${pendingOfflineCount})` 
+                                  : pendingOfflineCount > 0 
+                                  ? `Sinkronisasi (${pendingOfflineCount})...` 
+                                  : 'Cloud Firestore Terhubung'}
+                              </div>
+                              <div className="text-[10px] text-zinc-400 leading-tight">
+                                Status Database & Antrean
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                        </button>
+                      </div>
+
+                      {/* 2. Keamanan Layar Kiosk */}
+                      <div className="pt-2.5">
+                        <div className={`p-2.5 rounded-lg border flex items-center justify-between gap-2 ${
+                          isKioskLocked
+                            ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
+                            : 'bg-[#121214] border-zinc-700 text-zinc-200'
+                        }`}>
+                          <div className="flex items-center gap-2 min-w-0">
+                            {isKioskLocked ? (
+                              <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                            ) : (
+                              <Unlock className="w-4 h-4 text-zinc-400 shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold leading-tight">
+                                {isKioskLocked ? 'Layar Kiosk Terkunci' : 'Layar Kiosk Terbuka'}
+                              </div>
+                              <div className="text-[10px] text-zinc-400 leading-tight">
+                                {isKioskLocked ? 'Dilindungi PIN Keamanan' : 'Proteksi Operasional'}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => {
+                              setIsActionMenuOpen(false);
+                              handleToggleLock();
+                            }}
+                            className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer transition-all shrink-0 ${
+                              isKioskLocked
+                                ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
+                                : 'bg-zinc-700 hover:bg-zinc-600 text-white'
+                            }`}
+                          >
+                            {isKioskLocked ? 'Buka PIN' : 'Kunci'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 3. Pengaturan Perangkat: Layar Penuh & Suara Bel */}
+                      <div className="pt-2.5 space-y-1.5">
+                        <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                          Pengaturan Perangkat
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            onClick={() => {
+                              setIsActionMenuOpen(false);
+                              executeProtectedAction(toggleFullscreen, 'Buka Kunci untuk Mengubah Mode Layar Penuh');
+                            }}
+                            className="p-2 rounded-lg border border-zinc-700 bg-[#121214] hover:bg-zinc-800 text-zinc-200 transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs font-medium"
+                            title={isFullscreen ? 'Keluar dari Layar Penuh' : 'Masuk ke Layar Penuh'}
+                          >
+                            {isFullscreen ? (
+                              <Minimize2 className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
+                            ) : (
+                              <Maximize2 className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
+                            )}
+                            <span className="truncate">{isFullscreen ? 'Normal' : 'Fullscreen'}</span>
+                          </button>
+
+                          {setIsMuted && (
+                            <button
+                              onClick={() => setIsMuted(!isMuted)}
+                              className={`p-2 rounded-lg border text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                                isMuted 
+                                  ? 'bg-rose-950/40 text-rose-300 border-rose-500/30 hover:bg-rose-900/40' 
+                                  : 'bg-[#121214] text-zinc-200 border-zinc-700 hover:bg-zinc-800'
+                              }`}
+                              title={isMuted ? 'Suara Bel Dimatikan' : 'Suara Bel Aktif'}
+                            >
+                              {isMuted ? (
+                                <BellOff className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                              ) : (
+                                <Bell className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              )}
+                              <span className="truncate">{isMuted ? 'Senyap' : 'Suara On'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 4. Lokasi Pintu Gerbang RFID */}
+                      <div className="pt-2.5 space-y-1.5">
+                        <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center justify-between">
+                          <span>Pintu Gerbang RFID</span>
+                          <span className="text-[9px] text-zinc-300 font-normal">
+                            {gateLocation === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang'}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            onClick={() => {
+                              executeProtectedAction(() => {
+                                setGateLocation('pintu_depan');
+                                setIsActionMenuOpen(false);
+                              }, 'Buka Kunci untuk Ganti Gerbang');
+                            }}
+                            className={`py-1.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                              gateLocation === 'pintu_depan'
+                                ? 'bg-zinc-700 text-white shadow-xs font-bold'
+                                : 'bg-[#121214] text-zinc-300 hover:bg-zinc-800 border border-zinc-800'
+                            }`}
+                          >
+                            <MapPin className="w-3.5 h-3.5" />
+                            <span>Depan</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              executeProtectedAction(() => {
+                                setGateLocation('pintu_belakang');
+                                setIsActionMenuOpen(false);
+                              }, 'Buka Kunci untuk Ganti Gerbang');
+                            }}
+                            className={`py-1.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                              gateLocation === 'pintu_belakang'
+                                ? 'bg-zinc-700 text-white shadow-xs font-bold'
+                                : 'bg-[#121214] text-zinc-300 hover:bg-zinc-800 border border-zinc-800'
+                            }`}
+                          >
+                            <MapPin className="w-3.5 h-3.5" />
+                            <span>Belakang</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 5. Akses Akun Petugas & Super Admin */}
+                      <div className="pt-2.5">
+                        {currentUser ? (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between text-xs px-1">
+                              <span className="text-zinc-400">Akun Aktif:</span>
+                              <span className="font-bold text-zinc-200 truncate max-w-[140px]">
+                                {currentUser.name || (currentUser.role === 'admin' ? 'Super Admin' : 'Guru Piket')}
+                              </span>
+                            </div>
+                            <div className="space-y-1.5">
+                              <button
+                                onClick={() => {
+                                  setIsActionMenuOpen(false);
+                                  onOpenDashboard(currentUser.role);
+                                }}
+                                className="w-full py-2 px-3 bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white rounded-lg text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                                <span>Kembali ke Dashboard {currentUser.role === 'admin' ? 'Admin' : 'Guru Piket'}</span>
+                              </button>
+
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setIsActionMenuOpen(false);
+                              onOpenLogin();
+                            }}
+                            className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white rounded-lg text-xs font-bold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
+                          >
+                            <Lock className="w-4 h-4" />
+                            <span>Login</span>
+                          </button>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
 
             {/* MOBILE / TABLET COMPACT HEADER (ZERO HORIZONTAL OVERFLOW) */}
-            <div className="flex lg:hidden items-center justify-between gap-1.5 w-full">
-              {/* Left: Compact Logo & Gate badge */}
-              <div className="flex items-center gap-1.5 min-w-0 shrink">
-                <div className="bg-white px-1.5 py-0.5 rounded-lg border border-slate-200/90 shadow-xs flex items-center justify-center shrink-0">
+            <div className="flex lg:hidden items-center justify-between gap-2 w-full">
+              {/* Left: Compact Logo & School Title */}
+              <div className="flex items-center gap-2 min-w-0 shrink">
+                <div className="bg-white p-1 rounded-lg border border-slate-200 shadow-xs flex items-center justify-center shrink-0">
                   <SchoolLogo size="xs" variant="full" />
                 </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-black text-slate-900 truncate block">SMK Ekonomika</span>
-                  <span className="px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase truncate block">
-                    {gateTitle}
+                <div className="min-w-0 flex flex-col justify-center">
+                  <span className="text-xs sm:text-sm font-black text-slate-900 uppercase leading-tight truncate">
+                    {currentSchedule.schoolName || 'Sistem Presensi Sekolah'}
+                  </span>
+                  <span className="text-[9px] font-black text-emerald-600 uppercase tracking-wide truncate">
+                    SMART SYSTEM RFID ATTENDANCE
                   </span>
                 </div>
               </div>
 
-              {/* Center: Digital Clock */}
-              <div className="bg-indigo-950 px-2 py-1 rounded-xl border border-indigo-900 shadow-xs shrink-0">
-                <div className="text-xs sm:text-sm font-mono font-black text-amber-300 tracking-wider">
-                  {timeStr || '00:00:00'}
-                </div>
+              {/* Center: Clear Date Display on Mobile */}
+              <div className="text-center min-w-0 shrink px-1">
+                <span className="text-[11px] sm:text-xs font-black text-slate-800 uppercase tracking-wider block truncate">
+                  {dateStr}
+                </span>
               </div>
 
-              {/* Right: Mute & Bulk Hamburger Menu */}
+              {/* Right: Consolidated Action Button */}
               <div className="flex items-center gap-1 shrink-0">
-                {setIsMuted && (
-                  <button
-                    onClick={() => setIsMuted(!isMuted)}
-                    className={`p-1.5 rounded-xl border text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                      isMuted ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-100 text-slate-700 border-slate-200'
-                    }`}
-                    title={isMuted ? 'Suara Dimatikan' : 'Suara Aktif'}
-                  >
-                    <Bell className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
                 <button
                   onClick={() => setIsMobileKioskMenuOpen(true)}
-                  className="flex items-center gap-1 p-1.5 px-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-black shadow-xs cursor-pointer shrink-0 transition-colors"
+                  className="relative flex items-center justify-center w-8 h-8 rounded-lg border border-zinc-700 bg-[#18181b] hover:bg-zinc-800 text-zinc-200 transition-all shrink-0 cursor-pointer shadow-xs"
+                  title="Menu Kontrol Kiosk"
                   aria-label="Buka Menu Kiosk"
                 >
-                  <Menu className="w-4 h-4" />
-                  <span className="text-[11px] hidden xs:inline">Menu</span>
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-zinc-200" />
+                  <span 
+                    className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ring-1 ring-[#18181b] ${
+                      !isOnline || pendingOfflineCount > 0
+                        ? 'bg-amber-400 animate-pulse'
+                        : isKioskLocked 
+                        ? 'bg-amber-400' 
+                        : 'bg-emerald-400'
+                    }`}
+                  />
                 </button>
               </div>
             </div>
@@ -606,47 +1326,68 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
       {/* MOBILE KIOSK CONTROL MODAL / DRAWER */}
       {isMobileKioskMenuOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
           <div 
             className="fixed inset-0"
             onClick={() => setIsMobileKioskMenuOpen(false)}
           />
-          <div className="relative z-10 w-full max-w-sm bg-white rounded-3xl p-4 shadow-2xl border border-slate-200 space-y-3.5 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+          <div className="relative z-10 w-full max-w-sm bg-[#18181b] rounded-md p-4 shadow-2xl border border-zinc-700 space-y-3.5 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto text-zinc-100">
             
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+            <div className="flex items-center justify-between pb-2.5 border-b border-zinc-800">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center font-black">
+                <div className="w-8 h-8 rounded bg-[#121214] text-zinc-300 border border-zinc-700 flex items-center justify-center font-black">
                   <Monitor className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 text-sm">Kontrol Kiosk RFID</h3>
-                  <p className="text-[10px] text-slate-500">{currentSchedule.schoolName}</p>
+                  <h3 className="font-black text-white text-sm">Kontrol Kiosk RFID</h3>
+                  <p className="text-[10px] text-zinc-400">{currentSchedule.schoolName || 'Sistem Presensi Sekolah'}</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsMobileKioskMenuOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-full transition-colors cursor-pointer"
+                className="p-1.5 text-zinc-400 hover:text-white bg-zinc-800 hover:bg-zinc-700 rounded transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
+            {/* Lock status banner in mobile drawer */}
+            <div className={`p-2.5 rounded border flex items-center justify-between gap-2 text-xs ${
+              isKioskLocked ? 'bg-amber-950/40 border-amber-500/40 text-amber-300' : 'bg-zinc-800 border-zinc-700 text-zinc-300'
+            }`}>
+              <div className="flex items-center gap-2">
+                {isKioskLocked ? <Lock className="w-4 h-4 text-amber-400" /> : <Unlock className="w-4 h-4 text-zinc-400" />}
+                <span className="font-bold">{isKioskLocked ? 'Mode Kiosk Terkunci' : 'Kiosk Tidak Terkunci'}</span>
+              </div>
+              <button
+                onClick={() => {
+                  setIsMobileKioskMenuOpen(false);
+                  handleToggleLock();
+                }}
+                className="px-2 py-1 bg-amber-500 hover:bg-amber-400 text-black font-black rounded text-[10px] cursor-pointer"
+              >
+                {isKioskLocked ? 'Buka PIN' : 'Kunci'}
+              </button>
+            </div>
+
             {/* Gate Location Selector */}
             <div className="space-y-1.5">
-              <label className="text-xs font-black text-slate-700 uppercase tracking-wider block">
+              <label className="text-xs font-black text-zinc-300 uppercase tracking-wider block">
                 Lokasi Pintu Gate RFID
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => {
-                    setGateLocation('pintu_depan');
-                    setIsMobileKioskMenuOpen(false);
+                    executeProtectedAction(() => {
+                      setGateLocation('pintu_depan');
+                      setIsMobileKioskMenuOpen(false);
+                    }, 'Buka Kunci untuk Ganti Gerbang');
                   }}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     gateLocation === 'pintu_depan'
-                      ? 'bg-indigo-600 text-white shadow-md font-black'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-zinc-700 text-white border border-zinc-500 shadow-sm font-black'
+                      : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
                   }`}
                 >
                   <MapPin className="w-3.5 h-3.5" />
@@ -654,13 +1395,15 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                 </button>
                 <button
                   onClick={() => {
-                    setGateLocation('pintu_belakang');
-                    setIsMobileKioskMenuOpen(false);
+                    executeProtectedAction(() => {
+                      setGateLocation('pintu_belakang');
+                      setIsMobileKioskMenuOpen(false);
+                    }, 'Buka Kunci untuk Ganti Gerbang');
                   }}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     gateLocation === 'pintu_belakang'
-                      ? 'bg-indigo-600 text-white shadow-md font-black'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-zinc-700 text-white border border-zinc-500 shadow-sm font-black'
+                      : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
                   }`}
                 >
                   <MapPin className="w-3.5 h-3.5" />
@@ -670,52 +1413,83 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             </div>
 
             {/* Quick Actions & Toggles */}
-            <div className="space-y-2 pt-1 border-t border-slate-100">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => {
+            <div className="space-y-2 pt-1 border-t border-zinc-800">
+              <button
+                onClick={() => {
+                  executeProtectedAction(() => {
                     toggleFullscreen();
                     setIsMobileKioskMenuOpen(false);
-                  }}
-                  className="py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-                  <span>{isFullscreen ? 'Keluar Full' : 'Layar Penuh'}</span>
-                </button>
+                  }, 'Buka Kunci untuk Mengubah Mode Layar Penuh');
+                }}
+                className="w-full py-2.5 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                <span>{isFullscreen ? 'Keluar Mode Layar Penuh' : 'Layar Penuh (Fullscreen)'}</span>
+              </button>
 
+              {setIsMuted && (
                 <button
-                  onClick={() => {
+                  onClick={() => setIsMuted(!isMuted)}
+                  className={`w-full py-2.5 px-3 border rounded text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    isMuted
+                      ? 'bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border-rose-600/40'
+                      : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700'
+                  }`}
+                >
+                  {isMuted ? <BellOff className="w-3.5 h-3.5 text-rose-400" /> : <Bell className="w-3.5 h-3.5 text-emerald-400" />}
+                  <span>{isMuted ? 'Suara Bel Notifikasi: Senyap' : 'Suara Bel Notifikasi: Aktif'}</span>
+                </button>
+              )}
+
+              <button
+                onClick={() => {
+                  executeProtectedAction(() => {
                     setIsDbInfoModalOpen(true);
                     setIsMobileKioskMenuOpen(false);
-                  }}
-                  className="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <Database className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Status DB</span>
-                </button>
-              </div>
+                  }, 'Buka Kunci untuk Lihat Auto-Save Offline');
+                }}
+                className={`w-full py-2.5 px-3 border rounded text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  isOnline && pendingOfflineCount === 0
+                    ? 'bg-emerald-950/50 hover:bg-emerald-900/60 text-emerald-300 border-emerald-600/40'
+                    : 'bg-amber-950/50 hover:bg-amber-900/60 text-amber-300 border-amber-600/40'
+                }`}
+              >
+                {isOnline && pendingOfflineCount === 0 ? (
+                  <Database className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <WifiOff className="w-3.5 h-3.5 text-amber-400" />
+                )}
+                <span>
+                  {isOnline && pendingOfflineCount === 0
+                    ? 'Status Database Cloud'
+                    : `Auto-Save Offline (${pendingOfflineCount} antrean)`}
+                </span>
+              </button>
 
               {currentUser ? (
-                <button
-                  onClick={() => {
-                    onOpenDashboard(currentUser.role);
-                    setIsMobileKioskMenuOpen(false);
-                  }}
-                  className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Buka {currentUser.role === 'admin' ? 'Panel Super Admin' : 'Dashboard Guru Piket'}</span>
-                </button>
+                <div className="space-y-2">
+                  <button
+                    onClick={() => {
+                      onOpenDashboard(currentUser.role);
+                      setIsMobileKioskMenuOpen(false);
+                    }}
+                    className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white rounded text-xs font-black shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                    <span>Kembali ke Dashboard {currentUser.role === 'admin' ? 'Admin' : 'Guru Piket'}</span>
+                  </button>
+
+                </div>
               ) : (
                 <button
                   onClick={() => {
                     onOpenLogin();
                     setIsMobileKioskMenuOpen(false);
                   }}
-                  className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
+                  className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white rounded text-xs font-black shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
                 >
-                  <LogOut className="w-4 h-4 rotate-180" />
-                  <span>Login Petugas / Admin</span>
+                  <LogOut className="w-4 h-4 rotate-180 text-emerald-400" />
+                  <span>Login</span>
                 </button>
               )}
             </div>
@@ -728,63 +1502,67 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       <div className="flex-1 min-h-0 flex flex-col gap-2 sm:gap-2.5 my-1.5 overflow-hidden">
         
         {/* TOP MAIN BOX: KOLOM TAP KARTU RFID (12 COLS FULL WIDTH WITH INLINE TAP RESULT) */}
-        <div className="bg-white border border-slate-200/90 rounded-3xl p-3 sm:p-4 flex flex-col justify-between gap-2.5 relative shadow-xs overflow-hidden flex-1 min-h-0">
+        <div className="bg-white border border-slate-200/90 rounded-lg p-3 sm:p-4 flex flex-col justify-between gap-2.5 relative shadow-sm overflow-hidden flex-1 min-h-0 text-slate-900">
           
-          {/* HIGH-CONTRAST SESSION HEADER & PROMINENT SCHEDULE HIGHLIGHT (HIDDEN ON TAP TO MAXIMIZE USER HIGHLIGHT) */}
+          {/* HIGH-CONTRAST SESSION HEADER & PROMINENT SCHEDULE HIGHLIGHT (HIDES ON TAP FOR EXPANDED HOVER VIEW) */}
           <AnimatePresence>
             {!activeOverlay && (
               <motion.div
-                key="session-schedule-header"
+                key="session-header-strip"
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.2 }}
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 shrink-0 overflow-hidden"
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5 shrink-0 overflow-hidden"
               >
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                   {/* Clean Session Title Badge */}
-                  <span className={`px-3 py-1 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider shadow-2xs ${
+                  <span className={`px-3 py-1 rounded text-xs sm:text-sm font-black uppercase tracking-wider shadow-xs ${
                     isKioskClosed
-                      ? 'bg-slate-800 text-white'
+                      ? 'bg-zinc-800 text-white border border-zinc-700'
                       : isCheckoutSession
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-emerald-600 text-white'
+                      ? 'bg-zinc-700 text-white border border-zinc-500'
+                      : 'bg-emerald-600 text-white border border-emerald-500'
                   }`}>
-                    {isKioskClosed ? 'OPERASIONAL SELESAI' : isCheckoutSession ? 'SESI PULANG' : 'SESI MASUK'}
+                    {isKioskClosed ? 'OPERASIONAL TUTUP' : isCheckoutSession ? 'SESI PULANG' : 'SESI MASUK'}
                   </span>
 
                   {/* HIGH-CONTRAST HIGHLIGHTED TIME SCHEDULES */}
                   {isKioskClosed ? (
-                    <div className="flex items-center gap-2 bg-slate-100 border border-slate-300 px-3 py-1 rounded-xl text-xs">
-                      <span className="text-slate-700 font-bold uppercase">Status Gerbang:</span>
-                      <strong className="font-mono text-xs sm:text-sm font-black text-slate-900">
-                        Ditutup (Lewat 17.00 WIB) • Sesi Masuk Besok 05.00 WIB
+                    <div className="flex items-center gap-2 bg-slate-100 border border-slate-300 px-3 py-1 rounded text-xs">
+                      <span className="text-slate-600 font-bold uppercase">Status Gerbang:</span>
+                      <strong className="font-mono text-xs sm:text-sm font-black text-amber-700">
+                        {currentMins < entryStartMins
+                          ? `Terkunci • Sesi Masuk Dibuka ${currentSchedule.entryStartTime} WIB`
+                          : currentMins < exitStartMins
+                          ? `Terkunci • Sesi Pulang Dibuka ${currentSchedule.exitStartTime} WIB`
+                          : `Selesai • Sesi Masuk Besok ${currentSchedule.entryStartTime} WIB`}
                       </strong>
                     </div>
                   ) : isCheckoutSession ? (
-                    <div className="flex items-center gap-2 bg-blue-50/90 border border-blue-200 px-3 py-1 rounded-xl text-xs">
-                      <span className="text-blue-800 font-bold uppercase">Jam Pulang:</span>
-                      <strong className="font-mono text-sm sm:text-base font-black text-blue-950">
+                    <div className="flex items-center gap-2 bg-white border border-slate-200/90 shadow-2xs px-3 py-1 rounded-md text-xs">
+                      <span className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Jam Pulang:</span>
+                      <strong className="font-mono text-xs sm:text-sm font-bold text-slate-800">
                         {currentSchedule.exitStartTime} - {currentSchedule.exitEndTime || '17:00'} WIB
                       </strong>
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <div className="flex items-center gap-2 bg-emerald-50/90 border border-emerald-200 px-3 py-1 rounded-xl">
-                        <span className="text-emerald-800 font-bold uppercase">Jam Masuk:</span>
-                        <strong className="font-mono text-sm sm:text-base font-black text-emerald-950">
-                          {currentSchedule.entryStartTime} - {currentSchedule.entryDeadlineTime} WIB
+                      <div className="flex items-center gap-2 bg-white border border-slate-200/90 shadow-2xs px-3 py-1 rounded-md">
+                        <span className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Jam Masuk:</span>
+                        <strong className="font-mono text-xs sm:text-sm font-bold text-slate-800">
+                          {currentSchedule.entryStartTime} - {currentSchedule.entryEndTime || currentSchedule.entryDeadlineTime} WIB
                         </strong>
                       </div>
-                      <div className="flex items-center gap-2 bg-amber-50/90 border border-amber-200 px-3 py-1 rounded-xl">
-                        <span className="text-amber-800 font-bold uppercase">Batas Tepat Waktu:</span>
-                        <strong className="font-mono text-sm sm:text-base font-black text-amber-950">
+                      <div className="flex items-center gap-2 bg-white border border-slate-200/90 shadow-2xs px-3 py-1 rounded-md">
+                        <span className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Batas Tepat Waktu:</span>
+                        <strong className="font-mono text-xs sm:text-sm font-bold text-slate-800">
                           {currentSchedule.entryDeadlineTime} WIB
                         </strong>
                       </div>
-                      <div className="hidden lg:flex items-center gap-2 bg-blue-50/90 border border-blue-200 px-3 py-1 rounded-xl">
-                        <span className="text-blue-800 font-bold uppercase">Jam Pulang:</span>
-                        <strong className="font-mono text-sm font-black text-blue-950">
+                      <div className="hidden lg:flex items-center gap-2 bg-white border border-slate-200/90 shadow-2xs px-3 py-1 rounded-md">
+                        <span className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Jam Pulang:</span>
+                        <strong className="font-mono text-xs sm:text-sm font-bold text-slate-800">
                           {currentSchedule.exitStartTime} WIB
                         </strong>
                       </div>
@@ -792,23 +1570,42 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
-                  {isAfterHours && (
+                {/* Clean Unified Gate Switcher Below Navbar */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs shrink-0 shadow-inner">
                     <button
-                      onClick={() => setIsManualOverrideActive(!isManualOverrideActive)}
-                      className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
-                        isManualOverrideActive
-                          ? 'bg-amber-100 text-amber-900 border-amber-300'
-                          : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                      type="button"
+                      onClick={() => {
+                        executeProtectedAction(() => {
+                          setGateLocation('pintu_depan');
+                        }, 'Buka Kunci untuk Ganti Gerbang');
+                      }}
+                      className={`px-3 py-1 rounded font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                        gateLocation === 'pintu_depan'
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
                       }`}
-                      title="Klik untuk membuka/menutup mode tap manual saat uji coba"
                     >
-                      {isManualOverrideActive ? 'Tutup Gerbang (Standby)' : 'Buka Gerbang Manual (Uji Coba)'}
+                      <MapPin className="w-3.5 h-3.5" />
+                      <span>Pintu Depan</span>
                     </button>
-                  )}
-                  <span className="text-xs font-mono font-bold bg-slate-100 text-slate-700 px-3 py-1 rounded-xl border border-slate-200 uppercase">
-                    {gateTitle}
-                  </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        executeProtectedAction(() => {
+                          setGateLocation('pintu_belakang');
+                        }, 'Buka Kunci untuk Ganti Gerbang');
+                      }}
+                      className={`px-3 py-1 rounded font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                        gateLocation === 'pintu_belakang'
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
+                      }`}
+                    >
+                      <MapPin className="w-3.5 h-3.5" />
+                      <span>Pintu Belakang</span>
+                    </button>
+                  </div>
                 </div>
               </motion.div>
             )}
@@ -818,156 +1615,249 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
           <div className="flex-1 min-h-0 flex flex-col justify-center items-center w-full relative overflow-hidden">
             <AnimatePresence mode="popLayout">
               {isKioskClosed ? (
-                /* STANDBY / WELCOME DISPLAY (AFTER 17:00 CLOSED STATE - COMPACT & PERFECTLY FITTING) */
+                /* STANDBY / WELCOME DISPLAY (SWISS/FUNCTIONAL - PRECISION CLOCK & ANNOUNCEMENT) */
                 <motion.div
                   key="closed-standby-screen"
-                  initial={{ opacity: 0, scale: 0.98 }}
+                  initial={{ opacity: 0, scale: 0.99 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  transition={{ duration: 0.25 }}
-                  className="w-full h-full p-3 sm:p-5 lg:p-6 rounded-2xl border border-slate-200/90 bg-gradient-to-b from-slate-50 via-white to-slate-50 text-center flex flex-col items-center justify-center gap-2 sm:gap-3 shadow-xs overflow-y-auto"
+                  exit={{ opacity: 0, scale: 0.99 }}
+                  transition={{ duration: 0.2 }}
+                  className="w-full h-full p-6 lg:p-8 rounded-md border border-zinc-800 bg-[#18181b] text-center flex flex-col items-center justify-center gap-3.5 shadow-sm overflow-y-auto text-white"
                 >
-                  <div className="space-y-1 max-w-xl shrink-0">
-                    <span className="text-[10px] sm:text-xs font-black tracking-widest text-indigo-700 uppercase bg-indigo-50 border border-indigo-200/90 px-3 py-0.5 rounded-full inline-block">
-                      {currentSchedule.schoolName}
-                    </span>
-                    <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-900 tracking-tight leading-tight">
-                      Selamat Datang di Sistem Absensi RFID
-                    </h2>
+                  {/* Large Dynamic Greeting Matching Clock Scale */}
+                  <div className="space-y-2 max-w-2xl shrink-0 text-center">
+                    <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight uppercase leading-none pt-1">
+                      {dynamicGreeting}
+                    </h1>
                   </div>
 
-                  <div className="inline-flex items-center gap-2 bg-slate-900 text-amber-300 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-black shadow-xs shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    <span>LAYANAN ABSENSI HARI INI TELAH SELESAI (LEWAT PKL 17.00 WIB)</span>
+                  {/* High-Precision Living Master Clock Console with Soft Neon Glow */}
+                  <div className="my-2.5 px-5 sm:px-7 py-4 sm:py-5 bg-[#0f0f12] rounded-2xl border border-emerald-500/30 text-center max-w-lg w-full shrink-0 shadow-2xl shadow-black/80 shadow-[0_0_35px_rgba(16,185,129,0.12)] relative overflow-hidden">
+                    {/* Ambient glow behind seconds */}
+                    <div className="absolute top-1/2 right-12 -translate-y-1/2 w-32 h-32 bg-emerald-500/15 rounded-full blur-2xl pointer-events-none" />
+                    
+                    <AnimatedDigitalClock
+                      timeStr={timeStr}
+                      className="text-4xl sm:text-5xl lg:text-6xl font-black font-mono tracking-tight tabular-nums"
+                      variant="emerald"
+                    />
                   </div>
 
-                  <div className="bg-white border border-slate-200 rounded-2xl p-2.5 sm:p-3.5 max-w-lg w-full text-slate-700 text-xs sm:text-sm space-y-1.5 sm:space-y-2 shadow-2xs shrink-0">
-                    <p className="font-medium text-slate-600 text-[11px] sm:text-xs leading-snug">
-                      Gerbang absensi RFID telah ditutup untuk hari ini. Sistem akan otomatis aktif kembali membuka tap kartu besok pagi:
-                    </p>
-                    <div className="grid grid-cols-2 gap-2 sm:gap-2.5 text-xs pt-0.5">
-                      <div className="p-2 sm:p-2.5 bg-slate-50/90 rounded-xl border border-slate-200/80 text-center">
-                        <span className="text-slate-500 font-bold block uppercase text-[9px] sm:text-[10px] tracking-wider">Sesi Masuk Besok</span>
-                        <strong className="text-emerald-700 font-black text-xs sm:text-sm font-mono block mt-0.5">
-                          {currentSchedule.entryStartTime} - {currentSchedule.entryDeadlineTime} WIB
-                        </strong>
-                      </div>
-                      <div className="p-2 sm:p-2.5 bg-slate-50/90 rounded-xl border border-slate-200/80 text-center">
-                        <span className="text-slate-500 font-bold block uppercase text-[9px] sm:text-[10px] tracking-wider">Sesi Pulang Besok</span>
-                        <strong className="text-blue-700 font-black text-xs sm:text-sm font-mono block mt-0.5">
-                          {currentSchedule.exitStartTime} - {currentSchedule.exitEndTime} WIB
-                        </strong>
-                      </div>
+                  {/* Status Indicator with Smooth Fade-in */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                    className="inline-flex items-center gap-2 bg-amber-500/15 text-amber-300 px-4 py-2 rounded-md border border-amber-500/40 text-xs sm:text-sm font-bold shrink-0 select-none"
+                  >
+                    <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>Mesin Terkunci. Silakan Pindai Kartu pada Jam Operasional</span>
+                  </motion.div>
+
+                  {/* Compact Operational Schedule Strip (Announcement removed per user request) */}
+                  <div className="max-w-md w-full grid grid-cols-2 gap-2.5 text-xs shrink-0 mt-1">
+                    <div className="p-2.5 sm:p-3 bg-[#121214] rounded-lg border border-zinc-800 text-center">
+                      <span className="text-zinc-400 font-semibold block uppercase text-[10px] tracking-wider">Jam Masuk</span>
+                      <strong className="text-emerald-400 font-bold text-xs sm:text-sm font-mono block mt-1 tabular-nums">
+                        {currentSchedule.entryStartTime} - {currentSchedule.entryEndTime || currentSchedule.entryDeadlineTime} WIB
+                      </strong>
+                    </div>
+                    <div className="p-2.5 sm:p-3 bg-[#121214] rounded-lg border border-zinc-800 text-center">
+                      <span className="text-zinc-400 font-semibold block uppercase text-[10px] tracking-wider">Jam Pulang</span>
+                      <strong className="text-zinc-200 font-bold text-xs sm:text-sm font-mono block mt-1 tabular-nums">
+                        {currentSchedule.exitStartTime} - {currentSchedule.exitEndTime || '17:00'} WIB
+                      </strong>
                     </div>
                   </div>
                 </motion.div>
-              ) : activeOverlay ? (
-                /* ENLARGED TAP RESULT CARD (EXPANDS TO FILL SCREEN & HIDES OTHER PANELS FOR 3 SECONDS) */
-                <motion.div
-                  key={`inline-result-${activeOverlay.teacher?.id || activeOverlay.student?.id || activeOverlay.rfidUid}-${activeOverlay.scanTime}`}
-                  initial={{ opacity: 0, scale: 0.86, y: 20 }}
-                  animate={{ opacity: 1, scale: [0.86, 1.04, 1], y: 0 }}
-                  exit={{ opacity: 0, scale: 0.88, y: -20 }}
-                  transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                  className={`w-full h-full p-4 sm:p-6 lg:p-8 rounded-3xl border-4 text-center flex flex-col items-center justify-between relative overflow-hidden shadow-2xl transition-all ${
-                    activeOverlay.success
-                      ? activeOverlay.status === 'TERLAMBAT'
-                        ? 'bg-gradient-to-b from-amber-50/98 via-amber-50/50 to-white border-amber-500 shadow-amber-500/15'
-                        : activeOverlay.record?.type === 'PULANG'
-                        ? 'bg-gradient-to-b from-blue-50/98 via-blue-50/50 to-white border-blue-500 shadow-blue-500/15'
-                        : 'bg-gradient-to-b from-emerald-50/98 via-emerald-50/50 to-white border-emerald-500 shadow-emerald-500/15'
-                      : 'bg-gradient-to-b from-rose-50/98 via-rose-50/50 to-white border-rose-500 shadow-rose-500/15'
-                  }`}
-                >
-                  {/* Manual Close / Dismiss Button */}
-                  <button
-                    onClick={() => setActiveOverlay(null)}
-                    className="absolute top-3 right-3 p-2 text-slate-400 hover:text-slate-800 bg-white/90 hover:bg-white rounded-full transition-all border border-slate-200 shadow-sm cursor-pointer z-10"
-                    title="Tutup Hasil Tap"
-                  >
-                    <XCircle className="w-6 h-6" />
-                  </button>
+              ) : activeOverlay ? (() => {
+                const glowStatus = !activeOverlay.success
+                  ? (activeOverlay.reason === 'OUTSIDE_HOURS' ? 'warning' : 'error')
+                  : (activeOverlay.status === 'TERLAMBAT' ? 'warning' : 'success');
 
-                  <div className="flex flex-col lg:flex-row items-center justify-center gap-5 sm:gap-8 lg:gap-10 w-full max-w-5xl mx-auto my-auto py-2">
-                    {/* Enlarged High-Res Avatar Photo / Icon Box */}
-                    <div className="relative shrink-0">
+                const glowBoxShadows = glowStatus === 'success'
+                  ? [
+                      '0 0 25px rgba(16,185,129,0.25), 0 20px 45px -12px rgba(0,0,0,0.2)',
+                      '0 0 65px rgba(16,185,129,0.65), 0 25px 55px -12px rgba(0,0,0,0.28)',
+                      '0 0 25px rgba(16,185,129,0.25), 0 20px 45px -12px rgba(0,0,0,0.2)'
+                    ]
+                  : glowStatus === 'warning'
+                  ? [
+                      '0 0 25px rgba(245,158,11,0.25), 0 20px 45px -12px rgba(0,0,0,0.2)',
+                      '0 0 65px rgba(245,158,11,0.7), 0 25px 55px -12px rgba(0,0,0,0.28)',
+                      '0 0 25px rgba(245,158,11,0.25), 0 20px 45px -12px rgba(0,0,0,0.2)'
+                    ]
+                  : [
+                      '0 0 25px rgba(244,63,94,0.3), 0 20px 45px -12px rgba(0,0,0,0.2)',
+                      '0 0 70px rgba(244,63,94,0.75), 0 25px 55px -12px rgba(0,0,0,0.28)',
+                      '0 0 25px rgba(244,63,94,0.3), 0 20px 45px -12px rgba(0,0,0,0.2)'
+                    ];
+
+                const borderClasses = glowStatus === 'success'
+                  ? 'border-emerald-500 ring-emerald-400/35'
+                  : glowStatus === 'warning'
+                  ? 'border-amber-500 ring-amber-400/35'
+                  : 'border-rose-500 ring-rose-500/40';
+
+                return (
+                  /* ENLARGED TAP RESULT CARD WITH DYNAMIC STATUS-BASED SOFT-GLOW PULSE */
+                  <motion.div
+                    key={`inline-result-${activeOverlay.teacher?.id || activeOverlay.student?.id || activeOverlay.rfidUid}-${activeOverlay.scanTime}`}
+                    initial={{ opacity: 0, scale: 0.95, y: 14 }}
+                    animate={{
+                      opacity: 1,
+                      scale: 1,
+                      y: 0,
+                      boxShadow: glowBoxShadows
+                    }}
+                    exit={{ opacity: 0, scale: 0.96, y: -10 }}
+                    transition={{
+                      opacity: { duration: 0.2 },
+                      scale: { type: "spring", stiffness: 300, damping: 30 },
+                      y: { type: "spring", stiffness: 300, damping: 30 },
+                      boxShadow: {
+                        duration: 1.6,
+                        repeat: Infinity,
+                        ease: "easeInOut"
+                      }
+                    }}
+                    className={`w-full h-full p-4 sm:p-6 lg:p-8 rounded-2xl border-2 text-center flex flex-col items-center justify-between relative overflow-hidden transition-all bg-white text-slate-900 ring-4 ${borderClasses}`}
+                  >
+                    {/* Status-Adaptive Inner Soft-Glow Breathing Aura Rim */}
+                    <motion.div
+                      aria-hidden="true"
+                      animate={{
+                        opacity: [0.35, 0.8, 0.35]
+                      }}
+                      transition={{
+                        duration: 1.6,
+                        repeat: Infinity,
+                        ease: "easeInOut"
+                      }}
+                      className={`absolute inset-0 rounded-2xl pointer-events-none ring-2 ${
+                        glowStatus === 'success'
+                          ? 'ring-emerald-400/40 shadow-[inset_0_0_35px_rgba(16,185,129,0.18)]'
+                          : glowStatus === 'warning'
+                          ? 'ring-amber-400/40 shadow-[inset_0_0_35px_rgba(245,158,11,0.2)]'
+                          : 'ring-rose-400/40 shadow-[inset_0_0_35px_rgba(244,63,94,0.22)]'
+                      }`}
+                    />
+                  {/* Official School Header - Centered with Logo */}
+                  <div className="w-full relative flex flex-col items-center justify-center pb-3 border-b border-slate-200/80 mb-2">
+                    {/* Manual Close / Dismiss Button */}
+                    <button
+                      type="button"
+                      onClick={() => setActiveOverlay(null)}
+                      className="absolute right-0 top-0 p-2 text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-all border border-slate-300 cursor-pointer z-10 shadow-xs"
+                      title="Tutup Hasil Tap"
+                    >
+                      <XCircle className="w-5 h-5" />
+                    </button>
+
+                    <div className="flex items-center justify-center py-1">
+                      <SchoolLogo size="lg" variant="full" />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col lg:flex-row items-center justify-center gap-6 sm:gap-8 lg:gap-10 w-full max-w-5xl mx-auto my-auto py-2">
+                    {/* High-Res Avatar Photo (Proporsional Rasio 3x4 Bersih dengan High Contrast Ring) */}
+                    <motion.div
+                      whileHover={{ scale: 1.03 }}
+                      transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                      className="relative shrink-0 cursor-default"
+                    >
                       {activeOverlay.reason === 'UNREGISTERED_CARD' ? (
-                        <div className="w-32 h-32 sm:w-44 sm:h-44 lg:w-52 lg:h-52 rounded-3xl border-4 border-rose-500 bg-rose-100/90 text-rose-600 flex flex-col items-center justify-center shadow-2xl p-3 ring-4 ring-rose-400/30">
-                          <AlertTriangle className="w-14 h-14 sm:w-20 sm:h-20 text-rose-600 animate-bounce mb-1" />
-                          <span className="text-[10px] sm:text-xs font-black text-rose-950 uppercase tracking-wider">KARTU BELUM DAFTAR</span>
+                        <div className="w-40 sm:w-52 lg:w-56 aspect-[3/4] rounded-xl border-2 border-rose-300 bg-rose-50/90 text-rose-700 flex flex-col items-center justify-center p-4 text-center shadow-[0_4px_20px_rgba(244,63,94,0.2)] ring-4 ring-rose-500/15">
+                          <AlertTriangle className="w-14 h-14 text-rose-600 mb-3 drop-shadow-sm" />
+                          <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-rose-800">KARTU BELUM TERDAFTAR</span>
+                          <span className="text-xs sm:text-sm font-mono text-rose-700 mt-1 font-bold">UID: {activeOverlay.rfidUid || '-'}</span>
+                        </div>
+                      ) : activeOverlay.reason === 'OUTSIDE_HOURS' ? (
+                        <div className="w-40 sm:w-52 lg:w-56 aspect-[3/4] rounded-xl border-2 border-amber-300 bg-amber-50/90 text-amber-800 flex flex-col items-center justify-center p-4 text-center shadow-[0_4px_20px_rgba(245,158,11,0.2)] ring-4 ring-amber-500/15">
+                          <Lock className="w-14 h-14 text-amber-600 mb-3 drop-shadow-sm" />
+                          <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-900">MESIN TERKUNCI</span>
+                          <span className="text-xs sm:text-sm font-mono text-amber-800 mt-1 font-bold">Di Luar Jam Operasional</span>
                         </div>
                       ) : (
-                        <img
-                          src={
-                            activeOverlay.teacher?.avatarUrl || 
-                            activeOverlay.student?.avatarUrl || 
-                            (activeOverlay.teacher
-                              ? (activeOverlay.teacher.gender === 'P'
-                                  ? "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&auto=format&fit=crop&q=80"
-                                  : "https://images.unsplash.com/photo-1560250097-0b93528c311a?w=400&auto=format&fit=crop&q=80")
-                              : (activeOverlay.student?.gender === 'P'
-                                  ? "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&auto=format&fit=crop&q=80"
-                                  : "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&auto=format&fit=crop&q=80"))
-                          }
-                          alt={activeOverlay.teacher?.name || activeOverlay.student?.name || "Kartu RFID"}
-                          className={`w-32 h-32 sm:w-44 sm:h-44 lg:w-52 lg:h-52 rounded-3xl object-cover border-4 shadow-2xl transition-all ${
-                            activeOverlay.success 
-                              ? activeOverlay.status === 'TERLAMBAT' 
-                                ? 'border-amber-500 ring-4 ring-amber-400/30' 
-                                : activeOverlay.record?.type === 'PULANG'
-                                ? 'border-blue-500 ring-4 ring-blue-400/30'
-                                : 'border-emerald-500 ring-4 ring-emerald-400/30' 
-                              : 'border-rose-500 ring-4 ring-rose-400/30'
-                          }`}
-                        />
+                        <div className={`relative w-40 sm:w-52 lg:w-56 aspect-[3/4] rounded-xl overflow-hidden bg-slate-100 border-2 transition-all flex items-center justify-center shadow-md ${
+                          activeOverlay.success 
+                            ? activeOverlay.status === 'TERLAMBAT' 
+                              ? 'border-amber-500 ring-4 ring-amber-500/20 shadow-[0_4px_20px_rgba(245,158,11,0.2)]' 
+                              : activeOverlay.record?.type === 'PULANG'
+                              ? 'border-slate-500 ring-4 ring-slate-400/20 shadow-[0_4px_20px_rgba(100,116,139,0.2)]'
+                              : 'border-emerald-500 ring-4 ring-emerald-500/20 shadow-[0_4px_20px_rgba(16,185,129,0.2)]' 
+                            : 'border-rose-500 ring-4 ring-rose-500/20 shadow-[0_4px_20px_rgba(244,63,94,0.2)]'
+                        }`}>
+                          {activeOverlay.teacher?.avatarUrl || activeOverlay.student?.avatarUrl ? (
+                            <img
+                              src={activeOverlay.teacher?.avatarUrl || activeOverlay.student?.avatarUrl}
+                              alt={activeOverlay.teacher?.name || activeOverlay.student?.name || "Kartu RFID"}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center bg-slate-100 text-slate-800">
+                              <span className="text-3xl sm:text-4xl font-black text-slate-800 font-mono tracking-wider">
+                                {(activeOverlay.teacher?.name || activeOverlay.student?.name || 'ID').slice(0, 2).toUpperCase()}
+                              </span>
+                              <span className="text-xs text-slate-600 mt-2 uppercase tracking-widest font-mono font-bold">
+                                {activeOverlay.teacher ? 'GURU / TENAGA PENDIDIK' : 'SISWA'}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       )}
-                      
-                      <div className={`absolute -bottom-2 -right-2 p-2.5 rounded-full text-white shadow-xl ${
-                        activeOverlay.success 
-                          ? activeOverlay.record?.type === 'PULANG'
-                            ? 'bg-blue-600'
-                            : activeOverlay.status === 'TERLAMBAT'
-                            ? 'bg-amber-600'
-                            : 'bg-emerald-600' 
-                          : 'bg-rose-600'
-                      }`}>
-                        {activeOverlay.success ? <CheckCircle2 className="w-6 h-6" /> : <XCircle className="w-6 h-6" />}
-                      </div>
-                    </div>
+                    </motion.div>
 
-                    {/* Details Info with Enlarged Typography - Full Text Readability (No Truncation) */}
-                    <div className="text-left space-y-2.5 sm:space-y-3 flex-1 min-w-0 w-full">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {/* Role Indicator Badge */}
-                        <span className={`inline-block px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider shadow-xs ${
+                    {/* Details Info with Clean High-Contrast Typography & Spacious Hierarchy */}
+                    <div className="text-left space-y-4 sm:space-y-5 flex-1 min-w-0 w-full">
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                        {/* Role Indicator Badge (Solid High Contrast) */}
+                        <span className={`inline-block px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider shadow-xs ${
                           activeOverlay.teacher || activeOverlay.userType === 'TEACHER'
-                            ? 'bg-purple-900 text-purple-100 border border-purple-700'
+                            ? 'bg-slate-900 text-white'
                             : activeOverlay.reason === 'UNREGISTERED_CARD'
-                            ? 'bg-rose-900 text-rose-100 border border-rose-700'
-                            : 'bg-indigo-900 text-indigo-100 border border-indigo-700'
+                            ? 'bg-rose-900 text-white'
+                            : activeOverlay.reason === 'OUTSIDE_HOURS'
+                            ? 'bg-amber-900 text-white'
+                            : 'bg-slate-900 text-white'
                         }`}>
                           {activeOverlay.teacher || activeOverlay.userType === 'TEACHER' 
-                            ? 'GURU / TENAGA KEPENDIDIKAN' 
+                            ? 'GURU / TENAGA PENDIDIK' 
                             : activeOverlay.reason === 'UNREGISTERED_CARD'
-                            ? 'KARTU RFID TIDAK DIKENALI'
+                            ? 'KARTU TIDAK DIKENALI'
+                            : activeOverlay.reason === 'OUTSIDE_HOURS'
+                            ? 'SISTEM TERKUNCI'
                             : 'SISWA'}
                         </span>
 
-                        <span className={`inline-block px-3.5 py-1 rounded-lg text-xs sm:text-sm font-black uppercase tracking-wider shadow-xs ${
+                        {/* Status Verification Badge (Solid Vivid Color for Outdoor Visibility) */}
+                        <span className={`inline-block px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider shadow-xs ${
                           activeOverlay.success
-                            ? activeOverlay.status === 'TERLAMBAT'
-                              ? 'bg-amber-500 text-slate-950 font-black border border-amber-600'
+                            ? activeOverlay.userType === 'TEACHER' || activeOverlay.teacher
+                              ? activeOverlay.record?.type === 'PULANG' || activeOverlay.type === 'PULANG'
+                                ? 'bg-teal-700 text-white border border-teal-800'
+                                : 'bg-emerald-600 text-white border border-emerald-700'
+                              : activeOverlay.status === 'TERLAMBAT'
+                              ? 'bg-amber-500 text-slate-950 border border-amber-600'
                               : activeOverlay.record?.type === 'PULANG'
-                              ? 'bg-blue-600 text-white font-black border border-blue-700'
-                              : 'bg-emerald-600 text-white font-black border border-emerald-700'
-                            : 'bg-rose-600 text-white font-black border border-rose-700'
+                              ? 'bg-slate-800 text-white border border-slate-700'
+                              : 'bg-emerald-600 text-white border border-emerald-700'
+                            : activeOverlay.reason === 'OUTSIDE_HOURS'
+                            ? 'bg-amber-600 text-white border border-amber-700'
+                            : 'bg-rose-600 text-white border border-rose-700'
                         }`}>
                           {activeOverlay.success
-                            ? activeOverlay.status === 'TERLAMBAT'
+                            ? activeOverlay.userType === 'TEACHER' || activeOverlay.teacher
+                              ? activeOverlay.record?.type === 'PULANG' || activeOverlay.type === 'PULANG'
+                                ? 'HADIR PULANG (PRESENSI DITERIMA)'
+                                : 'HADIR MASUK (PRESENSI DITERIMA)'
+                              : activeOverlay.status === 'TERLAMBAT'
                               ? 'PRESENSI DITERIMA (TERLAMBAT)'
                               : activeOverlay.record?.type === 'PULANG'
                               ? 'PRESENSI PULANG DITERIMA'
                               : 'PRESENSI DITERIMA (TEPAT WAKTU)'
+                            : activeOverlay.reason === 'OUTSIDE_HOURS'
+                            ? 'MESIN TERKUNCI: DI LUAR JAM OPERASIONAL'
                             : activeOverlay.reason === 'UNREGISTERED_CARD'
                             ? 'PRESENSI DITOLAK: KARTU BELUM TERDAFTAR'
                             : activeOverlay.reason === 'COOLDOWN_ACTIVE'
@@ -976,16 +1866,20 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                             ? 'PRESENSI DITOLAK: SUDAH ABSEN MASUK'
                             : activeOverlay.reason === 'ALREADY_CHECKED_OUT'
                             ? 'PRESENSI DITOLAK: SUDAH ABSEN PULANG'
+                            : activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
+                            ? 'PRESENSI HARI INI SUDAH LENGKAP'
                             : 'PRESENSI DITOLAK'}
                         </span>
 
-                        <span className="px-3 py-1 bg-white/90 text-slate-700 rounded-lg text-xs font-mono font-bold border border-slate-300 shadow-2xs">
+                        {/* Gate Badge */}
+                        <span className="px-3 py-1.5 bg-slate-100 text-slate-800 rounded-lg text-xs font-bold border border-slate-300 shadow-2xs">
                           {gateTitle}
                         </span>
 
+                        {/* Arrival Rank Badge */}
                         {activeOverlay.success && activeOverlay.record?.type === 'MASUK' && (
-                          <span className="inline-flex items-center gap-1 px-3 py-1 bg-amber-400 text-slate-950 rounded-lg text-xs sm:text-sm font-black border border-amber-500 shadow-xs">
-                            <Award className="w-4 h-4 text-amber-900" />
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-400 text-slate-950 rounded-lg text-xs sm:text-sm font-black border border-amber-500 shadow-xs">
+                            <Award className="w-4 h-4 text-slate-950" />
                             <span>
                               {activeOverlay.arrivalRankText ||
                                 (activeOverlay.teacher || activeOverlay.userType === 'TEACHER'
@@ -996,190 +1890,336 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                         )}
                       </div>
 
-                      {/* Main Full Name - Wrap Cleanly Without Ellipsis */}
-                      <h3 className="text-2xl sm:text-4xl lg:text-5xl font-black text-slate-900 leading-tight tracking-tight break-words whitespace-normal">
-                        {activeOverlay.teacher?.name || 
-                         activeOverlay.student?.name || 
-                         (activeOverlay.reason === 'UNREGISTERED_CARD' ? 'Kartu RFID Belum Terdaftar' : 'Presensi Ditolak')}
-                      </h3>
+                      {/* Main Full Name - High Contrast Deep Slate Heading (1.25rem semibold) */}
+                      <div className="space-y-1.5">
+                        <h3 className="text-[1.25rem] sm:text-[1.375rem] font-semibold text-slate-950 leading-snug tracking-tight break-words whitespace-normal">
+                          {activeOverlay.teacher?.name || 
+                           activeOverlay.student?.name || 
+                           (activeOverlay.reason === 'UNREGISTERED_CARD' 
+                             ? 'Kartu RFID Belum Terdaftar' 
+                             : activeOverlay.reason === 'OUTSIDE_HOURS' 
+                             ? 'Mesin Terkunci' 
+                             : 'Presensi Ditolak')}
+                        </h3>
 
-                      {/* Full Descriptive Message / Reason Explanation */}
-                      <p className="text-slate-800 text-sm sm:text-base lg:text-lg font-bold leading-relaxed break-words whitespace-normal">
-                        {activeOverlay.reason === 'UNREGISTERED_CARD'
-                          ? `Kartu RFID dengan nomor UID [${activeOverlay.rfidUid || '-'}] belum terdaftar dalam sistem sekolah. Silakan daftarkan kartu ini melalui menu Master Siswa atau Master Guru.`
-                          : activeOverlay.reason === 'COOLDOWN_ACTIVE'
-                          ? `Kartu baru saja di-tap. Mohon tunggu beberapa detik sebelum tap ulang untuk mencegah pencatatan ganda.`
-                          : activeOverlay.message}
-                      </p>
+                        {/* Full Descriptive Message / Reason Explanation */}
+                        <p className="text-slate-700 text-xs sm:text-sm font-medium leading-relaxed break-words whitespace-normal max-w-2xl">
+                          {activeOverlay.reason === 'UNREGISTERED_CARD'
+                            ? `Kartu RFID dengan nomor UID [${activeOverlay.rfidUid || '-'}] belum terdaftar dalam sistem sekolah. Silakan daftarkan kartu ini melalui menu Master Siswa atau Master Guru.`
+                            : activeOverlay.reason === 'COOLDOWN_ACTIVE'
+                            ? `Kartu baru saja dipindai. Mohon tunggu beberapa detik sebelum memindai ulang untuk mencegah pencatatan ganda.`
+                            : activeOverlay.reason === 'OUTSIDE_HOURS'
+                            ? 'Mesin Terkunci. Silakan Pindai Kartu pada Jam Operasional'
+                            : activeOverlay.message}
+                        </p>
+                      </div>
 
-                      {/* Enlarged Info Grid Pills: Clear & Fully Legible Text */}
-                      {activeOverlay.teacher || activeOverlay.userType === 'TEACHER' ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 pt-1.5 text-xs">
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-purple-200 shadow-xs">
-                            <span className="text-purple-700 text-[10px] sm:text-[11px] font-black block uppercase">JABATAN / MAPEL</span>
-                            <strong className="text-slate-900 text-sm sm:text-base font-black break-words block mt-0.5">
-                              {activeOverlay.teacher?.position || '-'}
-                            </strong>
-                          </div>
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-purple-200 shadow-xs">
-                            <span className="text-purple-700 text-[10px] sm:text-[11px] font-black block uppercase">NIP / NUPTK</span>
-                            <strong className="text-indigo-900 font-mono text-sm sm:text-base font-black break-words block mt-0.5">
-                              {activeOverlay.teacher?.nip || '-'}
-                            </strong>
-                          </div>
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-purple-200 shadow-xs">
-                            <span className="text-purple-700 text-[10px] sm:text-[11px] font-black block uppercase">NOMOR KARTU RFID</span>
-                            <strong className="text-amber-800 font-mono text-sm sm:text-base font-black break-words block mt-0.5">
-                              {activeOverlay.teacher?.rfidUid || activeOverlay.rfidUid || '-'}
-                            </strong>
-                          </div>
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-purple-200 shadow-xs">
-                            <span className="text-purple-700 text-[10px] sm:text-[11px] font-black block uppercase">WAKTU TAP</span>
-                            <strong className="text-blue-800 font-mono text-sm sm:text-base font-black break-words block mt-0.5">
-                              {activeOverlay.record?.timeFormatted 
-                                ? `${activeOverlay.record.timeFormatted} WIB` 
-                                : activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
-                            </strong>
-                          </div>
-                        </div>
-                      ) : activeOverlay.student ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 pt-1.5 text-xs">
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-slate-200 shadow-xs">
-                            <span className="text-slate-500 text-[10px] sm:text-[11px] font-bold block uppercase">KELAS</span>
-                            <strong className="text-slate-900 text-sm sm:text-base font-black break-words block mt-0.5">
-                              {activeOverlay.student.class || '-'}
-                            </strong>
-                          </div>
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-slate-200 shadow-xs">
-                            <span className="text-slate-500 text-[10px] sm:text-[11px] font-bold block uppercase">NISN</span>
-                            <strong className="text-indigo-900 font-mono text-sm sm:text-base font-black break-words block mt-0.5">
-                              {activeOverlay.student.nisn || '-'}
-                            </strong>
-                          </div>
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-slate-200 shadow-xs">
-                            <span className="text-slate-500 text-[10px] sm:text-[11px] font-bold block uppercase">NOMOR KARTU RFID</span>
-                            <strong className="text-amber-800 font-mono text-sm sm:text-base font-black break-words block mt-0.5">
-                              {activeOverlay.student.rfidUid || activeOverlay.rfidUid || '-'}
-                            </strong>
-                          </div>
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-slate-200 shadow-xs">
-                            <span className="text-slate-500 text-[10px] sm:text-[11px] font-bold block uppercase">WAKTU TAP</span>
-                            <strong className="text-blue-800 font-mono text-sm sm:text-base font-black break-words block mt-0.5">
-                              {activeOverlay.record?.timeFormatted 
-                                ? `${activeOverlay.record.timeFormatted} WIB` 
-                                : activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
-                            </strong>
-                          </div>
-                        </div>
-                      ) : (
-                        /* Unregistered or Unknown Card Detail Grid */
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 pt-1.5 text-xs">
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-rose-200 shadow-xs">
-                            <span className="text-rose-700 text-[10px] sm:text-[11px] font-black block uppercase">STATUS KARTU</span>
-                            <strong className="text-rose-900 text-sm sm:text-base font-black break-words block mt-0.5">
-                              Belum Terdaftar
-                            </strong>
-                          </div>
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-rose-200 shadow-xs">
-                            <span className="text-rose-700 text-[10px] sm:text-[11px] font-black block uppercase">UID RFID TERBACA</span>
-                            <strong className="text-amber-800 font-mono text-sm sm:text-base font-black break-words block mt-0.5">
-                              {activeOverlay.rfidUid || '-'}
-                            </strong>
-                          </div>
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-rose-200 shadow-xs">
-                            <span className="text-rose-700 text-[10px] sm:text-[11px] font-black block uppercase">LOKASI GERBANG</span>
-                            <strong className="text-slate-900 text-sm sm:text-base font-black break-words block mt-0.5">
-                              {gateTitle}
-                            </strong>
-                          </div>
-                          <div className="bg-white/95 p-2 sm:p-2.5 rounded-xl border border-rose-200 shadow-xs">
-                            <span className="text-rose-700 text-[10px] sm:text-[11px] font-black block uppercase">WAKTU TAP</span>
-                            <strong className="text-blue-800 font-mono text-sm sm:text-base font-black break-words block mt-0.5">
-                              {activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
-                            </strong>
-                          </div>
+                      {/* Offline Auto-Save Notification Banner */}
+                      {activeOverlay.isOfflineSaved && (
+                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold shadow-2xs">
+                          <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
+                          <span>Penyimpanan Otomatis Luring Aktif: Presensi tersimpan aman di penyimpanan lokal dan akan otomatis diunggah ke basis data saat daring.</span>
                         </div>
                       )}
+
+                      {/* Clean 2-Column Responsive Info Grid with High Outdoor Contrast, Glow & Scale-105 Hover */}
+                      {(() => {
+                        const cardGlowClass = activeOverlay.success
+                          ? activeOverlay.status === 'TERLAMBAT'
+                            ? 'border-slate-300 hover:border-amber-500 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_0_12px_rgba(245,158,11,0.12)] hover:shadow-[0_0_22px_rgba(245,158,11,0.35)]'
+                            : activeOverlay.record?.type === 'PULANG'
+                            ? 'border-slate-300 hover:border-slate-500 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_0_12px_rgba(100,116,139,0.12)] hover:shadow-[0_0_22px_rgba(100,116,139,0.35)]'
+                            : 'border-slate-300 hover:border-emerald-500 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_0_12px_rgba(16,185,129,0.12)] hover:shadow-[0_0_22px_rgba(16,185,129,0.35)]'
+                          : activeOverlay.reason === 'OUTSIDE_HOURS'
+                          ? 'border-amber-300 hover:border-amber-500 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_0_12px_rgba(245,158,11,0.15)] hover:shadow-[0_0_22px_rgba(245,158,11,0.4)]'
+                          : 'border-rose-200 hover:border-rose-500 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_0_12px_rgba(244,63,94,0.15)] hover:shadow-[0_0_22px_rgba(244,63,94,0.4)]';
+
+                        if (activeOverlay.teacher || activeOverlay.userType === 'TEACHER') {
+                          return (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 pt-1 text-xs">
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">JABATAN / MATA PELAJARAN</span>
+                                <strong className="text-slate-950 text-sm sm:text-base font-bold break-words block mt-1">
+                                  {activeOverlay.teacher?.position || '-'}
+                                </strong>
+                              </motion.div>
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">NIP / NUPTK</span>
+                                <strong className="text-slate-950 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
+                                  {activeOverlay.teacher?.nip || '-'}
+                                </strong>
+                              </motion.div>
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">NOMOR KARTU RFID</span>
+                                <strong className="text-emerald-700 font-mono text-sm sm:text-base font-bold break-words block mt-1">
+                                  {activeOverlay.teacher?.rfidUid || activeOverlay.rfidUid || '-'}
+                                </strong>
+                              </motion.div>
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">JENIS KELAMIN</span>
+                                <strong className="text-slate-950 text-sm sm:text-base font-bold break-words block mt-1">
+                                  {activeOverlay.teacher?.gender === 'P' ? 'Perempuan (P)' : activeOverlay.teacher?.gender === 'L' ? 'Laki-laki (L)' : '-'}
+                                </strong>
+                              </motion.div>
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
+                                <strong className="text-emerald-700 text-sm sm:text-base font-bold break-words block mt-1">
+                                  {activeOverlay.record?.gateName || gateTitle}
+                                </strong>
+                              </motion.div>
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
+                                <strong className="text-slate-950 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
+                                  {activeOverlay.record?.timeFormatted 
+                                    ? `${activeOverlay.record.timeFormatted} WIB` 
+                                    : activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
+                                </strong>
+                              </motion.div>
+
+                              {/* Work Duration Card if Checked Out */}
+                              {(activeOverlay.workDurationMinutes || activeOverlay.record?.workDurationMinutes) ? (
+                                <motion.div
+                                  whileHover={{ scale: 1.05 }}
+                                  transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                  className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default col-span-1 sm:col-span-2 ${cardGlowClass}`}
+                                >
+                                  <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">DURASI KERJA HARI INI</span>
+                                  <strong className="text-teal-700 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
+                                    {Math.floor(((activeOverlay.workDurationMinutes || activeOverlay.record?.workDurationMinutes) ?? 0) / 60)} Jam {((activeOverlay.workDurationMinutes || activeOverlay.record?.workDurationMinutes) ?? 0) % 60} Menit
+                                  </strong>
+                                </motion.div>
+                              ) : null}
+                            </div>
+                          );
+                        }
+
+                        if (activeOverlay.student) {
+                          return (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 pt-1 text-xs">
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">KELAS</span>
+                                <strong className="text-slate-950 text-sm sm:text-base font-bold break-words block mt-1">
+                                  {activeOverlay.student.class || '-'}
+                                </strong>
+                              </motion.div>
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">NISN</span>
+                                <strong className="text-slate-950 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
+                                  {activeOverlay.student.nisn || '-'}
+                                </strong>
+                              </motion.div>
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">NOMOR KARTU RFID</span>
+                                <strong className="text-emerald-700 font-mono text-sm sm:text-base font-bold break-words block mt-1">
+                                  {activeOverlay.student.rfidUid || activeOverlay.rfidUid || '-'}
+                                </strong>
+                              </motion.div>
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">JENIS KELAMIN</span>
+                                <strong className="text-slate-950 text-sm sm:text-base font-bold break-words block mt-1">
+                                  {activeOverlay.student.gender === 'P' ? 'Perempuan (P)' : activeOverlay.student.gender === 'L' ? 'Laki-laki (L)' : '-'}
+                                </strong>
+                              </motion.div>
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
+                                <strong className="text-emerald-700 text-sm sm:text-base font-bold break-words block mt-1">
+                                  {activeOverlay.record?.gateName || gateTitle}
+                                </strong>
+                              </motion.div>
+                              <motion.div
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              >
+                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
+                                <strong className="text-slate-950 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
+                                  {activeOverlay.record?.timeFormatted 
+                                    ? `${activeOverlay.record.timeFormatted} WIB` 
+                                    : activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
+                                </strong>
+                              </motion.div>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 pt-1 text-xs">
+                            <motion.div
+                              whileHover={{ scale: 1.05 }}
+                              transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                              className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                            >
+                              <span className={`${activeOverlay.reason === 'OUTSIDE_HOURS' ? 'text-amber-800' : 'text-rose-800'} text-xs font-bold block uppercase tracking-wider`}>
+                                {activeOverlay.reason === 'OUTSIDE_HOURS' ? 'STATUS MESIN' : 'STATUS KARTU'}
+                              </span>
+                              <strong className={`${activeOverlay.reason === 'OUTSIDE_HOURS' ? 'text-amber-950' : 'text-rose-950'} text-sm sm:text-base font-bold break-words block mt-1`}>
+                                {activeOverlay.reason === 'OUTSIDE_HOURS' ? 'Mesin Terkunci' : 'Belum Terdaftar'}
+                              </strong>
+                            </motion.div>
+                            <motion.div
+                              whileHover={{ scale: 1.05 }}
+                              transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                              className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                            >
+                              <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">UID RFID TERBACA</span>
+                              <strong className="text-slate-950 font-mono text-sm sm:text-base font-bold break-words block mt-1">
+                                {activeOverlay.rfidUid || '-'}
+                              </strong>
+                            </motion.div>
+                            <motion.div
+                              whileHover={{ scale: 1.05 }}
+                              transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                              className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                            >
+                              <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
+                              <strong className="text-emerald-700 text-sm sm:text-base font-bold break-words block mt-1">
+                                {gateTitle}
+                              </strong>
+                            </motion.div>
+                            <motion.div
+                              whileHover={{ scale: 1.05 }}
+                              transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                              className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                            >
+                              <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
+                              <strong className="text-slate-950 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
+                                {activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
+                              </strong>
+                            </motion.div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 
-                  {/* 3-Second Visual Countdown Progress Line & Indicator */}
+                  {/* 3-Second Visual Countdown Progress Line (High Outdoor Visibility) */}
                   <div className="w-full max-w-3xl mx-auto space-y-1.5 pt-2 shrink-0">
-                    <div className="w-full bg-slate-200/90 rounded-full h-2.5 overflow-hidden shadow-inner">
+                    <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden border border-slate-300 shadow-inner">
                       <motion.div
                         initial={{ width: "100%" }}
                         animate={{ width: "0%" }}
                         transition={{ duration: 3, ease: "linear" }}
-                        className={`h-full ${
+                        className={`h-full rounded-full shadow-xs ${
                           activeOverlay.success
                             ? activeOverlay.status === 'TERLAMBAT'
                               ? 'bg-amber-500'
                               : activeOverlay.record?.type === 'PULANG'
-                              ? 'bg-blue-600'
-                              : 'bg-emerald-500'
+                              ? 'bg-slate-700'
+                              : 'bg-emerald-600'
                             : 'bg-rose-600'
                         }`}
                       />
                     </div>
-                    <div className="text-[11px] sm:text-xs text-slate-600 font-bold tracking-wide flex items-center justify-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-indigo-600 animate-ping" />
-                      <span>Menampilkan data presensi (layar otomatis kembali siap tap dalam 3 detik)</span>
+                    <div className="text-xs text-slate-600 font-bold font-mono tracking-wide flex items-center justify-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-slate-400" />
+                      <span>Layar tertutup otomatis dalam 3 detik</span>
                     </div>
                   </div>
                 </motion.div>
-              ) : (
-                /* STANDBY TAP CARD TARGET BOX */
+              );
+            })() : (
+                /* STANDBY TAP CARD TARGET BOX (HIGH CONTRAST & DYNAMIC GREETING ON STANDBY) */
                 <motion.div
                   key="standby-target"
-                  initial={{ opacity: 0, scale: 0.95 }}
+                  initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
+                  exit={{ opacity: 0, scale: 0.98 }}
                   transition={{ duration: 0.2 }}
-                  className={`w-full h-full py-4 sm:py-5 lg:py-6 px-4 rounded-2xl border-3 border-dashed text-center flex flex-col items-center justify-center transition-all ${
-                    isCheckoutSession
-                      ? 'bg-gradient-to-b from-blue-50/90 via-indigo-50/30 to-white border-blue-400 shadow-[0_4px_25px_rgba(59,130,246,0.06)]'
-                      : 'bg-gradient-to-b from-emerald-50/90 via-teal-50/30 to-white border-emerald-400 shadow-[0_4px_25px_rgba(16,185,129,0.06)]'
-                  }`}
+                  className="w-full h-full p-4 sm:p-6 lg:p-8 rounded-2xl border border-slate-200/90 text-center flex flex-col items-center justify-center gap-3.5 transition-all bg-white/80 shadow-2xs"
                 >
-                  {/* Big Card Icon with Pulse */}
-                  <div className={`w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-2xl border-2 flex items-center justify-center mb-2 sm:mb-3 shadow-lg relative shrink-0 ${
-                    isCheckoutSession
-                      ? 'bg-blue-600 text-white border-blue-300 shadow-blue-600/20'
-                      : 'bg-emerald-600 text-white border-emerald-300 shadow-emerald-600/20'
-                  }`}>
-                    <CreditCard className="w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 animate-pulse" />
-                    <span className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full animate-ping ${
-                      isCheckoutSession ? 'bg-blue-300' : 'bg-emerald-300'
-                    }`} />
+                  {/* Dynamic Greeting Title Placed Above Clock (Matching Closed Standby Spacing & Hierarchy) */}
+                  <div className="space-y-2 max-w-2xl shrink-0 text-center">
+                    <h2 className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-black text-slate-900 uppercase tracking-tight leading-none pt-1">
+                      {dynamicGreeting}
+                    </h2>
                   </div>
 
-                  {/* Column Label */}
-                  <h2 className="text-xl sm:text-3xl lg:text-4xl font-black text-slate-900 uppercase tracking-tight mb-1 shrink-0 leading-tight">
-                    KOLOM TAP KARTU RFID
-                  </h2>
+                  {/* Realtime Big Digital Clock with Dynamic Smooth Rolling Seconds */}
+                  <div className="my-2.5 flex items-center justify-center select-none w-full max-w-lg">
+                    <AnimatedDigitalClock
+                      timeStr={timeStr}
+                      className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-black font-mono tracking-tight text-slate-900 tabular-nums leading-none"
+                      variant="slate"
+                    />
+                  </div>
 
-                  <p className="text-slate-700 font-extrabold text-xs sm:text-sm max-w-xl mx-auto mb-2 sm:mb-3 leading-snug shrink-0">
+                  <p className="text-slate-600 font-normal text-xs sm:text-sm max-w-xl mx-auto leading-relaxed shrink-0">
                     {isCheckoutSession
                       ? 'Tempelkan Kartu Pelajar RFID Anda ke alat pembaca sebelum keluar area sekolah'
                       : 'Tempelkan Kartu Pelajar RFID Anda ke alat pembaca di gerbang untuk verifikasi kehadiran'}
                   </p>
 
-                  {/* Active Reader Status */}
-                  <div className="inline-flex items-center gap-2 bg-white border-2 border-emerald-300 text-emerald-900 px-3.5 py-1.5 rounded-full text-xs font-mono font-black shadow-xs shrink-0">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-                    <span>READER HARDFILE READY ({gateTitle})</span>
-                    {keystrokeBuffer.length > 0 && (
-                      <span className="bg-indigo-600 text-white px-2 py-0.5 rounded text-[10px] font-black animate-pulse ml-1.5">
-                        Membaca RFID...
-                      </span>
-                    )}
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 shrink-0">
+                    {/* Active Reader Status with Smooth Fade-in & Micro Slide-up */}
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={`${gateLocation}-${isCheckoutSession}-${keystrokeBuffer.length > 0 ? 'reading' : 'ready'}`}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                        className="inline-flex items-center gap-2 bg-[#121214] border border-emerald-500/50 text-emerald-300 px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold shadow-xs select-none"
+                      >
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                        <span>MESIN RFID SIAP ({gateTitle})</span>
+                        {keystrokeBuffer.length > 0 && (
+                          <span className="bg-zinc-700 text-white px-2 py-0.5 rounded text-[10px] font-bold font-mono ml-1.5 animate-pulse">
+                            Memindai Kartu RFID...
+                          </span>
+                        )}
+                      </motion.div>
+                    </AnimatePresence>
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
 
-          {/* Bottom Quick Stats Row (HIDDEN ON TAP TO MAXIMIZE USER HIGHLIGHT) */}
+          {/* Bottom Quick Stats Row (DYNAMIC METRICS BASED ON OPERATIONAL SESSION) */}
           <AnimatePresence>
             {!activeOverlay && (
               <motion.div
@@ -1188,31 +2228,76 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.2 }}
-                className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-100 text-center text-xs shrink-0 overflow-hidden"
+                className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-200 text-center text-xs shrink-0 overflow-hidden"
               >
-                <div className="bg-slate-50 p-1.5 sm:p-2 rounded-xl border border-slate-200/80 shadow-2xs">
-                  <span className="text-slate-500 text-[9px] sm:text-[10px] block font-bold uppercase truncate">TOTAL SISWA</span>
-                  <strong className="text-slate-900 text-xs sm:text-sm lg:text-base font-black">{stats.totalStudents}</strong>
-                </div>
-                <div className="bg-emerald-50/80 p-1.5 sm:p-2 rounded-xl border border-emerald-200/80 shadow-2xs">
-                  <span className="text-emerald-700 text-[9px] sm:text-[10px] block font-bold uppercase truncate">TEPAT WAKTU</span>
-                  <strong className="text-emerald-900 text-xs sm:text-sm lg:text-base font-black">{stats.totalOnTime}</strong>
-                </div>
-                <div className="bg-amber-50/80 p-1.5 sm:p-2 rounded-xl border border-amber-200/80 shadow-2xs">
-                  <span className="text-amber-700 text-[9px] sm:text-[10px] block font-bold uppercase truncate">TERLAMBAT</span>
-                  <strong className="text-amber-900 text-xs sm:text-sm lg:text-base font-black">{stats.totalLate}</strong>
-                </div>
-                <div className="bg-indigo-50/80 p-1.5 sm:p-2 rounded-xl border border-indigo-200/80 shadow-2xs">
-                  <span className="text-indigo-700 text-[9px] sm:text-[10px] block font-bold uppercase truncate">SUDAH PULANG</span>
-                  <strong className="text-indigo-900 text-xs sm:text-sm lg:text-base font-black">{stats.totalCheckoutsToday}</strong>
-                </div>
+                {isKioskClosed ? (
+                  /* LUAR JAM OPERASIONAL: TOTAL SISWA, HADIR HARI INI, SUDAH PULANG, TIDAK HADIR */
+                  <>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TOTAL SISWA</span>
+                      <strong className="text-slate-900 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalStudents}</strong>
+                    </div>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">HADIR HARI INI</span>
+                      <strong className="text-emerald-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalPresentToday}</strong>
+                    </div>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">SUDAH PULANG</span>
+                      <strong className="text-slate-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalCheckoutsToday}</strong>
+                    </div>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TIDAK HADIR</span>
+                      <strong className="text-rose-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalAlpha}</strong>
+                    </div>
+                  </>
+                ) : isCheckoutSession ? (
+                  /* SESI PULANG: TOTAL SISWA, SISWA MASUK, SUDAH PULANG, BELUM PULANG */
+                  <>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TOTAL SISWA</span>
+                      <strong className="text-slate-900 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalStudents}</strong>
+                    </div>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">SISWA MASUK</span>
+                      <strong className="text-emerald-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalPresentToday}</strong>
+                    </div>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">SUDAH PULANG</span>
+                      <strong className="text-slate-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalCheckoutsToday}</strong>
+                    </div>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">BELUM PULANG</span>
+                      <strong className="text-amber-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{Math.max(0, stats.totalPresentToday - stats.totalCheckoutsToday)}</strong>
+                    </div>
+                  </>
+                ) : (
+                  /* SESI MASUK: TOTAL SISWA, TEPAT WAKTU, TERLAMBAT, TIDAK MASUK */
+                  <>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TOTAL SISWA</span>
+                      <strong className="text-slate-900 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalStudents}</strong>
+                    </div>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TEPAT WAKTU</span>
+                      <strong className="text-emerald-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalOnTime}</strong>
+                    </div>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TERLAMBAT</span>
+                      <strong className="text-amber-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalLate}</strong>
+                    </div>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
+                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TIDAK MASUK</span>
+                      <strong className="text-rose-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalAlpha}</strong>
+                    </div>
+                  </>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
 
         </div>
 
-        {/* BOTTOM HORIZONTAL STRIP: ABSENSI TERKINI (TEMPORARILY HIDDEN WHEN STUDENT TAP OVERLAY IS ACTIVE) */}
+        {/* BOTTOM HORIZONTAL STRIP: ABSENSI TERKINI (HIDES ON TAP FOR EXPANDED HOVER VIEW) */}
         <AnimatePresence>
           {!activeOverlay && (
             <motion.div
@@ -1221,26 +2306,26 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
               animate={{ opacity: 1, height: 'auto', scale: 1 }}
               exit={{ opacity: 0, height: 0, scale: 0.98 }}
               transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="bg-white border border-slate-200/90 rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between shadow-xs shrink-0 w-full overflow-hidden"
+              className="bg-white border border-slate-200/90 rounded-lg p-2.5 sm:p-3 flex flex-col justify-between shadow-sm shrink-0 w-full overflow-hidden text-slate-900"
             >
               
-              <div className="flex flex-wrap items-center justify-between pb-1.5 border-b border-slate-100 shrink-0 mb-2 gap-2">
+              <div className="flex flex-wrap items-center justify-between pb-1.5 border-b border-slate-200 shrink-0 mb-2 gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex items-center gap-1.5 mr-2">
-                    <Activity className="w-4 h-4 text-indigo-600" />
+                    <Activity className="w-4 h-4 text-emerald-400" />
                     <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm">
                       {isKioskClosed ? 'Rekap Absensi Hari Ini' : 'Feed Absensi & Urutan Kedatangan'}
                     </h3>
                   </div>
 
                   {/* Filter Tabs: Semua / Siswa / Guru */}
-                  <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[10px] font-bold">
+                  <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
                     <button
                       type="button"
                       onClick={() => setArrivalFeedTab('all')}
-                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      className={`px-2.5 py-1 rounded transition-all cursor-pointer ${
                         arrivalFeedTab === 'all'
-                          ? 'bg-indigo-600 text-white shadow-xs'
+                          ? 'bg-zinc-900 text-white shadow-xs font-bold'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -1249,9 +2334,9 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                     <button
                       type="button"
                       onClick={() => setArrivalFeedTab('students')}
-                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
+                      className={`px-2.5 py-1 rounded transition-all cursor-pointer flex items-center gap-1 ${
                         arrivalFeedTab === 'students'
-                          ? 'bg-emerald-600 text-white shadow-xs'
+                          ? 'bg-zinc-900 text-white shadow-xs font-bold'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -1261,9 +2346,9 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                     <button
                       type="button"
                       onClick={() => setArrivalFeedTab('teachers')}
-                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
+                      className={`px-2.5 py-1 rounded transition-all cursor-pointer flex items-center gap-1 ${
                         arrivalFeedTab === 'teachers'
-                          ? 'bg-purple-600 text-white shadow-xs'
+                          ? 'bg-zinc-900 text-white shadow-xs font-bold'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -1274,16 +2359,16 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border font-bold flex items-center gap-1 ${
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-sm border font-bold flex items-center gap-1.5 ${
                     isKioskClosed
-                      ? 'bg-slate-100 text-slate-700 border-slate-300'
-                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      ? 'bg-zinc-800 text-zinc-400 border-zinc-700'
+                      : 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
                   }`}>
-                    {!isKioskClosed && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />}
+                    <span className={`w-1.5 h-1.5 rounded-2xs ${isKioskClosed ? 'bg-zinc-500' : 'bg-emerald-400'}`} />
                     {isKioskClosed ? 'STANDBY' : 'LIVE FEED'}
                   </span>
                   {!isKioskClosed && (
-                    <span className="text-[10px] text-slate-400 font-semibold hidden sm:inline-block">
+                    <span className="text-[10px] text-slate-500 font-semibold hidden sm:inline-block">
                       • Cooldown: {currentSchedule.cooldownSeconds}s
                     </span>
                   )}
@@ -1300,22 +2385,30 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
                 if (logsToRender.length === 0) {
                   return (
-                    <div className="col-span-full text-center py-3 text-slate-400 font-bold text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200 p-2">
+                    <div className="col-span-full text-center py-3 text-slate-500 font-bold text-xs bg-slate-50 rounded border border-dashed border-slate-200 p-2">
                       {arrivalFeedTab === 'students' 
                         ? 'Belum ada siswa yang hadir masuk hari ini.' 
                         : arrivalFeedTab === 'teachers'
                         ? 'Belum ada guru yang hadir masuk hari ini.'
-                        : 'Belum ada data tap kartu hari ini.'}
+                        : 'Belum ada data pemindaian kartu hari ini.'}
                     </div>
                   );
                 }
 
                 return (
                   <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-8 gap-2 w-full">
-                    {logsToRender.map((log) => {
+                    {logsToRender.map((log, idx) => {
                       const isTeacher = log.userType === 'TEACHER' || !!log.teacherId || !!log.teacherName;
-                      const displayName = isTeacher ? (log.teacherName || 'Guru') : (log.studentName || 'Siswa');
-                      const subLabel = isTeacher ? (log.teacherPosition || 'Guru / PTK') : (log.studentClass || 'Siswa');
+                      const matchedStudent = !isTeacher ? studentMap.get(log.studentId || log.rfidUid) : undefined;
+                      const matchedTeacher = isTeacher ? teacherMap.get(log.teacherId || log.rfidUid) : undefined;
+                      
+                      const displayName = isTeacher 
+                        ? (log.teacherName || matchedTeacher?.name || 'Guru') 
+                        : (log.studentName || matchedStudent?.name || 'Siswa');
+                      const subLabel = isTeacher 
+                        ? (log.teacherPosition || matchedTeacher?.position || 'Guru / PTK') 
+                        : (log.studentClass || matchedStudent?.class || 'Siswa');
+                      const isLatestTapped = activeOverlay?.record?.id === log.id || idx === 0;
                       
                       // Calculate arrival rank
                       const isEntry = log.type === 'MASUK';
@@ -1328,57 +2421,69 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                       return (
                         <div
                           key={log.id}
-                          className={`p-2 border rounded-xl flex flex-col justify-between gap-1.5 transition-all shadow-2xs overflow-hidden relative ${
-                            isTeacher 
-                              ? 'bg-purple-50/70 border-purple-200/80 hover:border-purple-300'
-                              : 'bg-slate-50/90 border-slate-200/80 hover:border-indigo-200'
+                          onClick={() => handlePreviewLog(log)}
+                          title={`Klik untuk melihat detail presensi ${displayName}`}
+                          className={`p-2 border rounded-lg flex items-center gap-2 transition-all shadow-xs relative cursor-pointer hover:scale-[1.03] hover:shadow-md ${
+                            isLatestTapped && activeOverlay
+                              ? 'ring-2 ring-emerald-500 scale-[1.02] shadow-sm bg-emerald-50/50 border-emerald-400'
+                              : 'bg-slate-50 border-slate-200/90 hover:border-slate-400 hover:bg-slate-100/70'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              {rankNum !== undefined ? (
-                                <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-md shrink-0 flex items-center gap-0.5 ${
+                          {/* Foto Kecil Siswa / Guru (Avatar Thumbnail) */}
+                          <div className="relative shrink-0">
+                            <UserAvatar
+                              name={displayName}
+                              avatarUrl={isTeacher ? matchedTeacher?.avatarUrl : matchedStudent?.avatarUrl}
+                              gender={isTeacher ? matchedTeacher?.gender : matchedStudent?.gender}
+                              role={isTeacher ? 'GURU' : 'SISWA'}
+                              size="xs"
+                              shape="square"
+                              className="w-7 h-7 sm:w-8 sm:h-8"
+                            />
+                            {/* Lencana Urutan Hadir (#1, #2, dst) */}
+                            {rankNum !== undefined && (
+                              <span
+                                className={`absolute -top-1.5 -left-1 text-[8px] font-black px-1 rounded shadow-2xs leading-tight ${
                                   rankNum === 1
-                                    ? 'bg-amber-400 text-slate-950 font-black shadow-xs ring-1 ring-amber-500'
+                                    ? 'bg-amber-400 text-black font-black ring-1 ring-amber-500'
                                     : rankNum === 2
-                                    ? 'bg-slate-300 text-slate-900 font-black ring-1 ring-slate-400'
+                                    ? 'bg-zinc-300 text-zinc-900 font-black ring-1 ring-zinc-400'
                                     : rankNum === 3
                                     ? 'bg-amber-700 text-amber-50 font-black'
-                                    : 'bg-slate-200 text-slate-800 font-bold'
-                                }`}>
-                                  {rankNum === 1 ? '🥇 #1' : rankNum === 2 ? '🥈 #2' : rankNum === 3 ? '🥉 #3' : `#${rankNum}`}
-                                </span>
-                              ) : (
-                                <div className={`w-5 h-5 rounded-md flex items-center justify-center font-black text-[9px] shrink-0 ${
-                                  isTeacher ? 'bg-purple-700 text-white' : 'bg-indigo-600 text-white'
-                                }`}>
-                                  {displayName.charAt(0)}
-                                </div>
-                              )}
-                              
-                              <span className="text-[9px] font-mono text-slate-500 font-bold">
+                                    : 'bg-zinc-700 text-white font-bold'
+                                }`}
+                                title={`Nomor Urut Hadir #${rankNum}`}
+                              >
+                                #{rankNum}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Info Identitas, Waktu & Status */}
+                          <div className="min-w-0 flex-1 flex flex-col justify-between overflow-hidden">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[9px] font-mono text-slate-600 font-bold leading-none shrink-0">
                                 {log.timeFormatted}
+                              </span>
+                              <span className={`px-1 py-0.2 text-[8px] font-black uppercase rounded shrink-0 leading-tight ${
+                                log.status === 'TEPAT_WAKTU'
+                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                  : log.status === 'TERLAMBAT'
+                                  ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                                  : 'bg-zinc-200 text-zinc-800 border border-zinc-300'
+                              }`}>
+                                {log.status === 'TEPAT_WAKTU' ? 'TEPAT WAKTU' : log.status === 'TERLAMBAT' ? 'TERLAMBAT' : log.status === 'PULANG_CEPAT' ? 'PULANG AWAL' : 'PULANG'}
                               </span>
                             </div>
 
-                            <span className={`px-1 py-0.2 text-[8px] font-black uppercase rounded shrink-0 ${
-                              log.status === 'TEPAT_WAKTU'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : log.status === 'TERLAMBAT'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-indigo-100 text-indigo-800'
-                            }`}>
-                              {log.status === 'TEPAT_WAKTU' ? 'TEPAT' : log.status === 'TERLAMBAT' ? 'LATE' : 'PULANG'}
-                            </span>
-                          </div>
-
-                          <div className="min-w-0">
-                            <p className="font-black text-slate-900 text-xs truncate leading-tight" title={displayName}>
-                              {displayName}
-                            </p>
-                            <span className="text-[9px] text-slate-500 font-semibold block truncate">
-                              {subLabel}
-                            </span>
+                            <div className="min-w-0 mt-0.5">
+                              <p className="font-black text-slate-900 text-xs truncate leading-tight" title={displayName}>
+                                {displayName}
+                              </p>
+                              <span className="text-[9px] text-slate-500 font-semibold block truncate leading-tight">
+                                {subLabel}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       );
@@ -1416,17 +2521,19 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
           ? 'text-lg sm:text-xl lg:text-2xl font-black'
           : 'text-sm sm:text-base lg:text-lg font-extrabold';
 
-        const badgeIcon = currentSchedule.marqueeBadgeIcon || '📢';
-        const badgeText = currentSchedule.marqueeBadgeText || 'PENGUMUMAN';
-        const announcementText = currentSchedule.announcementText || 'Selamat Datang di SMK Ekonomika Depok';
+        const badgeIcon = currentSchedule.marqueeBadgeIcon || (isCheckoutSession ? <LogOut className="w-3.5 h-3.5" /> : <Megaphone className="w-3.5 h-3.5" />);
+        const badgeText = currentSchedule.marqueeBadgeText || (isCheckoutSession ? 'SESI PULANG' : 'PENGUMUMAN');
+        const announcementText = isCheckoutSession
+          ? (currentSchedule.announcementTextExit || currentSchedule.announcementText || `Selamat Pulang Siswa-Siswi & Guru ${currentSchedule.schoolName || 'SMK Ekonomika Depok'}! Hati-hati di perjalanan pulang.`)
+          : (currentSchedule.announcementTextEntry || currentSchedule.announcementText || `Selamat Datang di ${currentSchedule.schoolName || 'SMK Ekonomika Depok'}! Awali hari dengan disiplin & pindai kartu RFID.`);
 
         return (
-          <div className={`${themeConfig.bgClass} border-2 ${themeConfig.borderClass} ${themeConfig.accentGlowClass} rounded-2xl h-12 sm:h-14 lg:h-16 flex items-center px-3 sm:px-4 overflow-hidden shadow-lg shrink-0 w-full relative transition-all duration-300`}>
+          <div className={`${themeConfig.bgClass} border ${themeConfig.borderClass} ${themeConfig.accentGlowClass} rounded-lg h-12 sm:h-13 flex items-center px-3 sm:px-4 overflow-hidden shadow-sm shrink-0 w-full relative transition-all duration-300`}>
             
             {/* Badge Indicator */}
-            <div className={`flex items-center gap-1.5 ${themeConfig.badgeBgClass} px-3 sm:px-4 py-1 sm:py-1.5 rounded-xl text-xs font-black shrink-0 shadow-md z-10 mr-3 select-none`}>
-              <span className="text-sm leading-none">{badgeIcon}</span>
-              <span className={`uppercase tracking-wider text-[11px] sm:text-xs ${themeConfig.badgeTextClass} font-black hidden xs:inline`}>
+            <div className={`flex items-center gap-1.5 ${themeConfig.badgeBgClass} px-2.5 sm:px-3 py-1 sm:py-1 rounded text-xs font-semibold shrink-0 shadow-xs z-10 mr-3 select-none`}>
+              <span className="text-sm leading-none flex items-center justify-center">{badgeIcon}</span>
+              <span className={`uppercase tracking-wider text-[10px] sm:text-xs ${themeConfig.badgeTextClass} font-bold hidden xs:inline`}>
                 {badgeText}
               </span>
             </div>
@@ -1441,8 +2548,11 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                 </div>
               </div>
             ) : (
-              /* Mode 2: Continuous Marquee Scrolling */
-              <div className="overflow-hidden whitespace-nowrap flex-1 flex items-center">
+              /* Mode 2: Continuous Marquee Scrolling with Smooth Edge Fading Masks */
+              <div className="overflow-hidden whitespace-nowrap flex-1 flex items-center relative">
+                {/* Left gradient mask */}
+                <div className="absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-[#18181b] to-transparent z-10 pointer-events-none" />
+                
                 <div className={`${speedClass} gap-12 flex items-center`}>
                   <span className={`shrink-0 ${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide`}>
                     {announcementText} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
@@ -1451,126 +2561,104 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                     {announcementText} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
                   </span>
                 </div>
+
+                {/* Right gradient mask */}
+                <div className="absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-[#18181b] to-transparent z-10 pointer-events-none" />
               </div>
             )}
 
-            {/* Right Subtle Ambient Sparkle / Pulse dot */}
             <div className="hidden md:flex items-center gap-1.5 ml-3 shrink-0 z-10">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-              <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">LIVE</span>
+              <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400" />
+              <span className="text-[10px] font-mono font-bold uppercase text-zinc-400 tracking-wider">LIVE</span>
             </div>
 
           </div>
         );
       })()}
 
-      {/* MODAL STATUS KONEKSI & DIAGNOSTIK DATABASE */}
+      {/* MODAL STATUS KONEKSI & DIAGNOSTIK DATABASE / AUTO-SAVE OFFLINE */}
+      <OfflineSyncModal
+        isOpen={isDbInfoModalOpen}
+        onClose={() => setIsDbInfoModalOpen(false)}
+        onSyncCompleted={() => {
+          refreshLogsAndStats();
+        }}
+      />
+
+      {/* KIOSK LOCKED & WINDOWED MODE WARNING / RE-ENTER FULLSCREEN GUARDIAN */}
       <AnimatePresence>
-        {isDbInfoModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 text-slate-800 space-y-5"
-            >
-              {/* Header */}
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center">
-                    <Database className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-black text-slate-900">Status Koneksi & Database</h3>
-                    <p className="text-xs text-slate-500 font-semibold">Spesifikasi penyimpanan data sistem RFID</p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setIsDbInfoModalOpen(false)}
-                  className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"
-                >
-                  <XCircle className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Status Banner */}
-              <div className={`p-4 rounded-2xl border flex items-center gap-3 ${
-                isOnline && isDbConnected
-                  ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-                  : 'bg-amber-50/80 border-amber-200 text-amber-900'
-              }`}>
-                {isOnline && isDbConnected ? (
-                  <div className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <Wifi className="w-4 h-4" />
-                  </div>
-                ) : (
-                  <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <WifiOff className="w-4 h-4" />
-                  </div>
-                )}
-                <div>
-                  <h4 className="text-xs font-black uppercase tracking-wider">
-                    {isOnline && isDbConnected ? '🟢 SISTEM ONLINE & DATABASE AKTIF' : '🟡 MODE OFFLINE MANDIRI (STANDALONE)'}
-                  </h4>
-                  <p className="text-xs mt-0.5 font-medium opacity-90">
-                    {isOnline && isDbConnected
-                      ? 'Koneksi aktif. Seluruh data absensi tersimpan secara instan dan sinkron di multi-layar monitor.'
-                      : 'Internet tidak terdeteksi. Jangan khawatir, sistem offline-first tetap mencatat tap kartu RFID di database lokal tanpa gangguan.'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Detail Info Grid */}
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
-                  <span className="text-[10px] text-slate-400 font-extrabold uppercase">Tipe Database</span>
-                  <p className="font-bold text-slate-900 mt-0.5 flex items-center gap-1.5">
-                    <HardDrive className="w-3.5 h-3.5 text-indigo-600" />
-                    Web Storage & State Engine
-                  </p>
-                  <span className="text-[10px] text-slate-500 block mt-1">Struktur JSON Terenkapsulasi</span>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
-                  <span className="text-[10px] text-slate-400 font-extrabold uppercase">Sinkronisasi Realtime</span>
-                  <p className="font-bold text-slate-900 mt-0.5 flex items-center gap-1.5">
-                    <Activity className="w-3.5 h-3.5 text-emerald-600" />
-                    BroadcastChannel API
-                  </p>
-                  <span className="text-[10px] text-slate-500 block mt-1">Multi-Tab & Multi-Window Sync</span>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
-                  <span className="text-[10px] text-slate-400 font-extrabold uppercase">Kecepatan Tap RFID</span>
-                  <p className="font-bold text-slate-900 mt-0.5 font-mono text-emerald-600">
-                    &lt; 10 ms (Zero Latency)
-                  </p>
-                  <span className="text-[10px] text-slate-500 block mt-1">Respons instan tanpa jeda web</span>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
-                  <span className="text-[10px] text-slate-400 font-extrabold uppercase">Status Rekam Data</span>
-                  <p className="font-bold text-slate-900 mt-0.5 font-mono">
-                    {stats.totalStudents} Siswa • {stats.totalPresentToday} Hadir
-                  </p>
-                  <span className="text-[10px] text-slate-500 block mt-1">Waktu Sync: {lastSyncTime}</span>
-                </div>
-              </div>
-
-              {/* Close Button */}
-              <div className="pt-1 flex justify-end">
-                <button
-                  onClick={() => setIsDbInfoModalOpen(false)}
-                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold rounded-xl shadow-md transition-all cursor-pointer"
-                >
-                  Tutup Informasi
-                </button>
-              </div>
-            </motion.div>
-          </div>
+        {isKioskLocked && !isFullscreen && (
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 30 }}
+            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-[#18181b]/95 border-2 border-amber-500 text-zinc-100 px-4 py-2.5 rounded-md shadow-2xl backdrop-blur-md flex items-center gap-3 max-w-lg w-[94%]"
+          >
+            <div className="p-2 rounded bg-amber-500/20 text-amber-400 shrink-0">
+              <Lock className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-black text-amber-300">Mode Kiosk Terkunci</p>
+              <p className="text-[11px] text-slate-300 truncate">Layar penuh tidak aktif. Masuk kembali untuk mengunci tampilan.</p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black rounded text-xs font-black transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Layar Penuh</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleLock}
+                className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded text-xs transition-colors cursor-pointer"
+                title="Buka Kunci PIN"
+              >
+                <KeyRound className="w-4 h-4" />
+              </button>
+            </div>
+          </motion.div>
         )}
       </AnimatePresence>
+
+      {/* KIOSK PIN SECURITY MODAL */}
+      <KioskPinModal
+        isOpen={isPinModalOpen}
+        onClose={() => {
+          setIsPinModalOpen(false);
+          setPendingProtectedAction(null);
+        }}
+        onSuccess={handleUnlockSuccess}
+        title={pinModalTitle}
+        subtitle="Masukkan 4-6 Digit PIN Keamanan Kiosk untuk Melanjutkan"
+      />
+
+      {/* EARLY CHECKOUT MODAL (IZIN PULANG AWAL KBM) */}
+      {earlyCheckoutStudent && (
+        <EarlyCheckoutModal
+          isOpen={isEarlyCheckoutModalOpen}
+          student={earlyCheckoutStudent}
+          gateLocation={gateLocation}
+          isMuted={isMuted}
+          onClose={() => {
+            setIsEarlyCheckoutModalOpen(false);
+            setEarlyCheckoutStudent(null);
+          }}
+          onSuccess={(res) => {
+            refreshLogsAndStats();
+            setActiveOverlay({
+              ...res,
+              scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`
+            });
+            if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+            overlayTimerRef.current = setTimeout(() => {
+              setActiveOverlay(null);
+            }, 3000);
+          }}
+        />
+      )}
 
     </div>
   );

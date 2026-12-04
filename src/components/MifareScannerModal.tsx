@@ -18,6 +18,7 @@ import {
   Briefcase,
   Users
 } from 'lucide-react';
+import { UserAvatar } from './UserAvatar';
 
 interface MifareScannerModalProps {
   isOpen: boolean;
@@ -177,12 +178,16 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
       return;
     }
 
+    const cleanName = (newStudentForm.name || '').trim();
+    const cleanClass = (newStudentForm.class || availableClasses[0] || 'Kelas Umum').trim();
+    const cleanNisn = (newStudentForm.nisn || `00${Math.floor(10000000 + Math.random() * 90000000)}`).trim();
+
     const newStudent: Student = {
       id: `std-${Date.now()}`,
-      name: newStudentForm.name,
-      nisn: newStudentForm.nisn || `00${Math.floor(10000000 + Math.random() * 90000000)}`,
-      class: newStudentForm.class,
-      rfidUid: scannedUid,
+      name: cleanName,
+      nisn: cleanNisn,
+      class: cleanClass,
+      rfidUid: scannedUid.trim(),
       gender: newStudentForm.gender
     };
 
@@ -239,40 +244,40 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-      <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-2xl w-full shadow-2xl space-y-5 text-left text-slate-100 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+      <div className="modal-dialog-container max-w-2xl w-full p-6 space-y-4 text-left text-zinc-100 max-h-[90vh] overflow-y-auto shadow-2xl relative bg-[#18181b] border border-zinc-800 rounded-xl">
         
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center">
-              <CreditCard className="w-6 h-6 animate-pulse" />
+            <div className="w-10 h-10 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
+              <CreditCard className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-black text-white flex items-center gap-2">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <span>Mode Pengenalan Kartu RFID MIFARE</span>
-                <span className="px-2 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] rounded-full uppercase font-bold">
+                <span className="px-2 py-0.5 bg-[#121214] text-emerald-300 border border-zinc-700 text-[10px] rounded uppercase font-semibold font-mono">
                   Siswa & Guru Sinkron
                 </span>
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-zinc-400">
                 Deteksi otomatis kartu MIFARE 13.56 MHz (Siswa & Guru) melalui USB Readers
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 text-slate-400 hover:text-white rounded-full bg-slate-800 cursor-pointer">
+          <button onClick={onClose} className="p-1.5 text-zinc-400 hover:text-white rounded bg-[#121214] hover:bg-zinc-800 border border-zinc-700 transition-colors cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Live Input Field (Auto-focused) */}
-        <form onSubmit={handleFormSubmit} className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+        <form onSubmit={handleFormSubmit} className="bg-[#121214] p-3.5 rounded border border-zinc-800 space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
-              <Wifi className="w-4 h-4 animate-ping text-amber-400" />
+            <label className="text-xs font-semibold text-zinc-300 flex items-center gap-1.5">
+              <Wifi className="w-4 h-4 text-emerald-400" />
               <span>Status Scanner Reader USB RFID MIFARE:</span>
             </label>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-950/40 text-emerald-400 border border-emerald-500/30 font-mono">
               STANDBY / READY
             </span>
           </div>
@@ -284,27 +289,27 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
               value={inputBuffer}
               onChange={(e) => setInputBuffer(e.target.value)}
               placeholder="Tempelkan Kartu MIFARE Siswa/Guru ke reader / ketik UID..."
-              className="w-full bg-slate-900 border border-amber-500/50 rounded-xl py-3 px-4 text-sm font-mono font-bold text-amber-300 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/30"
+              className="w-full bg-[#18181b] border border-zinc-700 rounded py-2 px-3 text-xs font-mono text-emerald-300 focus:outline-none focus:border-emerald-500 placeholder-zinc-500"
               autoFocus
             />
             <button
               type="submit"
-              className="absolute right-2 top-2 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs rounded-lg shadow cursor-pointer"
+              className="absolute right-1.5 top-1.5 px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs rounded transition-colors cursor-pointer"
             >
               Cek UID
             </button>
           </div>
-          <p className="text-[11px] text-slate-400 flex items-center gap-1">
-            <Info className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+          <p className="text-[11px] text-zinc-400 flex items-center gap-1">
+            <Info className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
             <span>Mendukung pembacaan otomatis nomor CSN desimal & HEX ISO 14443A untuk data Siswa maupun Guru.</span>
           </p>
         </form>
 
         {/* SCANNER RESULT SECTION */}
         {scanStatus === 'idle' && (
-          <div className="bg-slate-950/50 border border-dashed border-slate-800 rounded-2xl p-8 text-center space-y-2">
-            <CreditCard className="w-12 h-12 text-slate-600 mx-auto animate-bounce" />
-            <h4 className="font-extrabold text-slate-300">Belum Ada Kartu Ditempelkan</h4>
+          <div className="bg-[#121214] border border-dashed border-zinc-800 rounded p-6 text-center space-y-2">
+            <CreditCard className="w-10 h-10 text-slate-600 mx-auto" />
+            <h4 className="font-semibold text-xs text-slate-300">Belum Ada Kartu Ditempelkan</h4>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
               Silakan tempelkan kartu RFID MIFARE (milik Siswa atau Guru) ke perangkat USB Reader. Sistem akan secara otomatis mengenali data pemilik kartu.
             </p>
@@ -313,40 +318,43 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
         {/* RECOGNIZED CARD RESULT - TEACHER */}
         {scanStatus === 'recognized' && matchedTeacher && (
-          <div className="bg-purple-950/40 border border-purple-500/40 rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-purple-500/30 pb-3">
-              <div className="flex items-center gap-2 text-purple-300 font-black text-sm">
-                <CheckCircle2 className="w-5 h-5 text-purple-400" />
+          <div className="card-container space-y-3 bg-[#18181b] border border-zinc-800">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+              <div className="flex items-center gap-2 text-zinc-200 font-semibold text-xs">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                 <span>KARTU MIFARE TERDAFTAR: GURU / PTK</span>
               </div>
-              <span className="font-mono text-xs font-bold px-2.5 py-1 bg-purple-500/20 text-purple-200 rounded-lg border border-purple-500/30">
+              <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-zinc-800 text-zinc-200 rounded border border-zinc-700">
                 UID: {scannedUid}
               </span>
             </div>
 
-            <div className="flex items-center gap-4">
-              <img
-                src={matchedTeacher.avatarUrl || (matchedTeacher.gender === 'P' ? "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80" : "https://images.unsplash.com/photo-1560250097-0b93528c311a?w=150&auto=format&fit=crop&q=80")}
-                alt={matchedTeacher.name}
-                className="w-16 h-16 rounded-2xl object-cover border-2 border-purple-500/50 shadow-md shrink-0"
+            <div className="flex items-center gap-3">
+              <UserAvatar
+                name={matchedTeacher.name}
+                avatarUrl={matchedTeacher.avatarUrl}
+                gender={matchedTeacher.gender}
+                role="GURU"
+                size="lg"
+                shape="passport"
               />
-              <div className="space-y-1 min-w-0">
+              <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 bg-purple-500/30 text-purple-200 text-[10px] font-black rounded">
+                  <span className="px-1.5 py-0.5 bg-zinc-800 text-zinc-300 text-[10px] font-semibold rounded">
                     GURU / PTK
                   </span>
-                  <h4 className="text-base font-black text-white truncate">{matchedTeacher.name}</h4>
+                  <h4 className="text-sm font-semibold text-white truncate">{matchedTeacher.name}</h4>
                 </div>
-                <p className="text-xs font-semibold text-purple-300">
-                  NIP/NUPTK: <span className="font-mono text-white font-bold">{matchedTeacher.nip || '-'}</span> • Jabatan: <span className="text-white font-bold">{matchedTeacher.position || '-'}</span>
+                <p className="text-xs text-zinc-300">
+                  NIP/NUPTK: <span className="font-mono text-white">{matchedTeacher.nip || '-'}</span> • Jabatan: <span className="text-white">{matchedTeacher.position || '-'}</span>
                 </p>
-                <p className="text-xs text-slate-300">
-                  Gender: <span className="text-white font-bold">{matchedTeacher.gender === 'L' ? 'Laki-Laki' : 'Perempuan'}</span> {matchedTeacher.phone ? `• HP: ${matchedTeacher.phone}` : ''}
+                <p className="text-[11px] text-zinc-400">
+                  Gender: <span className="text-zinc-300">{matchedTeacher.gender === 'L' ? 'Laki-Laki' : 'Perempuan'}</span> {matchedTeacher.phone ? `• HP: ${matchedTeacher.phone}` : ''}
                 </p>
               </div>
             </div>
 
-            <div className="pt-2 flex items-center justify-end gap-2 border-t border-purple-500/20">
+            <div className="pt-2 flex items-center justify-end gap-2 border-t border-zinc-800">
               <button
                 onClick={() => {
                   setScanStatus('idle');
@@ -354,7 +362,7 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                   setMatchedTeacher(null);
                   setTimeout(() => inputRef.current?.focus(), 100);
                 }}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl cursor-pointer"
+                className="px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold rounded border border-zinc-700 transition-colors cursor-pointer"
               >
                 Scan Kartu Lain
               </button>
@@ -364,40 +372,43 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
         {/* RECOGNIZED CARD RESULT - STUDENT */}
         {scanStatus === 'recognized' && matchedStudent && (
-          <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-emerald-500/30 pb-3">
-              <div className="flex items-center gap-2 text-emerald-400 font-black text-sm">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+          <div className="card-container space-y-3 bg-[#18181b] border border-zinc-800">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+              <div className="flex items-center gap-2 text-emerald-400 font-semibold text-xs">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                 <span>KARTU MIFARE TERDAFTAR: SISWA</span>
               </div>
-              <span className="font-mono text-xs font-bold px-2.5 py-1 bg-emerald-500/20 text-emerald-300 rounded-lg border border-emerald-500/30">
+              <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-zinc-800 text-emerald-400 rounded border border-zinc-700">
                 UID: {scannedUid}
               </span>
             </div>
 
-            <div className="flex items-center gap-4">
-              <img
-                src={matchedStudent.avatarUrl || (matchedStudent.gender === 'P' ? "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80" : "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80")}
-                alt={matchedStudent.name}
-                className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-500/50 shadow-md shrink-0"
+            <div className="flex items-center gap-3">
+              <UserAvatar
+                name={matchedStudent.name}
+                avatarUrl={matchedStudent.avatarUrl}
+                gender={matchedStudent.gender}
+                role="SISWA"
+                size="lg"
+                shape="passport"
               />
-              <div className="space-y-1 min-w-0">
+              <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 bg-emerald-500/30 text-emerald-200 text-[10px] font-black rounded">
+                  <span className="px-1.5 py-0.5 bg-zinc-800 text-emerald-400 text-[10px] font-semibold rounded">
                     SISWA
                   </span>
-                  <h4 className="text-base font-black text-white truncate">{matchedStudent.name}</h4>
+                  <h4 className="text-sm font-semibold text-white truncate">{matchedStudent.name}</h4>
                 </div>
-                <p className="text-xs font-semibold text-emerald-300">
-                  NISN: <span className="font-mono text-white font-bold">{matchedStudent.nisn || '-'}</span> • Kelas: <span className="text-white font-bold">{matchedStudent.class}</span>
+                <p className="text-xs text-zinc-300">
+                  NISN: <span className="font-mono text-white">{matchedStudent.nisn || '-'}</span> • Kelas: <span className="text-white font-medium">{matchedStudent.class}</span>
                 </p>
-                <p className="text-xs text-slate-300">
-                  Gender: <span className="text-white font-bold">{matchedStudent.gender === 'L' ? 'Laki-Laki' : 'Perempuan'}</span>
+                <p className="text-[11px] text-zinc-400">
+                  Gender: <span className="text-zinc-300">{matchedStudent.gender === 'L' ? 'Laki-Laki' : 'Perempuan'}</span>
                 </p>
               </div>
             </div>
 
-            <div className="pt-2 flex items-center justify-end gap-2 border-t border-emerald-500/20">
+            <div className="pt-2 flex items-center justify-end gap-2 border-t border-zinc-800">
               <button
                 onClick={() => {
                   setScanStatus('idle');
@@ -405,7 +416,7 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                   setMatchedStudent(null);
                   setTimeout(() => inputRef.current?.focus(), 100);
                 }}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl cursor-pointer"
+                className="px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold rounded border border-zinc-700 transition-colors cursor-pointer"
               >
                 Scan Kartu Lain
               </button>
@@ -415,18 +426,18 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
         {/* UNRECOGNIZED CARD RESULT */}
         {scanStatus === 'unrecognized' && (
-          <div className="bg-amber-950/40 border border-amber-500/40 rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-amber-500/30 pb-3">
-              <div className="flex items-center gap-2 text-amber-400 font-black text-sm">
-                <AlertTriangle className="w-5 h-5 text-amber-400" />
-                <span>KARTU MIFARE BELUM TERDAFTAR!</span>
+          <div className="card-container bg-[#18181b] border border-amber-600/40 space-y-3">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+              <div className="flex items-center gap-2 text-amber-400 font-semibold text-xs">
+                <AlertTriangle className="w-4 h-4 text-amber-400" />
+                <span>KARTU MIFARE BELUM TERDAFTAR</span>
               </div>
-              <span className="font-mono text-xs font-bold px-2.5 py-1 bg-amber-500/20 text-amber-300 rounded-lg border border-amber-500/30">
+              <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-zinc-800 text-amber-300 rounded border border-zinc-700">
                 UID: {scannedUid}
               </span>
             </div>
 
-            <p className="text-xs text-slate-300">
+            <p className="text-xs text-zinc-300">
               Kartu dengan kode UID <strong className="text-amber-300 font-mono">{scannedUid}</strong> belum terhubung ke data Siswa maupun Guru manapun. Pilih tindakan berikut:
             </p>
 
@@ -441,13 +452,13 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                     setSearchAssignTerm('');
                     setSelectedStudentForAssign(null);
                   }}
-                  className="p-3.5 bg-slate-800/90 hover:bg-slate-800 border border-slate-700 hover:border-emerald-500/50 rounded-xl text-left transition-all space-y-1 cursor-pointer"
+                  className="p-3.5 bg-[#121214] hover:bg-zinc-800/80 border border-zinc-800 hover:border-emerald-500/50 rounded-xl text-left transition-all space-y-1 cursor-pointer"
                 >
                   <div className="flex items-center gap-2 text-emerald-400 font-black text-xs">
                     <UserCheck className="w-4 h-4" />
                     <span>Pasangkan ke Siswa Yang Ada</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-zinc-400">
                     Hubungkan kartu ke data siswa yang sudah ada di database.
                   </p>
                 </button>
@@ -460,13 +471,13 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                     setSearchAssignTerm('');
                     setSelectedTeacherForAssign(null);
                   }}
-                  className="p-3.5 bg-slate-800/90 hover:bg-slate-800 border border-slate-700 hover:border-purple-500/50 rounded-xl text-left transition-all space-y-1 cursor-pointer"
+                  className="p-3.5 bg-[#121214] hover:bg-zinc-800/80 border border-zinc-800 hover:border-purple-500/50 rounded-xl text-left transition-all space-y-1 cursor-pointer"
                 >
                   <div className="flex items-center gap-2 text-purple-400 font-black text-xs">
                     <Briefcase className="w-4 h-4" />
                     <span>Pasangkan ke Guru / PTK Yang Ada</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-zinc-400">
                     Hubungkan kartu ke guru atau pegawai yang sudah terdaftar.
                   </p>
                 </button>
@@ -483,13 +494,13 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                       gender: 'L'
                     });
                   }}
-                  className="p-3.5 bg-slate-800/90 hover:bg-slate-800 border border-slate-700 hover:border-blue-500/50 rounded-xl text-left transition-all space-y-1 cursor-pointer"
+                  className="p-3.5 bg-[#121214] hover:bg-zinc-800/80 border border-zinc-800 hover:border-zinc-700 rounded-xl text-left transition-all space-y-1 cursor-pointer"
                 >
-                  <div className="flex items-center gap-2 text-blue-400 font-black text-xs">
+                  <div className="flex items-center gap-2 text-zinc-200 font-black text-xs">
                     <UserPlus className="w-4 h-4" />
                     <span>Daftarkan Siswa Baru</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-zinc-400">
                     Buat akun siswa baru langsung terhubung ke kartu MIFARE ini.
                   </p>
                 </button>
@@ -507,13 +518,13 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                       phone: ''
                     });
                   }}
-                  className="p-3.5 bg-slate-800/90 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/50 rounded-xl text-left transition-all space-y-1 cursor-pointer"
+                  className="p-3.5 bg-[#121214] hover:bg-zinc-800/80 border border-zinc-800 hover:border-zinc-700 rounded-xl text-left transition-all space-y-1 cursor-pointer"
                 >
-                  <div className="flex items-center gap-2 text-amber-400 font-black text-xs">
+                  <div className="flex items-center gap-2 text-zinc-200 font-black text-xs">
                     <GraduationCap className="w-4 h-4" />
                     <span>Daftarkan Guru / PTK Baru</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-zinc-400">
                     Buat data guru/pegawai baru menggunakan kode kartu MIFARE ini.
                   </p>
                 </button>
@@ -522,32 +533,32 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
             {/* SUB-FORM 1: ASSIGN TO EXISTING STUDENT */}
             {assignTargetType === 'student' && (
-              <div className="bg-slate-900 p-4 rounded-xl border border-emerald-500/30 space-y-3">
+              <div className="bg-[#121214] p-4 rounded-xl border border-emerald-500/30 space-y-3">
                 <div className="flex items-center justify-between">
                   <h5 className="text-xs font-black text-emerald-400">Pilih Siswa untuk Kartu [{scannedUid}]:</h5>
                   <button
                     onClick={() => setAssignTargetType(null)}
-                    className="text-[11px] text-slate-400 hover:text-white"
+                    className="text-[11px] text-zinc-400 hover:text-white"
                   >
                     Kembali
                   </button>
                 </div>
                 
                 <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
                     value={searchAssignTerm}
                     onChange={(e) => setSearchAssignTerm(e.target.value)}
                     placeholder="Cari nama, kelas, atau NISN siswa..."
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full bg-[#18181b] border border-zinc-700 rounded-xl pl-9 pr-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-emerald-500"
                     autoFocus
                   />
                 </div>
 
                 <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                   {filteredStudentsForAssign.length === 0 ? (
-                    <p className="text-center py-4 text-xs text-slate-500">Tidak ada siswa yang cocok.</p>
+                    <p className="text-center py-4 text-xs text-zinc-500">Tidak ada siswa yang cocok.</p>
                   ) : (
                     filteredStudentsForAssign.map(std => (
                       <div
@@ -556,14 +567,14 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                         className={`p-2.5 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition-all ${
                           selectedStudentForAssign?.id === std.id
                             ? 'bg-emerald-500/20 border-emerald-500 text-white'
-                            : 'bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-300'
+                            : 'bg-[#18181b] border-zinc-800 hover:border-zinc-700 text-zinc-300'
                         }`}
                       >
                         <div>
                           <p className="font-extrabold text-white">{std.name}</p>
-                          <p className="text-[11px] text-slate-400">Kelas: {std.class} • NISN: {std.nisn || '-'}</p>
+                          <p className="text-[11px] text-zinc-400">Kelas: {std.class} • NISN: {std.nisn || '-'}</p>
                         </div>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400">
                           {std.rfidUid ? `UID: ${std.rfidUid}` : 'Belum Ada RFID'}
                         </span>
                       </div>
@@ -574,7 +585,7 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     onClick={() => setAssignTargetType(null)}
-                    className="px-3 py-1.5 bg-slate-800 text-slate-300 text-xs font-bold rounded-lg cursor-pointer"
+                    className="px-3 py-1.5 bg-zinc-800 text-zinc-300 text-xs font-bold rounded-lg cursor-pointer hover:bg-zinc-700"
                   >
                     Batal
                   </button>
@@ -591,32 +602,32 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
             {/* SUB-FORM 2: ASSIGN TO EXISTING TEACHER */}
             {assignTargetType === 'teacher' && (
-              <div className="bg-slate-900 p-4 rounded-xl border border-purple-500/30 space-y-3">
+              <div className="bg-[#121214] p-4 rounded-xl border border-zinc-700 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h5 className="text-xs font-black text-purple-400">Pilih Guru/PTK untuk Kartu [{scannedUid}]:</h5>
+                  <h5 className="text-xs font-black text-zinc-200">Pilih Guru/PTK untuk Kartu [{scannedUid}]:</h5>
                   <button
                     onClick={() => setAssignTargetType(null)}
-                    className="text-[11px] text-slate-400 hover:text-white"
+                    className="text-[11px] text-zinc-400 hover:text-white"
                   >
                     Kembali
                   </button>
                 </div>
                 
                 <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
                     value={searchAssignTerm}
                     onChange={(e) => setSearchAssignTerm(e.target.value)}
                     placeholder="Cari nama, NIP, atau jabatan guru..."
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-purple-500"
+                    className="w-full bg-[#18181b] border border-zinc-700 rounded-xl pl-9 pr-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-zinc-500"
                     autoFocus
                   />
                 </div>
 
                 <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                   {filteredTeachersForAssign.length === 0 ? (
-                    <p className="text-center py-4 text-xs text-slate-500">Tidak ada guru yang cocok.</p>
+                    <p className="text-center py-4 text-xs text-zinc-500">Tidak ada guru yang cocok.</p>
                   ) : (
                     filteredTeachersForAssign.map(tch => (
                       <div
@@ -624,15 +635,15 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                         onClick={() => setSelectedTeacherForAssign(tch)}
                         className={`p-2.5 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition-all ${
                           selectedTeacherForAssign?.id === tch.id
-                            ? 'bg-purple-500/20 border-purple-500 text-white'
-                            : 'bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-300'
+                            ? 'bg-zinc-700 border-zinc-500 text-white'
+                            : 'bg-[#18181b] border-zinc-800 hover:border-zinc-700 text-zinc-300'
                         }`}
                       >
                         <div>
                           <p className="font-extrabold text-white">{tch.name}</p>
-                          <p className="text-[11px] text-slate-400">{tch.position} • NIP: {tch.nip || '-'}</p>
+                          <p className="text-[11px] text-zinc-400">{tch.position} • NIP: {tch.nip || '-'}</p>
                         </div>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400">
                           {tch.rfidUid ? `UID: ${tch.rfidUid}` : 'Belum Ada RFID'}
                         </span>
                       </div>
@@ -643,14 +654,14 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     onClick={() => setAssignTargetType(null)}
-                    className="px-3 py-1.5 bg-slate-800 text-slate-300 text-xs font-bold rounded-lg cursor-pointer"
+                    className="px-3 py-1.5 bg-zinc-800 text-zinc-300 text-xs font-bold rounded-lg cursor-pointer hover:bg-zinc-700"
                   >
                     Batal
                   </button>
                   <button
                     onClick={handleAssignToExistingTeacher}
                     disabled={!selectedTeacherForAssign}
-                    className="px-4 py-1.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-black rounded-lg disabled:opacity-50 cursor-pointer shadow"
+                    className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-lg disabled:opacity-50 cursor-pointer shadow"
                   >
                     Pasangkan Kartu ke Guru
                   </button>
@@ -660,13 +671,13 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
             {/* SUB-FORM 3: CREATE NEW STUDENT */}
             {createTargetType === 'student' && (
-              <form onSubmit={handleCreateNewStudentWithCard} className="bg-slate-900 p-4 rounded-xl border border-blue-500/30 space-y-3">
+              <form onSubmit={handleCreateNewStudentWithCard} className="bg-[#121214] p-4 rounded-xl border border-zinc-700 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h5 className="text-xs font-black text-blue-400">Pendaftaran Siswa Baru dengan RFID [{scannedUid}]:</h5>
+                  <h5 className="text-xs font-black text-zinc-200">Pendaftaran Siswa Baru dengan RFID [{scannedUid}]:</h5>
                   <button
                     type="button"
                     onClick={() => setCreateTargetType(null)}
-                    className="text-[11px] text-slate-400 hover:text-white"
+                    className="text-[11px] text-zinc-400 hover:text-white"
                   >
                     Kembali
                   </button>
@@ -674,12 +685,12 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">Nama Lengkap *</label>
+                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">Nama Lengkap *</label>
                     <input
                       type="text"
                       value={newStudentForm.name}
                       onChange={(e) => setNewStudentForm({ ...newStudentForm, name: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs font-bold text-white"
+                      className="w-full bg-[#18181b] border border-zinc-700 rounded-lg p-2 text-xs font-bold text-white focus:outline-none focus:border-zinc-500"
                       placeholder="e.g. Ahmad Rizky"
                       required
                       autoFocus
@@ -687,22 +698,22 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">NISN</label>
+                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">NISN</label>
                     <input
                       type="text"
                       value={newStudentForm.nisn}
                       onChange={(e) => setNewStudentForm({ ...newStudentForm, nisn: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs font-mono font-bold text-white"
+                      className="w-full bg-[#18181b] border border-zinc-700 rounded-lg p-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-zinc-500"
                       placeholder="e.g. 0068492011"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">Kelas *</label>
+                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">Kelas *</label>
                     <select
                       value={newStudentForm.class}
                       onChange={(e) => setNewStudentForm({ ...newStudentForm, class: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs font-bold text-white"
+                      className="w-full bg-[#18181b] border border-zinc-700 rounded-lg p-2 text-xs font-bold text-white focus:outline-none focus:border-zinc-500"
                     >
                       {availableClasses.map(cls => (
                         <option key={cls} value={cls}>{cls}</option>
@@ -715,13 +726,13 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setCreateTargetType(null)}
-                    className="px-3 py-1.5 bg-slate-800 text-slate-300 text-xs font-bold rounded-lg cursor-pointer"
+                    className="px-3 py-1.5 bg-zinc-800 text-zinc-300 text-xs font-bold rounded-lg cursor-pointer hover:bg-zinc-700"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-black rounded-lg shadow cursor-pointer"
+                    className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-lg shadow cursor-pointer"
                   >
                     Simpan Siswa Baru
                   </button>
@@ -731,13 +742,13 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
             {/* SUB-FORM 4: CREATE NEW TEACHER */}
             {createTargetType === 'teacher' && (
-              <form onSubmit={handleCreateNewTeacherWithCard} className="bg-slate-900 p-4 rounded-xl border border-amber-500/30 space-y-3">
+              <form onSubmit={handleCreateNewTeacherWithCard} className="bg-[#18181b] p-4 rounded-xl border border-zinc-700 space-y-3">
                 <div className="flex items-center justify-between">
                   <h5 className="text-xs font-black text-amber-400">Pendaftaran Guru / PTK Baru dengan RFID [{scannedUid}]:</h5>
                   <button
                     type="button"
                     onClick={() => setCreateTargetType(null)}
-                    className="text-[11px] text-slate-400 hover:text-white"
+                    className="text-[11px] text-zinc-400 hover:text-white"
                   >
                     Kembali
                   </button>
@@ -745,12 +756,12 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">Nama Lengkap & Gelar *</label>
+                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">Nama Lengkap & Gelar *</label>
                     <input
                       type="text"
                       value={newTeacherForm.name}
                       onChange={(e) => setNewTeacherForm({ ...newTeacherForm, name: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs font-bold text-white"
+                      className="w-full bg-[#121214] border border-zinc-700 rounded-lg p-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
                       placeholder="e.g. Dra. Hj. Siti Aminah, M.Pd"
                       required
                       autoFocus
@@ -758,23 +769,23 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">NIP / NUPTK</label>
+                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">NIP / NUPTK</label>
                     <input
                       type="text"
                       value={newTeacherForm.nip}
                       onChange={(e) => setNewTeacherForm({ ...newTeacherForm, nip: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs font-mono font-bold text-white"
+                      className="w-full bg-[#121214] border border-zinc-700 rounded-lg p-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
                       placeholder="e.g. 197805122005011002"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">Jabatan / Mapel *</label>
+                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">Jabatan / Mapel *</label>
                     <input
                       type="text"
                       value={newTeacherForm.position}
                       onChange={(e) => setNewTeacherForm({ ...newTeacherForm, position: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs font-bold text-white"
+                      className="w-full bg-[#121214] border border-zinc-700 rounded-lg p-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
                       placeholder="e.g. Guru Matematika"
                       required
                     />
@@ -785,13 +796,13 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setCreateTargetType(null)}
-                    className="px-3 py-1.5 bg-slate-800 text-slate-300 text-xs font-bold rounded-lg cursor-pointer"
+                    className="px-3 py-1.5 bg-zinc-800 text-zinc-300 text-xs font-bold rounded-lg border border-zinc-700 cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-1.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-black rounded-lg shadow cursor-pointer"
+                    className="px-4 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white text-xs font-bold rounded-lg shadow cursor-pointer"
                   >
                     Simpan Guru Baru
                   </button>
