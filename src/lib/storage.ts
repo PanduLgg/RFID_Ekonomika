@@ -3077,6 +3077,21 @@ export class AttendanceStorage {
     };
   }
 
+  // Helper to determine gender-based teacher salutation ('Bapak' / 'Ibu' / direct name)
+  static getTeacherSalutation(teacher?: { gender?: string } | null): string {
+    if (!teacher || !teacher.gender) return '';
+    const g = teacher.gender.trim().toUpperCase();
+    if (g === 'L' || g === 'LAKI-LAKI') return 'Bapak';
+    if (g === 'P' || g === 'PEREMPUAN') return 'Ibu';
+    return '';
+  }
+
+  static formatTeacherNameWithTitle(teacher?: { name: string; gender?: string } | null): string {
+    if (!teacher) return '';
+    const salutation = AttendanceStorage.getTeacherSalutation(teacher);
+    return salutation ? `${salutation} ${teacher.name}` : teacher.name;
+  }
+
   // --- CORE ATTENDANCE TAP PROCESSING ENGINE ---
   static processRfidTap(rfidUidClean: string, gateLocation: GateLocation): AttendanceAttemptResult {
     const cleanUid = rfidUidClean.trim().toUpperCase();
@@ -3115,22 +3130,39 @@ export class AttendanceStorage {
         }
       }
 
-      // Teacher Attendance Type & Indefinite Check-In/Check-Out:
-      // Guru fleksibel tanpa batas: pemindaian dilakukan secara bergantian (Masuk -> Pulang -> Masuk -> Pulang)
-      // tanpa batasan jam operasional kiosk dan tanpa predikat terlambat atau tepat waktu.
+      // Teacher Attendance Type & Daily Flow Enforcement:
+      // 1. Cek riwayat presensi guru pada hari ini
       const todayRecords = records
         .filter(r => r.teacherId === teacher.id && r.dateFormatted === todayStr)
         .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-      
-      const lastRecord = todayRecords[todayRecords.length - 1];
-      const type: AttendanceType = (!lastRecord || lastRecord.type === 'PULANG') ? 'MASUK' : 'PULANG';
+
+      const todayEntry = todayRecords.find(r => r.type === 'MASUK');
+      const todayExit = todayRecords.find(r => r.type === 'PULANG');
+      const teacherDisplayName = formatTeacherNameWithTitle(teacher);
+
+      // KASUS 1: Guru sudah absen MASUK dan sudah absen PULANG hari ini -> TOLAK (hari ini sudah lengkap)
+      if (todayEntry && todayExit) {
+        return {
+          success: false,
+          userType: 'TEACHER',
+          teacher,
+          rfidUid: cleanUid,
+          scanTime,
+          reason: 'ALREADY_COMPLETED_TODAY',
+          message: `Presensi Ditolak: ${teacherDisplayName} sudah melakukan presensi Masuk (${todayEntry.timeFormatted}) dan Pulang (${todayExit.timeFormatted}) hari ini.`
+        };
+      }
+
+      // KASUS 2: Guru sudah absen MASUK hari ini -> HANYA BISA ABSEN PULANG
+      // KASUS 3: Guru belum absen MASUK hari ini -> ABSEN MASUK (Tap pertama hari ini)
+      const type: AttendanceType = todayEntry ? 'PULANG' : 'MASUK';
       const status: AttendanceStatus = 'HADIR';
 
       let workDurationMinutes: number | undefined = undefined;
       let notes: string | undefined = undefined;
 
-      if (type === 'PULANG' && lastRecord && lastRecord.type === 'MASUK') {
-        const entryTimeMs = new Date(lastRecord.timestamp).getTime();
+      if (type === 'PULANG' && todayEntry) {
+        const entryTimeMs = new Date(todayEntry.timestamp).getTime();
         const diffMins = Math.max(1, Math.round((now.getTime() - entryTimeMs) / 60000));
         workDurationMinutes = diffMins;
         const durHours = Math.floor(diffMins / 60);
@@ -3197,8 +3229,8 @@ export class AttendanceStorage {
 
       const durStr = workDurationMinutes ? `${Math.floor(workDurationMinutes / 60)} jam ${workDurationMinutes % 60} menit` : '';
       const message = type === 'MASUK'
-        ? `Presensi Masuk Berhasil: Selamat datang dan selamat bertugas, ${teacher.name} (${teacher.position}).`
-        : `Presensi Pulang Berhasil: Terima kasih atas dedikasi Anda, ${teacher.name} (${teacher.position}). Durasi kerja: ${durStr || '-'}.`;
+        ? `Presensi Masuk Berhasil: Selamat datang dan selamat bertugas, ${teacherDisplayName} (${teacher.position}).`
+        : `Presensi Pulang Berhasil: Terima kasih atas dedikasi Anda, ${teacherDisplayName} (${teacher.position}). Durasi kerja: ${durStr || '-'}.`;
 
       return {
         success: true,
@@ -5061,5 +5093,14 @@ export class AttendanceStorage {
     safeStorageSet(STORAGE_KEYS.THEME, theme);
     this.broadcastSync('THEME_CHANGED', theme);
   }
+}
+
+// Standalone exports for convenient imports across components
+export function getTeacherSalutation(teacher?: { gender?: string } | null): string {
+  return AttendanceStorage.getTeacherSalutation(teacher);
+}
+
+export function formatTeacherNameWithTitle(teacher?: { name: string; gender?: string } | null): string {
+  return AttendanceStorage.formatTeacherNameWithTitle(teacher);
 }
 

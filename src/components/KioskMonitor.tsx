@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { GateLocation, SchoolSchedule, AttendanceAttemptResult, AttendanceRecord, AttendanceStats, Role, Student, Teacher } from '../types';
-import { AttendanceStorage } from '../lib/storage';
+import { AttendanceStorage, formatTeacherNameWithTitle } from '../lib/storage';
 import { soundEngine } from '../lib/audio';
 import { SchoolLogo } from './SchoolLogo';
 import { MARQUEE_THEMES_CONFIG } from '../data/holidayGreetings';
@@ -920,10 +920,11 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       if (!isMuted) {
         if (result.userType === 'TEACHER' && result.teacher) {
           soundEngine.playSuccess();
+          const displayNameWithTitle = formatTeacherNameWithTitle(result.teacher);
           if (result.type === 'PULANG' || result.record?.type === 'PULANG') {
-            soundEngine.speakText(`Terima kasih Bapak Ibu ${result.teacher.name}. Selamat beristirahat.`);
+            soundEngine.speakText(`Terima kasih ${displayNameWithTitle}. Selamat beristirahat.`);
           } else {
-            soundEngine.speakText(`Selamat bertugas, Bapak Ibu ${result.teacher.name}. Presensi masuk berhasil.`);
+            soundEngine.speakText(`Selamat bertugas, ${displayNameWithTitle}. Presensi masuk berhasil.`);
           }
         } else {
           if (result.status === 'TERLAMBAT') {
@@ -953,6 +954,9 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         soundEngine.playError();
         if (result.reason === 'COOLDOWN_ACTIVE') {
           soundEngine.speakText(`Presensi Ditolak. Mohon tunggu beberapa detik sebelum tap ulang.`);
+        } else if (result.reason === 'ALREADY_COMPLETED_TODAY') {
+          const displayNameWithTitle = result.teacher ? formatTeacherNameWithTitle(result.teacher) : (result.student?.name || '');
+          soundEngine.speakText(`Presensi Ditolak. Presensi ${displayNameWithTitle} hari ini sudah lengkap, sudah absen masuk dan absen pulang.`);
         } else if (result.reason === 'ALREADY_CHECKED_IN') {
           soundEngine.speakText(`Presensi Ditolak. Sudah tercatat absen masuk hari ini.`);
         } else if (result.reason === 'ALREADY_CHECKED_OUT') {
@@ -1882,19 +1886,24 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                       {/* Main Full Name - High Contrast Deep Slate Heading (1.25rem semibold) */}
                       <div className="space-y-1.5">
                         <h3 className="text-[1.25rem] sm:text-[1.375rem] font-semibold text-slate-950 leading-snug tracking-tight break-words whitespace-normal">
-                          {activeOverlay.teacher?.name || 
-                           activeOverlay.student?.name || 
-                           (activeOverlay.reason === 'UNREGISTERED_CARD' 
-                             ? 'Kartu RFID Belum Terdaftar' 
-                             : activeOverlay.reason === 'OUTSIDE_HOURS' 
-                             ? 'Mesin Terkunci' 
-                             : 'Presensi Ditolak')}
+                          {activeOverlay.teacher 
+                            ? formatTeacherNameWithTitle(activeOverlay.teacher)
+                            : activeOverlay.student?.name || 
+                            (activeOverlay.reason === 'UNREGISTERED_CARD' 
+                              ? 'Kartu RFID Belum Terdaftar' 
+                              : activeOverlay.reason === 'OUTSIDE_HOURS' 
+                              ? 'Mesin Terkunci' 
+                              : activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
+                              ? 'Presensi Hari Ini Sudah Lengkap'
+                              : 'Presensi Ditolak')}
                         </h3>
 
                         {/* Full Descriptive Message / Reason Explanation */}
                         <p className="text-slate-700 text-xs sm:text-sm font-medium leading-relaxed break-words whitespace-normal max-w-2xl">
                           {activeOverlay.reason === 'UNREGISTERED_CARD'
                             ? `Kartu RFID dengan nomor UID [${activeOverlay.rfidUid || '-'}] belum terdaftar dalam sistem sekolah. Silakan daftarkan kartu ini melalui menu Master Siswa atau Master Guru.`
+                            : activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
+                            ? (activeOverlay.message || 'Presensi Anda hari ini sudah lengkap (Sudah Absen Masuk & Pulang). Silakan tap kartu kembali pada hari kerja berikutnya.')
                             : activeOverlay.reason === 'COOLDOWN_ACTIVE'
                             ? `Kartu baru saja dipindai. Mohon tunggu beberapa detik sebelum memindai ulang untuk mencegah pencatatan ganda.`
                             : activeOverlay.reason === 'OUTSIDE_HOURS'
