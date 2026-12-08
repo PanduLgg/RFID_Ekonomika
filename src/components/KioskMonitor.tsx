@@ -2325,7 +2325,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                   <div className="flex items-center gap-1.5 mr-2">
                     <Activity className="w-4 h-4 text-emerald-400" />
                     <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm">
-                      {isKioskClosed ? 'Rekap Absensi Hari Ini' : 'Feed Absensi & Urutan Kedatangan'}
+                      {isKioskClosed ? 'Feed Riwayat Absensi Hari Ini' : 'Feed Absensi & Urutan Kedatangan'}
                     </h3>
                   </div>
 
@@ -2429,11 +2429,39 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                             : (log.studentId ? studentRankMap.get(log.studentId) : undefined))
                         : undefined;
 
+                      // Accurate badge text and styling based on entry/exit type & status
+                      let badgeText = 'MASUK';
+                      let badgeStyle = 'bg-emerald-100 text-emerald-800 border border-emerald-300';
+
+                      if (isEntry) {
+                        if (log.status === 'TERLAMBAT') {
+                          badgeText = 'TERLAMBAT';
+                          badgeStyle = 'bg-amber-100 text-amber-800 border border-amber-300';
+                        } else if (log.status === 'TEPAT_WAKTU') {
+                          badgeText = 'TEPAT WAKTU';
+                          badgeStyle = 'bg-emerald-100 text-emerald-800 border border-emerald-300';
+                        } else {
+                          badgeText = isTeacher ? 'MASUK' : 'HADIR';
+                          badgeStyle = 'bg-emerald-100 text-emerald-800 border border-emerald-300';
+                        }
+                      } else if (log.type === 'PULANG') {
+                        if (log.status === 'PULANG_CEPAT') {
+                          badgeText = 'PULANG AWAL';
+                          badgeStyle = 'bg-amber-100 text-amber-800 border border-amber-300';
+                        } else {
+                          badgeText = 'PULANG';
+                          badgeStyle = 'bg-slate-200 text-slate-800 border border-slate-300';
+                        }
+                      } else {
+                        badgeText = log.status || 'HADIR';
+                        badgeStyle = 'bg-zinc-200 text-zinc-800 border border-zinc-300';
+                      }
+
                       return (
                         <div
                           key={log.id}
                           onClick={() => handlePreviewLog(log)}
-                          title={`Klik untuk melihat detail presensi ${displayName}`}
+                          title={`Klik untuk melihat detail: ${displayName} • ${isEntry ? 'Presensi Masuk' : 'Presensi Pulang'} (${log.timeFormatted})`}
                           className={`p-2 border rounded-lg flex items-center gap-2 transition-all shadow-xs relative cursor-pointer hover:scale-[1.03] hover:shadow-md ${
                             isLatestTapped && activeOverlay
                               ? 'ring-2 ring-emerald-500 scale-[1.02] shadow-sm bg-emerald-50/50 border-emerald-400'
@@ -2476,14 +2504,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                               <span className="text-[9px] font-mono text-slate-600 font-bold leading-none shrink-0">
                                 {log.timeFormatted}
                               </span>
-                              <span className={`px-1 py-0.2 text-[8px] font-black uppercase rounded shrink-0 leading-tight ${
-                                log.status === 'TEPAT_WAKTU'
-                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                  : log.status === 'TERLAMBAT'
-                                  ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                                  : 'bg-zinc-200 text-zinc-800 border border-zinc-300'
-                              }`}>
-                                {log.status === 'TEPAT_WAKTU' ? 'TEPAT WAKTU' : log.status === 'TERLAMBAT' ? 'TERLAMBAT' : log.status === 'PULANG_CEPAT' ? 'PULANG AWAL' : 'PULANG'}
+                              <span className={`px-1 py-0.2 text-[8px] font-black uppercase rounded shrink-0 leading-tight ${badgeStyle}`}>
+                                {badgeText}
                               </span>
                             </div>
 
