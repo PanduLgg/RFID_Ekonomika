@@ -833,17 +833,50 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     };
   }, [keystrokeBuffer, gateLocation, schedule, isMuted, isKioskClosed, isKioskLocked, isPinModalOpen, isDbInfoModalOpen, isMobileKioskMenuOpen]);
 
-  // Execute Tap Processing
+  // Execute Tap Processing with Hierarchical Priority (1. Unregistered Card -> 2. Teacher 24/7 -> 3. Student Hours)
   const handleRfidCardTap = (rfidUid: string) => {
     const cleanUid = rfidUid.trim().toUpperCase();
+    
     // Check both local map and live storage for robust detection of teachers & employees
     const liveTeachers = AttendanceStorage.getTeachers();
     const liveTeacher = liveTeachers.find(t => t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid);
-    const isTeacher = Boolean(liveTeacher || teacherMap.has(cleanUid));
+    const teacher = liveTeacher || teacherMap.get(cleanUid);
+    const isTeacher = Boolean(teacher);
 
-    // Jika sistem absensi berada di luar jam operasional siswa, tolak kartu siswa,
-    // TETAPI izinkan guru/tenaga pendidik memindai kartu kapan saja tanpa batas jam!
-    if (isKioskClosed && !isTeacher) {
+    // Also check student database
+    const liveStudents = AttendanceStorage.getStudents();
+    const liveStudent = liveStudents.find(s => s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid);
+    const student = liveStudent || studentMap.get(cleanUid);
+    const isStudent = Boolean(student);
+
+    // PRIORITAS 1: KARTU TIDAK DIKENAL / BELUM TERDAFTAR
+    // Selalu prioritaskan peringatan kartu tidak terdaftar sebelum mengevaluasi status mesin terkunci
+    if (!isTeacher && !isStudent) {
+      if (!isMuted) {
+        soundEngine.playError();
+        soundEngine.speakText('Presensi Ditolak. Kartu RFID belum terdaftar di sistem.');
+      }
+      if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+      setActiveOverlay({
+        success: false,
+        message: 'Presensi Ditolak: Kartu RFID Belum Terdaftar di Sistem',
+        reason: 'UNREGISTERED_CARD',
+        rfidUid: cleanUid,
+        scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
+      });
+      // Tampilkan pesan singkat penolakan kartu tidak dikenal lalu langsung kembali siaga
+      overlayTimerRef.current = setTimeout(() => {
+        setActiveOverlay(null);
+      }, 2500);
+      return;
+    }
+
+    // PRIORITAS 2: GURU / TENAGA PENDIDIK
+    // Guru memiliki akses fleksibel 24 jam tanpa batasan jam operasional kiosk (langsung ke processRfidTap di bawah)
+
+    // PRIORITAS 3: SISWA DI LUAR JAM OPERASIONAL
+    // Hanya berlaku untuk kartu yang sudah terbukti milik siswa terdaftar
+    if (isStudent && isKioskClosed) {
       if (!isMuted) {
         soundEngine.playWarning();
         soundEngine.speakText('Perhatian, Mesin Terkunci. Silakan Pindai Kartu pada Jam Operasional.');
@@ -853,7 +886,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         success: false,
         message: 'Mesin Terkunci. Silakan Pindai Kartu pada Jam Operasional',
         reason: 'OUTSIDE_HOURS',
-        rfidUid,
+        student,
+        rfidUid: cleanUid,
         scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
       });
       overlayTimerRef.current = setTimeout(() => {
