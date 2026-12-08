@@ -648,22 +648,31 @@ export const exportTeacherAttendanceToExcel = (
       ? (items as PairedDailyAttendance[]) 
       : pairAttendanceRecords(items as AttendanceRecord[], 'TEACHER');
 
-    const excelData = pairedList.map((rec, idx) => ({
-      'No': idx + 1,
-      'Tanggal': formatToDDMMYYYY(rec.dateFormatted),
-      'NIP / NUPTK': rec.nip || '-',
-      'Nama Guru / PTK': rec.teacherName || '-',
-      'Jabatan / Mata Pelajaran': rec.teacherPosition || '-',
-      'Tap Masuk (Waktu)': rec.entryTime,
-      'Status Masuk': rec.entryStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : rec.entryStatus === 'TERLAMBAT' ? `Terlambat (+${rec.lateMinutes || 0}m)` : rec.entryStatus === 'BELUM_HADIR' ? 'Belum Masuk' : rec.entryStatus,
-      'Pintu Masuk': rec.entryGate,
-      'Tap Pulang (Waktu)': rec.exitTime,
-      'Pintu Pulang': rec.exitGate,
-      'Status Presensi': rec.summaryStatus,
-      'Keterangan': rec.notes || '-',
-      'RFID UID': rec.rfidUid,
-      'Metode': rec.isManualOverride ? 'Manual' : 'RFID Tap Otomatis'
-    }));
+    const excelData = pairedList.map((rec, idx) => {
+      const durHours = rec.workDurationMinutes ? Math.floor(rec.workDurationMinutes / 60) : 0;
+      const durMins = rec.workDurationMinutes ? rec.workDurationMinutes % 60 : 0;
+      const durText = rec.workDurationMinutes 
+        ? `${durHours > 0 ? `${durHours} jam ` : ''}${durMins} menit`
+        : (rec.exitTime && rec.exitTime !== 'Belum Pulang' ? '-' : 'Masih Bertugas');
+
+      return {
+        'No': idx + 1,
+        'Tanggal': formatToDDMMYYYY(rec.dateFormatted),
+        'NIP / NUPTK': rec.nip || '-',
+        'Nama Guru / PTK': rec.teacherName || '-',
+        'Jabatan / Mata Pelajaran': rec.teacherPosition || '-',
+        'Tap Masuk (Waktu)': rec.entryTime,
+        'Status Masuk': rec.entryStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : rec.entryStatus === 'TERLAMBAT' ? `Terlambat (+${rec.lateMinutes || 0}m)` : rec.entryStatus === 'BELUM_HADIR' ? 'Belum Masuk' : rec.entryStatus,
+        'Pintu Masuk': rec.entryGate,
+        'Tap Pulang (Waktu)': rec.exitTime,
+        'Pintu Pulang': rec.exitGate,
+        'Durasi Kerja': durText,
+        'Status Presensi': rec.summaryStatus,
+        'Keterangan': rec.notes || '-',
+        'RFID UID': rec.rfidUid,
+        'Metode': rec.isManualOverride ? 'Manual' : 'RFID Tap Otomatis'
+      };
+    });
 
     const worksheet = XLSX.utils.json_to_sheet(excelData);
     worksheet['!cols'] = [
@@ -677,9 +686,10 @@ export const exportTeacherAttendanceToExcel = (
       { wch: 15 }, // Pintu Masuk
       { wch: 20 }, // Tap Pulang (Waktu)
       { wch: 15 }, // Pintu Pulang
+      { wch: 18 }, // Durasi Kerja
       { wch: 22 }, // Status Presensi
       { wch: 25 }, // Keterangan
-      { wch: 15 }, // RFID UID
+      { wch: 18 }, // RFID UID
       { wch: 20 }  // Metode
     ];
 
@@ -875,26 +885,36 @@ export const exportTeacherAttendanceToCSV = (
       'Pintu Masuk',
       'Tap Pulang',
       'Pintu Pulang',
+      'Durasi Kerja',
       'Status Presensi',
       'Keterangan',
       'RFID UID'
     ];
 
-    const rows = pairedList.map((rec, idx) => [
-      idx + 1,
-      `"${formatToDDMMYYYY(rec.dateFormatted)}"`,
-      `"${rec.nip || '-'}"`,
-      `"${rec.teacherName || '-'}"`,
-      `"${rec.teacherPosition || '-'}"`,
-      `"${rec.entryTime}"`,
-      `"${rec.entryStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : rec.entryStatus === 'TERLAMBAT' ? `Terlambat (+${rec.lateMinutes || 0}m)` : rec.entryStatus}"`,
-      `"${rec.entryGate}"`,
-      `"${rec.exitTime}"`,
-      `"${rec.exitGate}"`,
-      `"${rec.summaryStatus}"`,
-      `"${rec.notes || '-'}"`,
-      `"${rec.rfidUid}"`
-    ]);
+    const rows = pairedList.map((rec, idx) => {
+      const durHours = rec.workDurationMinutes ? Math.floor(rec.workDurationMinutes / 60) : 0;
+      const durMins = rec.workDurationMinutes ? rec.workDurationMinutes % 60 : 0;
+      const durText = rec.workDurationMinutes 
+        ? `${durHours > 0 ? `${durHours} jam ` : ''}${durMins} menit`
+        : (rec.exitTime && rec.exitTime !== 'Belum Pulang' ? '-' : 'Masih Bertugas');
+
+      return [
+        idx + 1,
+        `"${formatToDDMMYYYY(rec.dateFormatted)}"`,
+        `"${rec.nip || '-'}"`,
+        `"${rec.teacherName || '-'}"`,
+        `"${rec.teacherPosition || '-'}"`,
+        `"${rec.entryTime}"`,
+        `"${rec.entryStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : rec.entryStatus === 'TERLAMBAT' ? `Terlambat (+${rec.lateMinutes || 0}m)` : rec.entryStatus}"`,
+        `"${rec.entryGate}"`,
+        `"${rec.exitTime}"`,
+        `"${rec.exitGate}"`,
+        `"${durText}"`,
+        `"${rec.summaryStatus}"`,
+        `"${rec.notes || '-'}"`,
+        `"${rec.rfidUid}"`
+      ];
+    });
 
     csvContent += [headers.map(h => `"${h}"`).join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
   }

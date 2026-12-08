@@ -3093,7 +3093,7 @@ export class AttendanceStorage {
     const gateName = gateLocation === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang';
 
     // 1. Check if UID belongs to a TEACHER
-    const teacher = teachers.find(t => t.rfidUid.trim().toUpperCase() === cleanUid);
+    const teacher = teachers.find(t => t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid);
     if (teacher) {
       // Teacher cooldown check
       const recentRecordsForTeacher = records.filter(r => r.teacherId === teacher.id);
@@ -3219,7 +3219,7 @@ export class AttendanceStorage {
     }
 
     // 2. Check if UID belongs to a STUDENT
-    const student = students.find(s => s.rfidUid.trim().toUpperCase() === cleanUid);
+    const student = students.find(s => s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid);
     if (!student) {
       return {
         success: false,
