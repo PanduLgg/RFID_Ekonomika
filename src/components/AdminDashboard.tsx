@@ -14,6 +14,7 @@ import {
   ExportFilterMeta, 
   calculateAverageTime 
 } from '../lib/exportUtils';
+import { hasPermission, TAB_PERMISSION_MAP, ROUTE_PERMISSION_MAP, PermissionKey } from '../lib/permissions';
 import { processAndCompressImage } from '../lib/imageUtils';
 import { MifareScannerModal } from './MifareScannerModal';
 import { BulkImportModal } from './BulkImportModal';
@@ -43,6 +44,7 @@ import {
 } from '../data/holidayGreetings';
 import { 
   ShieldCheck, 
+  ShieldAlert,
   Users, 
   Clock, 
   Download, 
@@ -59,10 +61,8 @@ import {
   CheckCircle2, 
   AlertTriangle, 
   Sliders, 
-  Sparkles,
   Radio,
   Activity,
-  Cpu,
   FileSpreadsheet,
   Megaphone,
   Monitor,
@@ -107,7 +107,6 @@ import {
   Moon,
   Sun,
   Flag,
-  Zap,
   Check,
   ChevronUp,
   TrendingDown,
@@ -128,6 +127,8 @@ import {
   ArrowUpRight
 } from 'lucide-react';
 import { SchoolLogo } from './SchoolLogo';
+import { Sidebar } from './Sidebar';
+import { getTabFromPath, getPathFromTab, SIDEBAR_MENU_ITEMS } from '../config/sidebarMenu';
 
 export interface PeriodicStudentSummary {
   studentId: string;
@@ -152,7 +153,7 @@ interface AdminDashboardProps {
   setSchedule: (sch: SchoolSchedule) => void;
   onOpenCardPairing: (student: Student) => void;
   onOpenKioskMode?: () => void;
-  currentUser?: { username: string; role: Role; name: string } | null;
+  currentUser?: { username: string; role: Role; name: string; permissions?: string[]; allowedFeatures?: string[] } | null;
   onLogout?: () => void;
   onOpenManualCheckin?: () => void;
   onOpenOfflineModal?: () => void;
@@ -180,47 +181,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'students' | 'teachers' | 'classes' | 'schedule' | 'reports' | 'late_reports' | 'teacher_reports' | 'alumni_archive' | 'leaderboard' | 'announcements' | 'backup' | 'users' | 'monthly_matrix' | 'teacher_leaderboard' | 'rfid_simulator'>(() => {
+  type AdminTab = 'overview' | 'students' | 'teachers' | 'classes' | 'schedule' | 'reports' | 'late_reports' | 'teacher_reports' | 'alumni_archive' | 'leaderboard' | 'announcements' | 'backup' | 'users' | 'monthly_matrix' | 'teacher_leaderboard' | 'rfid_simulator';
+
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => {
     if (typeof window !== 'undefined') {
-      const path = window.location.pathname;
-      if (path === '/siswa') return 'students';
-      if (path === '/guru') return 'teachers';
-      if (path === '/kelas') return 'classes';
-      if (path === '/alumni') return 'alumni_archive';
-      if (path === '/laporan') return 'reports';
-      if (path === '/matriks-bulanan') return 'monthly_matrix';
-      if (path === '/laporan/keterlambatan') return 'late_reports';
-      if (path === '/laporan/guru') return 'teacher_reports';
-      if (path === '/backup') return 'backup';
-      if (path === '/peringkat-siswa') return 'leaderboard';
-      if (path === '/riwayat-guru') return 'teacher_leaderboard';
-      if (path === '/pengguna') return 'users';
-      if (path === '/pengaturan') return 'schedule';
-      if (path === '/pengumuman') return 'announcements';
-      if (path === '/simulator') return 'rfid_simulator';
+      return getTabFromPath(window.location.pathname, 'overview') as AdminTab;
     }
     return 'overview';
   });
 
   // Synchronize active tab with URL changes
   useEffect(() => {
-    const path = location.pathname;
-    if (path === '/siswa' && activeTab !== 'students') setActiveTab('students');
-    else if (path === '/guru' && activeTab !== 'teachers') setActiveTab('teachers');
-    else if (path === '/kelas' && activeTab !== 'classes') setActiveTab('classes');
-    else if (path === '/alumni' && activeTab !== 'alumni_archive') setActiveTab('alumni_archive');
-    else if (path === '/laporan' && activeTab !== 'reports') setActiveTab('reports');
-    else if (path === '/matriks-bulanan' && activeTab !== 'monthly_matrix') setActiveTab('monthly_matrix');
-    else if (path === '/laporan/keterlambatan' && activeTab !== 'late_reports') setActiveTab('late_reports');
-    else if (path === '/laporan/guru' && activeTab !== 'teacher_reports') setActiveTab('teacher_reports');
-    else if (path === '/backup' && activeTab !== 'backup') setActiveTab('backup');
-    else if (path === '/peringkat-siswa' && activeTab !== 'leaderboard') setActiveTab('leaderboard');
-    else if (path === '/riwayat-guru' && activeTab !== 'teacher_leaderboard') setActiveTab('teacher_leaderboard');
-    else if (path === '/pengguna' && activeTab !== 'users') setActiveTab('users');
-    else if (path === '/pengaturan' && activeTab !== 'schedule') setActiveTab('schedule');
-    else if (path === '/pengumuman' && activeTab !== 'announcements') setActiveTab('announcements');
-    else if (path === '/simulator' && activeTab !== 'rfid_simulator') setActiveTab('rfid_simulator');
-    else if ((path === '/dashboard' || path === '/') && activeTab !== 'overview') setActiveTab('overview');
+    const tab = getTabFromPath(location.pathname, 'overview') as AdminTab;
+    if (tab !== activeTab) {
+      setActiveTab(tab);
+    }
   }, [location.pathname]);
 
   // RFID Simulator & Debugging State
@@ -917,6 +892,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         rfidUid: cleanRfid
       };
       AttendanceStorage.updateStudent(updated);
+      setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
       showToast(`Data siswa "${updated.name}" berhasil diperbarui!`);
     } else {
       const newStudent: Student = {
@@ -930,6 +906,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         avatarUrl: studentForm.avatarUrl || undefined
       };
       AttendanceStorage.addStudent(newStudent);
+      setStudents(prev => [newStudent, ...prev]);
       showToast(`Siswa baru "${newStudent.name}" berhasil ditambahkan!`);
     }
 
@@ -1114,7 +1091,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         effectiveStartDate: targetDate,
         effectiveEndDate: targetDate,
         periodTitleLabel: `Laporan Harian (${formattedDate})`,
-        periodFilePrefix: `Rekap_Absensi_Harian_${targetDate}`
+        periodFilePrefix: `Rekap_Absensi_Harian_${formatToDDMMYYYY(targetDate)}`
       };
     }
 
@@ -1179,21 +1156,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // =========================================================================
   const filteredAndSortedReports: PairedDailyAttendance[] = useMemo(() => {
     // Group & pair all raw records so each student has 1 unified row per date
-    const paired = pairAttendanceRecords(attendanceRecords);
+    const paired = pairAttendanceRecords(attendanceRecords, undefined, students, teachers);
     const query = reportSearchTerm.trim().toLowerCase();
 
     const filtered = paired.filter(rec => {
       const recDate = rec.dateFormatted; // YYYY-MM-DD
       const inDateRange = recDate >= effectiveStartDate && recDate <= effectiveEndDate;
       
+      const displayName = rec.studentName || rec.teacherName || '';
+      const displayClass = rec.studentClass || rec.teacherPosition || '';
+      const entryGate = rec.entryGate || '';
+      const exitGate = rec.exitGate || '';
       const matchesSearch = 
         !query ||
-        rec.studentName.toLowerCase().includes(query) ||
+        displayName.toLowerCase().includes(query) ||
         (rec.nisn && rec.nisn.toLowerCase().includes(query)) ||
-        rec.studentClass.toLowerCase().includes(query) ||
+        displayClass.toLowerCase().includes(query) ||
         (rec.notes && rec.notes.toLowerCase().includes(query)) ||
-        rec.entryGate.toLowerCase().includes(query) ||
-        rec.exitGate.toLowerCase().includes(query);
+        entryGate.toLowerCase().includes(query) ||
+        exitGate.toLowerCase().includes(query);
 
       const matchesClass = reportClassFilter === 'ALL' || rec.studentClass === reportClassFilter;
       const matchesGate = reportGateFilter === 'ALL' || rec.entryGate === reportGateFilter || rec.exitGate === reportGateFilter;
@@ -1233,7 +1214,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           return 0;
       }
     });
-  }, [attendanceRecords, effectiveStartDate, effectiveEndDate, reportSearchTerm, reportClassFilter, reportGateFilter, reportStatusFilter, reportTypeFilter, reportSortBy]);
+  }, [attendanceRecords, students, teachers, effectiveStartDate, effectiveEndDate, reportSearchTerm, reportClassFilter, reportGateFilter, reportStatusFilter, reportTypeFilter, reportSortBy]);
 
   // Report statistics summary for current filtered view
   const reportStats = useMemo(() => {
@@ -1496,7 +1477,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleDeletePairedRecord = async (rec: PairedDailyAttendance) => {
     const nameLabel = rec.studentName || `Kartu ${rec.rfidUid}`;
-    if (confirm(`Apakah Anda yakin ingin menghapus log absensi tanggal ${rec.dateFormatted} untuk "${nameLabel}"?`)) {
+    if (confirm(`Apakah Anda yakin ingin menghapus log absensi tanggal ${formatToDDMMYYYY(rec.dateFormatted)} untuk "${nameLabel}"?`)) {
       if (rec.recordIds && rec.recordIds.length > 0) {
         const res = await AttendanceStorage.deleteAttendanceRecordByIds(rec.recordIds);
         refreshAllData();
@@ -1618,364 +1599,57 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     refreshAllData();
   };
 
-  const menuCategories = useMemo(() => [
-    {
-      name: 'Utama',
-      categoryIcon: Building2,
-      items: [
-        { id: 'overview' as const, title: 'Ringkasan', subtitle: 'Statistik & Ringkasan Umum', icon: Building2 }
-      ]
-    },
-    {
-      name: 'Data Master',
-      categoryIcon: Users,
-      items: [
-        { id: 'students' as const, title: 'Data Siswa', subtitle: 'Kelola Siswa & NISN', icon: Users, badge: students.length },
-        { id: 'teachers' as const, title: 'Data Guru', subtitle: 'Kelola Guru & PTK', icon: UserCheck, badge: teachers.length },
-        { id: 'classes' as const, title: 'Data Kelas', subtitle: 'Kelola Rombel & Tingkat', icon: GraduationCap, badge: classes.length },
-        { id: 'alumni_archive' as const, title: 'Arsip & Alumni', subtitle: 'Siswa Lulus & Rekap TA', icon: Archive }
-      ]
-    },
-    {
-      name: 'Laporan & Rekapitulasi',
-      categoryIcon: FileSpreadsheet,
-      items: [
-        { id: 'reports' as const, title: 'Rekap Siswa', subtitle: 'Laporan Absensi Siswa', icon: FileSpreadsheet, badge: 'Excel' },
-        { id: 'monthly_matrix' as const, title: 'Rekap Matriks Bulanan Per Kelas', subtitle: 'Matriks Tanggal 1-31 Per Kelas', icon: Calendar, badge: 'Baru' },
-        { id: 'late_reports' as const, title: 'Rekap Keterlambatan', subtitle: 'Laporan Siswa Terlambat & Disiplin', icon: Clock, badge: 'Disiplin' },
-        { id: 'teacher_reports' as const, title: 'Rekap Guru', subtitle: 'Laporan Absensi Guru & PTK', icon: UserCheck, badge: 'Excel' },
-        { id: 'backup' as const, title: 'Cloud Backup', subtitle: 'Database & Restore Cloud', icon: Database, badge: 'Cloud' }
-      ]
-    },
-    {
-      name: 'Aktivitas & Log',
-      categoryIcon: Activity,
-      items: [
-        { id: 'leaderboard' as const, title: 'Urutan & Peringkat Siswa', subtitle: 'Top Terpagi & Sering Terlambat', icon: Sparkles, badge: 'Top' },
-        { id: 'teacher_leaderboard' as const, title: 'Kehadiran & Jam Kerja Guru', subtitle: 'Riwayat Hadir & Akumulasi Jam PTK', icon: Award, badge: 'Guru' },
-        { id: 'users' as const, title: 'Kelola Akun', subtitle: 'Akun Login & Hak Akses', icon: KeyRound, badge: systemUsers.length }
-      ]
-    },
-    {
-      name: 'Pengaturan',
-      categoryIcon: Sliders,
-      items: [
-        { id: 'schedule' as const, title: 'Jam Operasional & Aturan Tap', subtitle: 'Jam Masuk, Pulang, Toleransi & PIN', icon: Clock, badge: 'Jam' },
-        { id: 'announcements' as const, title: 'Kustomisasi Tampilan Kiosk', subtitle: 'Running Text & Pengumuman Kiosk', icon: Megaphone, badge: 'Kiosk' },
-        { id: 'rfid_simulator' as const, title: 'Simulator & Debugging RFID', subtitle: 'Buka Kunci Gerbang & Uji Coba Tap', icon: Radio, badge: 'Debug' }
-      ]
-    }
-  ], [students.length, teachers.length, classes.length, systemUsers.length]);
-
   const currentTabMeta = useMemo(() => {
-    for (const cat of menuCategories) {
-      const found = cat.items.find(i => i.id === activeTab);
-      if (found) return { ...found, group: cat.name };
+    const found = SIDEBAR_MENU_ITEMS.find(i => i.id === activeTab);
+    if (found) {
+      return {
+        id: found.id as AdminTab,
+        title: found.label,
+        subtitle: found.subtitle || '',
+        group: found.section,
+        icon: found.icon
+      };
     }
     return { id: 'overview' as const, title: 'Ringkasan', subtitle: 'Statistik & Ringkasan', group: 'Utama' };
-  }, [activeTab, menuCategories]);
-
-  // Ensure active tab's parent category dropdown is open
-  useEffect(() => {
-    if (currentTabMeta.group) {
-      setOpenCategories(prev => ({
-        ...prev,
-        [currentTabMeta.group]: true
-      }));
-    }
-  }, [currentTabMeta.group]);
+  }, [activeTab]);
 
   return (
     <div className={`h-screen w-full max-w-full flex relative overflow-hidden transition-colors ${
-      theme === 'light' ? 'theme-light bg-[#f9f9f6] text-[#1c1917]' : 'theme-dark bg-[#121214] text-zinc-100'
+      theme === 'light' ? 'theme-light bg-[#f8fafc] text-[#0f172a]' : 'theme-dark bg-[#121214] text-zinc-100'
     }`}>
       
-      {/* Backdrop overlay for mobile / unpinned drawer */}
-      {isSidebarOpen && !isSidebarPinned && (
-        <div
-          onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 bg-black/75 z-40 backdrop-blur-xs transition-opacity cursor-pointer"
-          title="Klik di luar untuk menutup menu samping"
-        />
-      )}
-
-      {/* ========================================================================= */}
-      {/* SIDEBAR PANEL KIRI: UNIFIED NAVBAR DENGAN SUB-MENU DROPDOWN              */}
-      {/* ========================================================================= */}
-      {/* ========================================================================= */}
-      {/* SIDEBAR PANEL KIRI: GOOGLE AI STUDIO STYLE MINIMALIST SIDEBAR             */}
-      {/* ========================================================================= */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#18181b] border-r border-zinc-800/80 flex flex-col transition-all duration-200 ease-in-out shadow-2xl lg:shadow-none shrink-0 ${
-          isSidebarPinned
-            ? isSidebarOpen
-              ? 'lg:relative lg:w-64 lg:shrink-0 lg:translate-x-0 translate-x-0'
-              : 'lg:relative lg:w-0 lg:shrink-0 lg:overflow-hidden lg:border-none -translate-x-full'
-            : isSidebarOpen
-              ? 'translate-x-0'
-              : '-translate-x-full'
-        }`}
-      >
-        {/* Sidebar Header with School Brand & Collapse Icon (Google AI Studio Header Style) */}
-        <div className="h-16 px-4 border-b border-zinc-800/80 flex items-center justify-between shrink-0 bg-[#18181b]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="bg-white p-1 rounded-md shrink-0 shadow-xs flex items-center justify-center">
-              <SchoolLogo size="xs" variant="full" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white tracking-tight truncate">{schedule.schoolName || 'Sistem Presensi Sekolah'}</p>
-              <p className="text-[10px] text-zinc-400 tracking-wider truncate">Panel Super Admin</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            {/* Collapse / Close button */}
-            <button
-              type="button"
-              onClick={() => setIsSidebarOpen(false)}
-              title="Ciutkan Menu Samping"
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Scrollable Sidebar Body (Google AI Studio Clean Minimalist Sections) */}
-        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-          
-          {menuCategories.map((cat, catIdx) => {
-            return (
-              <div key={catIdx} className="space-y-0.5">
-                {/* Clean Uppercase Section Header (like PROJECT, USAGE & BILLING in AI Studio) */}
-                <div className="px-3 pt-2 pb-1 text-[11px] font-semibold text-zinc-400 tracking-wider uppercase">
-                  {cat.name}
-                </div>
-
-                {/* Section Menu Items */}
-                <div className="space-y-0.5">
-                  {cat.items.map((tab) => {
-                    const Icon = tab.icon;
-                    const isSelected = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveTab(tab.id);
-                          const TAB_ROUTES: Record<string, string> = {
-                            overview: '/dashboard',
-                            students: '/siswa',
-                            teachers: '/guru',
-                            classes: '/kelas',
-                            alumni_archive: '/alumni',
-                            reports: '/laporan',
-                            monthly_matrix: '/matriks-bulanan',
-                            late_reports: '/laporan/keterlambatan',
-                            teacher_reports: '/laporan/guru',
-                            backup: '/backup',
-                            leaderboard: '/peringkat-siswa',
-                            teacher_leaderboard: '/riwayat-guru',
-                            users: '/pengguna',
-                            schedule: '/pengaturan',
-                            announcements: '/pengumuman',
-                            rfid_simulator: '/simulator'
-                          };
-                          const targetRoute = TAB_ROUTES[tab.id];
-                          if (targetRoute) navigate(targetRoute);
-                          if (!isSidebarPinned || window.innerWidth < 1024) {
-                            setIsSidebarOpen(false);
-                          }
-                        }}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
-                          isSelected
-                            ? theme === 'light'
-                              ? 'bg-stone-200/80 text-stone-900 font-semibold shadow-xs'
-                              : 'bg-zinc-800 text-white font-semibold shadow-xs'
-                            : theme === 'light'
-                              ? 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-                              : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 shrink-0 ${isSelected ? (theme === 'light' ? 'text-stone-900' : 'text-white') : (theme === 'light' ? 'text-stone-500' : 'text-zinc-400')}`} />
-                        <span className="truncate flex-1">{tab.title}</span>
-                        {tab.badge !== undefined && (
-                          <span className={`text-[10px] font-mono font-medium px-1.5 py-0.2 rounded shrink-0 ${
-                            isSelected
-                              ? theme === 'light'
-                                ? 'bg-stone-300 text-stone-900'
-                                : 'bg-zinc-700 text-white'
-                              : theme === 'light'
-                                ? 'bg-stone-100 text-stone-600 border border-stone-200'
-                                : 'bg-zinc-800/80 text-zinc-400'
-                          }`}>
-                            {tab.badge}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-
-          {/* Standalone Quick Links (like Changelog ↗ in AI Studio) */}
-          <div className="pt-3 border-t border-zinc-800/80 space-y-1">
-            <div className="px-3 pb-1 text-[11px] font-semibold text-zinc-400 tracking-wider uppercase">
-              Aksi Cepat
-            </div>
-
-            {onOpenKioskMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenKioskMode();
-                  if (!isSidebarPinned) setIsSidebarOpen(false);
-                }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <Monitor className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="truncate">Layar Kiosk (Tap Siswa)</span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-              </button>
-            )}
-
-            {onOpenManualCheckin && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenManualCheckin();
-                  if (!isSidebarPinned) setIsSidebarOpen(false);
-                }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <Sliders className="w-4 h-4 text-zinc-400 shrink-0" />
-                  <span className="truncate">Input Absensi Manual</span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsAcademicRolloverModalOpen(true);
-                if (!isSidebarPinned) setIsSidebarOpen(false);
-              }}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5 truncate">
-                <GraduationCap className="w-4 h-4 text-amber-400 shrink-0" />
-                <span className="truncate">Kenaikan Kelas & TA Baru</span>
-              </div>
-              <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-            </button>
-
-            {/* Layar Penuh (Fullscreen) Quick Action */}
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
-              title={isFullscreen ? 'Keluar dari Mode Layar Penuh (Esc)' : 'Aktifkan Mode Layar Penuh'}
-            >
-              <div className="flex items-center gap-2.5 truncate">
-                {isFullscreen ? (
-                  <Minimize2 className="w-4 h-4 text-purple-400 shrink-0" />
-                ) : (
-                  <Maximize2 className="w-4 h-4 text-purple-400 shrink-0" />
-                )}
-                <span className="truncate">{isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh (Fullscreen)'}</span>
-              </div>
-              <span className="text-[10px] text-zinc-400 font-mono shrink-0">{isFullscreen ? 'ESC' : 'F11'}</span>
-            </button>
-
-            {/* Mode Tema (Dark / Light Mode Toggle) */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
-                theme === 'light'
-                  ? 'text-slate-700 hover:text-slate-950 hover:bg-slate-100'
-                  : 'text-zinc-400 hover:text-white hover:bg-zinc-800/40'
-              }`}
-              title={theme === 'dark' ? 'Ganti ke Mode Terang (Light Mode)' : 'Ganti ke Mode Gelap (Dark Mode)'}
-            >
-              <div className="flex items-center gap-2.5 truncate">
-                {theme === 'dark' ? (
-                  <Sun className="w-4 h-4 text-amber-400 shrink-0" />
-                ) : (
-                  <Moon className="w-4 h-4 text-indigo-500 shrink-0" />
-                )}
-                <span className="truncate">Mode Tema</span>
-              </div>
-              <span className={`text-[10px] font-mono font-medium px-2 py-0.5 rounded-full shrink-0 border transition-all ${
-                theme === 'light'
-                  ? 'bg-amber-100 text-amber-800 border-amber-300'
-                  : 'bg-zinc-800 text-zinc-300 border-zinc-700/60'
-              }`}>
-                {theme === 'light' ? 'Terang' : 'Gelap'}
-              </span>
-            </button>
-          </div>
-
-        </div>
-
-        {/* Sidebar Bottom Footer: User Account Widget (Google AI Studio Style with PRO/ADMIN badge) */}
-        <div className={`p-3 border-t shrink-0 ${theme === 'light' ? 'border-stone-200 bg-stone-50' : 'border-zinc-800/80 bg-[#161618]'}`}>
-          <div className={`p-2.5 rounded-sm border flex items-center justify-between gap-2 shadow-xs ${theme === 'light' ? 'bg-white border-stone-200' : 'bg-zinc-900/90 border-zinc-800'}`}>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className={`w-8 h-8 rounded-sm flex items-center justify-center shrink-0 font-mono font-bold text-xs border ${
-                theme === 'light'
-                  ? 'bg-stone-100 text-stone-700 border-stone-300'
-                  : 'bg-zinc-800 text-zinc-200 border-zinc-700'
-              }`}>
-                {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'A'}
-              </div>
-              <div className="min-w-0">
-                <p className={`text-xs font-semibold truncate ${theme === 'light' ? 'text-stone-900' : 'text-zinc-200'}`}>{currentUser?.name || 'Super Administrator'}</p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className={`px-1.5 py-0.2 text-[9px] font-bold tracking-wider rounded border uppercase ${
-                    theme === 'light'
-                      ? 'bg-stone-100 text-stone-700 border-stone-200'
-                      : 'bg-zinc-800 text-zinc-300 border-zinc-700/60'
-                  }`}>
-                    {currentUser?.role === 'admin' ? 'ADMIN' : currentUser?.role?.toUpperCase() || 'ADMIN'}
-                  </span>
-                  <span className={`text-[10px] font-mono ${theme === 'light' ? 'text-stone-400' : 'text-zinc-500'}`}>TA 26/27</span>
-                </div>
-              </div>
-            </div>
-
-            {onLogout && (
-              <button
-                type="button"
-                onClick={() => {
-                  AttendanceStorage.logoutCurrentUser();
-                  onLogout();
-                }}
-                className="p-1.5 text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer shrink-0"
-                title="Keluar dari Akun (Logout)"
-                aria-label="Keluar dari Akun"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-      </aside>
+      {/* Centralized Sidebar Panel */}
+      <Sidebar
+        activeTab={activeTab}
+        onTabChange={(tabId, path) => {
+          setActiveTab(tabId as AdminTab);
+          const targetPath = path || getPathFromTab(tabId);
+          if (targetPath) navigate(targetPath);
+        }}
+        currentUser={currentUser}
+        schoolName={schedule.schoolName}
+        isSidebarOpen={isSidebarOpen}
+        setIsSidebarOpen={setIsSidebarOpen}
+        isSidebarPinned={isSidebarPinned}
+        setIsSidebarPinned={setIsSidebarPinned}
+        theme={theme}
+        toggleTheme={toggleTheme}
+        isFullscreen={isFullscreen}
+        toggleFullscreen={toggleFullscreen}
+        onOpenKioskMode={onOpenKioskMode}
+        onOpenManualCheckin={onOpenManualCheckin}
+        onOpenAcademicRollover={() => setIsAcademicRolloverModalOpen(true)}
+        onLogout={onLogout}
+      />
 
       {/* ========================================================================= */}
       {/* MAIN VIEWPORT CONTAINER                                                  */}
       {/* ========================================================================= */}
-      <div className={`flex-1 min-w-0 flex flex-col h-screen overflow-y-auto ${theme === 'light' ? 'bg-[#f9f9f6]' : 'bg-[#131314]'}`}>
+      <div className={`flex-1 min-w-0 flex flex-col h-screen overflow-y-auto ${theme === 'light' ? 'bg-[#f8fafc]' : 'bg-[#131314]'}`}>
         
         {/* TOP HEADER BAR (GOOGLE AI STUDIO STYLE: HAMBURGER, BOLD TITLE, STATUS PILL) */}
         <header className={`sticky top-0 z-30 h-16 backdrop-blur-xs border-b px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 ${
-          theme === 'light' ? 'bg-[#fbfbf9]/95 border-stone-200' : 'bg-[#18181b]/95 border-zinc-800'
+          theme === 'light' ? 'bg-white/95 border-slate-200' : 'bg-[#18181b]/95 border-zinc-800'
         }`}>
           {/* Left: Hamburger & Large Bold Page Title with Inline Status Pill */}
           <div className="flex items-center gap-3 min-w-0">
@@ -2042,6 +1716,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {/* Content Body */}
         <div key={activeTab} className="p-3 sm:p-6 lg:p-8 space-y-5 sm:space-y-8 flex-1 animate-view-fade">
+          {!hasPermission(currentUser, TAB_PERMISSION_MAP[activeTab]) ? (
+            <div className="bg-[#18181b] border border-rose-500/30 rounded-xl p-8 sm:p-12 flex flex-col items-center justify-center text-center shadow-lg my-8">
+              <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 mb-4">
+                <ShieldAlert className="w-8 h-8" />
+              </div>
+              <span className="px-2.5 py-1 bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[11px] font-mono font-bold rounded uppercase tracking-wider mb-2">
+                Akses Ditolak (403 Forbidden)
+              </span>
+              <h3 className="text-xl font-bold text-white mb-2">
+                Hak Akses Modul Dibatasi
+              </h3>
+              <p className="text-sm text-zinc-400 max-w-md mb-6 leading-relaxed">
+                Akun Anda (<strong className="text-zinc-200">@{currentUser?.username || 'user'}</strong>) tidak memiliki izin untuk membuka modul <strong className="text-emerald-400">{currentTabMeta.title}</strong>. Silakan hubungi Administrator untuk meminta hak akses fitur ini.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const permittedItem = SIDEBAR_MENU_ITEMS.find(item => 
+                    !item.requiredPermission || hasPermission(currentUser, item.requiredPermission)
+                  );
+                  if (permittedItem) {
+                    setActiveTab(permittedItem.id as AdminTab);
+                    navigate(permittedItem.path);
+                  }
+                }}
+                className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg shadow-sm transition-colors cursor-pointer"
+              >
+                Beralih ke Menu yang Diizinkan
+              </button>
+            </div>
+          ) : (
+            <>
           {/* Header Admin Banner (Shown on Overview) */}
           {activeTab === 'overview' && (
             <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 shadow-sm">
@@ -2079,36 +1785,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             
             <div className="card-container">
-              <div className={`flex items-center justify-between mb-2 ${theme === 'light' ? 'text-stone-600' : 'text-slate-300'}`}>
-                <span className="text-xs font-bold uppercase tracking-wider">Total Siswa</span>
-                <Users className="w-5 h-5 text-emerald-500" />
+              <div className={`mb-1.5 ${theme === 'light' ? 'text-stone-600' : 'text-slate-400'}`}>
+                <span className="text-[11px] font-bold uppercase tracking-wider">Total Siswa</span>
               </div>
               <p className={`text-3xl font-bold font-mono tabular-nums ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>{students.length}</p>
               <p className={`text-xs mt-1 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>Siswa terdaftar ({classes.length} Kelas)</p>
             </div>
 
             <div className="card-container">
-              <div className={`flex items-center justify-between mb-2 ${theme === 'light' ? 'text-stone-600' : 'text-slate-300'}`}>
-                <span className="text-xs font-bold uppercase tracking-wider">Guru & PTK</span>
-                <UserCheck className="w-5 h-5 text-emerald-500" />
+              <div className={`mb-1.5 ${theme === 'light' ? 'text-stone-600' : 'text-slate-400'}`}>
+                <span className="text-[11px] font-bold uppercase tracking-wider">Guru & PTK</span>
               </div>
               <p className={`text-3xl font-bold font-mono tabular-nums ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>{teachers.length}</p>
               <p className={`text-xs mt-1 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>Tenaga pendidik & kependidikan</p>
             </div>
 
             <div className={`card-container ${theme === 'light' ? 'border-emerald-500/40 bg-emerald-50/30' : 'border-emerald-500/30'}`}>
-              <div className="flex items-center justify-between text-emerald-600 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider">Jam Masuk</span>
-                <Clock className="w-5 h-5 text-emerald-600" />
+              <div className="text-emerald-500 mb-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider">Jam Masuk</span>
               </div>
-              <p className="text-2xl font-bold font-mono tabular-nums text-emerald-600">{schedule.entryStartTime} - {schedule.entryDeadlineTime}</p>
+              <p className="text-2xl font-bold font-mono tabular-nums text-emerald-500">{schedule.entryStartTime} - {schedule.entryDeadlineTime}</p>
               <p className={`text-xs mt-1 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`}>Batas telat: {schedule.entryDeadlineTime} WIB</p>
             </div>
 
             <div className="card-container">
-              <div className={`flex items-center justify-between mb-2 ${theme === 'light' ? 'text-stone-600' : 'text-slate-300'}`}>
-                <span className="text-xs font-bold uppercase tracking-wider">Cooldown Tap</span>
-                <Sliders className={`w-5 h-5 ${theme === 'light' ? 'text-stone-500' : 'text-slate-400'}`} />
+              <div className={`mb-1.5 ${theme === 'light' ? 'text-stone-600' : 'text-slate-400'}`}>
+                <span className="text-[11px] font-bold uppercase tracking-wider">Cooldown Tap</span>
               </div>
               <p className={`text-3xl font-bold font-mono tabular-nums ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>
                 {schedule.cooldownSeconds ?? schedule.antiSpamCooldownSeconds ?? 60} dtk
@@ -2119,7 +1821,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           {/* 7-DAY ATTENDANCE TREND STACKED BAR CHART */}
-          <WeeklyAttendanceBarChart records={attendanceRecords} students={students} />
+          <WeeklyAttendanceBarChart records={attendanceRecords} students={students} theme={theme} />
 
           {/* Quick Actions Card */}
           <div className="card-container space-y-4">
@@ -2194,7 +1896,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* Action Buttons: Clean, Grouped & Charcoal Aesthetic */}
             <div className="flex flex-wrap items-center gap-2">
-              {selectedStudentIds.length > 0 && (
+              {selectedStudentIds.length > 0 && hasPermission(currentUser, 'manage_students') && (
                 <button
                   type="button"
                   onClick={handleBulkDeleteSelected}
@@ -2620,19 +2322,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             
                             <button
                               onClick={() => openEditStudentModal(std)}
-                              className="p-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded-lg transition-colors border border-zinc-700/70 cursor-pointer"
+                              className="p-1.5 bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors border border-slate-300 dark:border-zinc-700/70 cursor-pointer shadow-xs"
                               title="Edit Data Siswa & NISN"
                             >
-                              <Edit3 className="w-3.5 h-3.5" />
+                              <Edit3 className="w-3.5 h-3.5 text-slate-700 dark:text-zinc-300" />
                             </button>
 
-                            <button
-                              onClick={() => handleDeleteStudent(std.id, std.name)}
-                              className="p-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-lg transition-colors border border-rose-500/30 cursor-pointer"
-                              title="Hapus Siswa"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {hasPermission(currentUser, 'manage_students') && (
+                              <button
+                                onClick={() => handleDeleteStudent(std.id, std.name)}
+                                className="p-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-lg transition-colors border border-rose-500/30 cursor-pointer"
+                                title="Hapus Siswa"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
 
@@ -2661,6 +2365,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {activeTab === 'teachers' && (
         <TeacherManagement
           showToast={showToast}
+          currentUser={currentUser}
           onNavigateTab={(tab) => {
             if (tab === 'students') setActiveTab('students');
             else if (tab === 'classes') setActiveTab('classes');
@@ -2770,7 +2475,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="text-[11px] text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1 cursor-pointer"
                   title="Muat preset kelas jurusan SMK (AKL, OTKP, BDP, RPL, TKJ)"
                 >
-                  <Sparkles className="w-3.5 h-3.5" /> + Muat Preset SMK (AKL/OTKP/TKJ/RPL)
+                  + Muat Preset SMK (AKL/OTKP/TKJ/RPL)
                 </button>
                 <span className="text-slate-600">•</span>
                 <button
@@ -2978,14 +2683,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
 
-                              <button
-                                type="button"
-                                onClick={() => handleSingleDeleteClass(cls)}
-                                className="p-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-lg transition-colors border border-rose-500/30 cursor-pointer"
-                                title="Hapus Kelas Ini"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {hasPermission(currentUser, 'manage_classes') && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSingleDeleteClass(cls)}
+                                  className="p-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-lg transition-colors border border-rose-500/30 cursor-pointer"
+                                  title="Hapus Kelas Ini"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -3032,64 +2739,63 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* QUICK PRESET BUTTONS */}
           <div className="card-container-compact space-y-2.5 w-full">
-            <span className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Muat Preset Cepat Jam Sekolah</span>
+            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+              Muat Preset Jam Sekolah
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 w-full">
               <button
                 type="button"
                 onClick={() => handleApplySchedulePreset('reguler')}
-                className="px-3.5 py-3 bg-zinc-800 hover:bg-zinc-700 hover:border-emerald-500/50 border border-zinc-700 rounded text-xs text-zinc-200 hover:text-emerald-300 text-left transition-all cursor-pointer font-medium"
+                className="px-3.5 py-3 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 hover:border-emerald-500/50 rounded text-xs text-slate-800 dark:text-zinc-200 text-left transition-all cursor-pointer font-medium shadow-xs"
               >
-                <div className="font-bold text-white flex items-center gap-1.5">
+                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <span>Reguler Pagi</span>
                 </div>
-                <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">Masuk: 06:00 (Terlambat: 07:15)</div>
+                <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5 font-mono">Masuk: 06:00 (Terlambat: 07:15)</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleApplySchedulePreset('jumat')}
-                className="px-3.5 py-3 bg-zinc-800 hover:bg-zinc-700 hover:border-emerald-500/50 border border-zinc-700 rounded text-xs text-zinc-200 hover:text-emerald-300 text-left transition-all cursor-pointer font-medium"
+                className="px-3.5 py-3 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 hover:border-emerald-500/50 rounded text-xs text-slate-800 dark:text-zinc-200 text-left transition-all cursor-pointer font-medium shadow-xs"
               >
-                <div className="font-bold text-white flex items-center gap-1.5">
+                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <span>Hari Jumat</span>
                 </div>
-                <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">Masuk: 06:00 (Pulang: 11:30)</div>
+                <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5 font-mono">Masuk: 06:00 (Pulang: 11:30)</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleApplySchedulePreset('ujian')}
-                className="px-3.5 py-3 bg-zinc-800 hover:bg-zinc-700 hover:border-emerald-500/50 border border-zinc-700 rounded text-xs text-zinc-200 hover:text-amber-300 text-left transition-all cursor-pointer font-medium"
+                className="px-3.5 py-3 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 hover:border-amber-500/50 rounded text-xs text-slate-800 dark:text-zinc-200 text-left transition-all cursor-pointer font-medium shadow-xs"
               >
-                <div className="font-bold text-white flex items-center gap-1.5">
+                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <span>Pekan Ujian</span>
                 </div>
-                <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">Masuk: 06:30 (Terlambat: 07:30)</div>
+                <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5 font-mono">Masuk: 06:30 (Terlambat: 07:30)</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleApplySchedulePreset('ramadhan')}
-                className="px-3.5 py-3 bg-zinc-800 hover:bg-zinc-700 hover:border-emerald-500/50 border border-zinc-700 rounded text-xs text-zinc-200 hover:text-emerald-300 text-left transition-all cursor-pointer font-medium"
+                className="px-3.5 py-3 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 hover:border-emerald-500/50 rounded text-xs text-slate-800 dark:text-zinc-200 text-left transition-all cursor-pointer font-medium shadow-xs"
               >
-                <div className="font-bold text-white flex items-center gap-1.5">
+                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <span>Ramadhan</span>
                 </div>
-                <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">Masuk: 06:30 (Pulang: 12:00)</div>
+                <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5 font-mono">Masuk: 06:30 (Pulang: 12:00)</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleApplySchedulePreset('upacara')}
-                className="px-3.5 py-3 bg-zinc-800 hover:bg-zinc-700 hover:border-emerald-500/50 border border-zinc-700 rounded text-xs text-zinc-200 hover:text-rose-300 text-left transition-all cursor-pointer font-medium"
+                className="px-3.5 py-3 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 hover:border-rose-500/50 rounded text-xs text-slate-800 dark:text-zinc-200 text-left transition-all cursor-pointer font-medium shadow-xs"
               >
-                <div className="font-bold text-white flex items-center gap-1.5">
+                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <span>Upacara Senin</span>
                 </div>
-                <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">Masuk: 05:45 (Terlambat: 06:45)</div>
+                <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5 font-mono">Masuk: 05:45 (Terlambat: 06:45)</div>
               </button>
             </div>
           </div>
@@ -3105,11 +2811,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 }`}>
                   {scheduleForm.manualGateOverride ? 'OVERRIDE MANUAL AKTIF' : 'OTOMATIS SESUAI JADWAL'}
                 </span>
-                <h4 className="text-sm font-bold text-white">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
                   Buka Gerbang Manual (Testing & Debugging di Luar Jam)
                 </h4>
               </div>
-              <p className="text-xs text-slate-400 max-w-2xl leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
                 Aktifkan opsi ini jika Admin ingin melakukan uji coba tap kartu RFID, tes audio/TTS sambutan, dan cek bug di luar jam operasional sekolah (melewati batas jam 17.00 WIB) tanpa terhalang layar standby.
               </p>
             </div>
@@ -3132,20 +2838,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
               
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Nama Instansi / Sekolah
                 </label>
                 <input
                   type="text"
                   value={scheduleForm.schoolName}
                   onChange={(e) => setScheduleForm({ ...scheduleForm, schoolName: e.target.value })}
-                  className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Tahun Ajaran Aktif
                 </label>
                 <input
@@ -3153,21 +2859,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   value={scheduleForm.academicYear || '2026/2027'}
                   onChange={(e) => setScheduleForm({ ...scheduleForm, academicYear: e.target.value })}
                   placeholder="2026/2027"
-                  className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-xs text-emerald-400 font-mono font-bold focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold focus:outline-none focus:border-emerald-500"
                   required
                 />
                 <span className="text-[10px] text-slate-500 mt-0.5 block">Format: YYYY/YYYY (misal: 2026/2027)</span>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Alamat Sekolah
                 </label>
                 <input
                   type="text"
                   value={scheduleForm.schoolAddress}
                   onChange={(e) => setScheduleForm({ ...scheduleForm, schoolAddress: e.target.value })}
-                  className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
@@ -3175,32 +2881,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* JAM OPERASIONAL LENGKAP DENGAN PENJELASAN */}
             <div className="space-y-3 w-full">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-200 uppercase tracking-wider block">
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-200 uppercase tracking-wider block">
                   Konfigurasi Jam Sesi & Toleransi Keterlambatan
                 </span>
-                <span className="text-[11px] text-emerald-400 font-medium">
+                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
                   Format 24 Jam (WIB)
                 </span>
               </div>
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 card-container-compact w-full items-stretch">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 card-container-compact bg-white dark:bg-[#121214] border border-slate-200 dark:border-zinc-800 p-3.5 sm:p-4 rounded-xl w-full items-stretch">
                 
                 {/* 1. BUKA MASUK */}
-                <div className="card-container-compact border border-emerald-500/30 hover:border-emerald-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
+                <div className="card-container-compact bg-white dark:bg-[#18181b] border border-emerald-500/30 hover:border-emerald-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
-                      <label className="text-xs font-bold text-emerald-400 truncate">
-                        1. Buka Masuk
-                      </label>
-                      <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                    <div className="flex items-center justify-between gap-1 mb-1.5">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
+                        SESI 01
+                      </span>
+                      <span className="text-[9px] bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
                         START
                       </span>
                     </div>
+                    <label className="text-xs font-bold text-emerald-700 dark:text-emerald-400 block mb-2 leading-tight">
+                      Buka Masuk
+                    </label>
                     <input
                       type="time"
                       value={scheduleForm.entryStartTime}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, entryStartTime: e.target.value })}
-                      className="h-10 w-full bg-[#121214] border border-zinc-700 rounded px-2.5 text-xs text-emerald-300 focus:outline-none focus:border-emerald-500 font-mono font-bold tabular-nums"
+                      className="h-10 w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-zinc-700 rounded-lg px-2.5 text-xs text-slate-900 dark:text-emerald-300 focus:outline-none focus:border-emerald-500 font-mono font-bold tabular-nums shadow-xs"
                       required
                     />
                     {/* Quick Presets (2x2 Uniform Grid) */}
@@ -3210,10 +2919,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           key={preset}
                           type="button"
                           onClick={() => setScheduleForm({ ...scheduleForm, entryStartTime: preset })}
-                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                          className={`h-6 text-[10px] px-1 rounded-md font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
                             scheduleForm.entryStartTime === preset
-                              ? 'bg-emerald-600 text-white shadow-xs'
-                              : 'bg-[#121214] hover:bg-zinc-800 text-zinc-400 hover:text-emerald-300 border border-zinc-800'
+                              ? 'bg-emerald-600 text-white shadow-xs border border-emerald-600'
+                              : 'session-preset-btn-inactive bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white shadow-xs'
                           }`}
                         >
                           {preset}
@@ -3221,29 +2930,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ))}
                     </div>
                   </div>
-                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 min-h-[42px] flex items-center">
-                    <span className="text-[10px] text-slate-400 leading-snug">
+                  <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
                       Kiosk mulai membaca kartu kedatangan.
                     </span>
                   </div>
                 </div>
 
                 {/* 2. BATAS TELAT */}
-                <div className="card-container-compact border border-amber-500/30 hover:border-amber-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
+                <div className="card-container-compact bg-white dark:bg-[#18181b] border border-amber-500/30 hover:border-amber-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
-                      <label className="text-xs font-bold text-amber-400 truncate">
-                        2. Batas Terlambat
-                      </label>
-                      <span className="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                    <div className="flex items-center justify-between gap-1 mb-1.5">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
+                        SESI 02
+                      </span>
+                      <span className="text-[9px] bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
                         DEADLINE
                       </span>
                     </div>
+                    <label className="text-xs font-bold text-amber-700 dark:text-amber-400 block mb-2 leading-tight">
+                      Batas Terlambat
+                    </label>
                     <input
                       type="time"
                       value={scheduleForm.entryDeadlineTime}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, entryDeadlineTime: e.target.value })}
-                      className="h-10 w-full bg-[#121214] border border-zinc-700 rounded px-2.5 text-xs text-amber-300 focus:outline-none focus:border-amber-500 font-mono font-bold tabular-nums"
+                      className="h-10 w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-zinc-700 rounded-lg px-2.5 text-xs text-slate-900 dark:text-amber-300 focus:outline-none focus:border-amber-500 font-mono font-bold tabular-nums shadow-xs"
                       required
                     />
                     {/* Quick Presets (2x2 Uniform Grid) */}
@@ -3253,10 +2965,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           key={preset}
                           type="button"
                           onClick={() => setScheduleForm({ ...scheduleForm, entryDeadlineTime: preset })}
-                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                          className={`h-6 text-[10px] px-1 rounded-md font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
                             scheduleForm.entryDeadlineTime === preset
-                              ? 'bg-amber-600 text-white shadow-xs'
-                              : 'bg-[#121214] hover:bg-zinc-800 text-zinc-400 hover:text-amber-300 border border-zinc-800'
+                              ? 'bg-amber-600 text-white shadow-xs border border-amber-600'
+                              : 'session-preset-btn-inactive bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white shadow-xs'
                           }`}
                         >
                           {preset}
@@ -3264,24 +2976,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ))}
                     </div>
                   </div>
-                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 min-h-[42px] flex items-center">
-                    <span className="text-[10px] text-slate-400 leading-snug">
-                      Lewat jam ini dicatat <strong className="text-amber-400 font-bold">TERLAMBAT</strong>.
+                  <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+                      Lewat jam ini dicatat <strong className="text-amber-600 dark:text-amber-400 font-bold">TERLAMBAT</strong>.
                     </span>
                   </div>
                 </div>
 
                 {/* 3. TOLERANSI TELAT */}
-                <div className="card-container-compact border border-indigo-500/30 hover:border-indigo-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
+                <div className="card-container-compact bg-white dark:bg-[#18181b] border border-indigo-500/30 hover:border-indigo-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
-                      <label className="text-xs font-bold text-indigo-400 truncate">
-                        3. Toleransi (M)
-                      </label>
-                      <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                    <div className="flex items-center justify-between gap-1 mb-1.5">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
+                        SESI 03
+                      </span>
+                      <span className="text-[9px] bg-indigo-500/15 border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
                         DISPEN
                       </span>
                     </div>
+                    <label className="text-xs font-bold text-indigo-700 dark:text-indigo-400 block mb-2 leading-tight">
+                      Toleransi Telat
+                    </label>
                     <div className="relative">
                       <input
                         type="number"
@@ -3289,9 +3004,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         max={60}
                         value={scheduleForm.lateToleranceMinutes ?? 0}
                         onChange={(e) => setScheduleForm({ ...scheduleForm, lateToleranceMinutes: Number(e.target.value) })}
-                        className="h-10 w-full bg-[#121214] border border-zinc-700 rounded pl-3 pr-11 text-xs text-indigo-300 focus:outline-none focus:border-indigo-500 font-mono font-bold tabular-nums"
+                        className="h-10 w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-zinc-700 rounded-lg pl-3 pr-11 text-xs text-slate-900 dark:text-indigo-300 focus:outline-none focus:border-indigo-500 font-mono font-bold tabular-nums shadow-xs"
                       />
-                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-500 font-bold pointer-events-none">
+                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-500 dark:text-zinc-500 font-bold pointer-events-none">
                         Mnt
                       </span>
                     </div>
@@ -3302,10 +3017,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           key={preset}
                           type="button"
                           onClick={() => setScheduleForm({ ...scheduleForm, lateToleranceMinutes: preset })}
-                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                          className={`h-6 text-[10px] px-1 rounded-md font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
                             (scheduleForm.lateToleranceMinutes ?? 0) === preset
-                              ? 'bg-zinc-700 text-white shadow-xs'
-                              : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800'
+                              ? 'bg-indigo-600 text-white shadow-xs border border-indigo-600'
+                              : 'session-preset-btn-inactive bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white shadow-xs'
                           }`}
                         >
                           {preset} Menit
@@ -3313,29 +3028,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ))}
                     </div>
                   </div>
-                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 min-h-[42px] flex items-center">
-                    <span className="text-[10px] text-slate-400 leading-snug">
+                  <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
                       Jeda toleransi sebelum status telat.
                     </span>
                   </div>
                 </div>
 
                 {/* 4. TUTUP MASUK */}
-                <div className="card-container-compact border border-purple-500/30 hover:border-purple-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
+                <div className="card-container-compact bg-white dark:bg-[#18181b] border border-purple-500/30 hover:border-purple-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
-                      <label className="text-xs font-bold text-purple-400 truncate">
-                        4. Tutup Masuk
-                      </label>
-                      <span className="text-[10px] bg-purple-500/20 text-purple-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                    <div className="flex items-center justify-between gap-1 mb-1.5">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
+                        SESI 04
+                      </span>
+                      <span className="text-[9px] bg-purple-500/15 border border-purple-500/30 text-purple-700 dark:text-purple-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
                         CUT OFF
                       </span>
                     </div>
+                    <label className="text-xs font-bold text-purple-700 dark:text-purple-400 block mb-2 leading-tight">
+                      Tutup Masuk
+                    </label>
                     <input
                       type="time"
                       value={scheduleForm.entryEndTime || '08:30'}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, entryEndTime: e.target.value })}
-                      className="h-10 w-full bg-[#121214] border border-zinc-700 rounded px-2.5 text-xs text-purple-300 focus:outline-none focus:border-purple-500 font-mono font-bold tabular-nums"
+                      className="h-10 w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-zinc-700 rounded-lg px-2.5 text-xs text-slate-900 dark:text-purple-300 focus:outline-none focus:border-purple-500 font-mono font-bold tabular-nums shadow-xs"
                       required
                     />
                     {/* Quick Presets (2x2 Uniform Grid) */}
@@ -3345,10 +3063,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           key={preset}
                           type="button"
                           onClick={() => setScheduleForm({ ...scheduleForm, entryEndTime: preset })}
-                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                          className={`h-6 text-[10px] px-1 rounded-md font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
                             (scheduleForm.entryEndTime || '08:30') === preset
-                              ? 'bg-purple-600 text-white shadow-xs'
-                              : 'bg-[#121214] hover:bg-zinc-800 text-zinc-400 hover:text-purple-300 border border-zinc-800'
+                              ? 'bg-purple-600 text-white shadow-xs border border-purple-600'
+                              : 'session-preset-btn-inactive bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white shadow-xs'
                           }`}
                         >
                           {preset}
@@ -3356,29 +3074,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ))}
                     </div>
                   </div>
-                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 min-h-[42px] flex items-center">
-                    <span className="text-[10px] text-slate-400 leading-snug">
+                  <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
                       Sesi kedatangan ditutup masuk KBM.
                     </span>
                   </div>
                 </div>
 
                 {/* 5. BUKA PULANG */}
-                <div className="card-container-compact border border-zinc-700/80 hover:border-zinc-500 flex flex-col justify-between h-full shadow-xs transition-all">
+                <div className="card-container-compact bg-white dark:bg-[#18181b] border border-blue-500/30 hover:border-blue-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
-                      <label className="text-xs font-bold text-zinc-200 truncate">
-                        5. Buka Pulang
-                      </label>
-                      <span className="text-[10px] bg-zinc-800 text-zinc-300 border border-zinc-700 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                    <div className="flex items-center justify-between gap-1 mb-1.5">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
+                        SESI 05
+                      </span>
+                      <span className="text-[9px] bg-blue-500/15 border border-blue-500/30 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
                         PULANG
                       </span>
                     </div>
+                    <label className="text-xs font-bold text-blue-700 dark:text-blue-400 block mb-2 leading-tight">
+                      Buka Pulang
+                    </label>
                     <input
                       type="time"
                       value={scheduleForm.exitStartTime}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, exitStartTime: e.target.value })}
-                      className="h-10 w-full bg-[#121214] border border-zinc-700 rounded px-2.5 text-xs text-zinc-100 focus:outline-none focus:border-zinc-500 font-mono font-bold tabular-nums"
+                      className="h-10 w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-zinc-700 rounded-lg px-2.5 text-xs text-slate-900 dark:text-blue-300 focus:outline-none focus:border-blue-500 font-mono font-bold tabular-nums shadow-xs"
                       required
                     />
                     {/* Quick Presets (2x2 Uniform Grid) */}
@@ -3388,10 +3109,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           key={preset}
                           type="button"
                           onClick={() => setScheduleForm({ ...scheduleForm, exitStartTime: preset })}
-                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                          className={`h-6 text-[10px] px-1 rounded-md font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
                             scheduleForm.exitStartTime === preset
-                              ? 'bg-zinc-700 text-white shadow-xs'
-                              : 'bg-[#121214] hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
+                              ? 'bg-blue-600 text-white shadow-xs border border-blue-600'
+                              : 'session-preset-btn-inactive bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white shadow-xs'
                           }`}
                         >
                           {preset}
@@ -3399,29 +3120,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ))}
                     </div>
                   </div>
-                  <div className="mt-3 pt-2.5 border-t border-zinc-800/80 min-h-[42px] flex items-center">
-                    <span className="text-[10px] text-zinc-400 leading-snug">
-                      Beralih otomatis ke sesi <strong className="text-zinc-200 font-bold">PULANG</strong>.
+                  <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+                      Beralih otomatis ke sesi <strong className="text-blue-600 dark:text-blue-400 font-bold">PULANG</strong>.
                     </span>
                   </div>
                 </div>
 
                 {/* 6. TUTUP KIOSK */}
-                <div className="card-container-compact border border-rose-500/30 hover:border-rose-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
+                <div className="card-container-compact bg-white dark:bg-[#18181b] border border-rose-500/30 hover:border-rose-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
-                    <div className="h-8 flex items-center justify-between gap-1 mb-2.5">
-                      <label className="text-xs font-bold text-rose-400 truncate">
-                        6. Tutup Kiosk
-                      </label>
-                      <span className="text-[10px] bg-rose-500/20 text-rose-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
+                    <div className="flex items-center justify-between gap-1 mb-1.5">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
+                        SESI 06
+                      </span>
+                      <span className="text-[9px] bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
                         CLOSED
                       </span>
                     </div>
+                    <label className="text-xs font-bold text-rose-700 dark:text-rose-400 block mb-2 leading-tight">
+                      Tutup Kiosk
+                    </label>
                     <input
                       type="time"
                       value={scheduleForm.exitEndTime || '17:00'}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, exitEndTime: e.target.value })}
-                      className="h-10 w-full bg-[#121214] border border-rose-900/50 rounded px-2.5 text-xs text-rose-200 focus:outline-none focus:border-rose-500 font-mono font-bold tabular-nums"
+                      className="h-10 w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-rose-900/50 rounded-lg px-2.5 text-xs text-slate-900 dark:text-rose-200 focus:outline-none focus:border-rose-500 font-mono font-bold tabular-nums shadow-xs"
                       required
                     />
                     {/* Quick Presets (2x2 Uniform Grid) */}
@@ -3431,10 +3155,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           key={preset}
                           type="button"
                           onClick={() => setScheduleForm({ ...scheduleForm, exitEndTime: preset })}
-                          className={`h-6 text-[10px] px-1 rounded font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                          className={`h-6 text-[10px] px-1 rounded-md font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
                             (scheduleForm.exitEndTime || '17:00') === preset
-                              ? 'bg-rose-600 text-white shadow-xs'
-                              : 'bg-[#121214] hover:bg-zinc-800 text-zinc-400 hover:text-rose-300 border border-zinc-800'
+                              ? 'bg-rose-600 text-white shadow-xs border border-rose-600'
+                              : 'session-preset-btn-inactive bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white shadow-xs'
                           }`}
                         >
                           {preset}
@@ -3442,8 +3166,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ))}
                     </div>
                   </div>
-                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 min-h-[42px] flex items-center">
-                    <span className="text-[10px] text-slate-400 leading-snug">
+                  <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800/80 min-h-[42px] flex items-center">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
                       Kiosk standby / istirahat malam.
                     </span>
                   </div>
@@ -3455,9 +3179,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* INTERACTIVE TIMELINE & SIMULATOR */}
             <div className="card-container space-y-4 w-full">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                <span className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-emerald-400" />
-                  <span>Simulator Uji Jam Tap Kartu Interaktif</span>
+                <span className="text-xs font-bold text-slate-200 uppercase tracking-wider">
+                  Simulator Uji Jam Tap Kartu
                 </span>
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] text-zinc-400">Coba Masukkan Jam Tap:</span>
@@ -3492,44 +3215,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 let simStatus = 'TEPAT_WAKTU';
                 let simBadge = 'HADIR TEPAT WAKTU';
-                let simBoxClass = 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300';
+                let simBoxClass = 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-300';
                 let simDesc = `Siswa tap pada jam ${simulationTapTime} WIB sebelum batas ${scheduleForm.entryDeadlineTime} WIB${tolerance > 0 ? ` (+ toleransi ${tolerance}m)` : ''}.`;
 
                 if (tapMinutes < startMinutes) {
                   simStatus = 'EARLY';
                   simBadge = 'SEBELUM JAM MASUK DIBUKA';
-                  simBoxClass = 'bg-[#121214] border-zinc-700 text-zinc-300';
+                  simBoxClass = 'bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-300';
                   simDesc = `Kiosk belum mulai membaca kartu kedatangan (baru dibuka pukul ${scheduleForm.entryStartTime} WIB).`;
                 } else if (tapMinutes <= effectiveDeadline) {
                   simStatus = 'TEPAT_WAKTU';
                   simBadge = 'HADIR TEPAT WAKTU';
-                  simBoxClass = 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300';
+                  simBoxClass = 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-300';
                   simDesc = `Siswa tercatat Tepat Waktu.`;
                 } else if (tapMinutes < exitMinutes) {
                   const lateMins = tapMinutes - deadMinutes;
                   simStatus = 'TERLAMBAT';
                   simBadge = `HADIR TERLAMBAT (+${lateMins} MENIT)`;
-                  simBoxClass = 'bg-amber-950/40 border-amber-500/40 text-amber-300';
+                  simBoxClass = 'bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-500/40 text-amber-900 dark:text-amber-300';
                   simDesc = `Siswa tap melebihi batas jam ${scheduleForm.entryDeadlineTime} WIB dan tercatat Terlambat ${lateMins} menit.`;
                 } else if (tapMinutes <= exitEndMinutes) {
                   simStatus = 'PULANG';
                   simBadge = 'SESI ABSEN PULANG';
-                  simBoxClass = 'bg-zinc-800/80 border-zinc-700 text-zinc-200';
+                  simBoxClass = 'bg-blue-50 dark:bg-zinc-800/80 border border-blue-200 dark:border-zinc-700 text-blue-900 dark:text-zinc-200';
                   simDesc = `Siswa tap di sesi kepulangan dan status kepulangan langsung tercatat.`;
                 } else {
                   simStatus = 'CLOSED';
                   simBadge = 'KIOSK SUDAH TUTUP';
-                  simBoxClass = 'bg-rose-950/40 border-rose-500/40 text-rose-300';
+                  simBoxClass = 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/40 text-rose-900 dark:text-rose-300';
                   simDesc = `Di luar jam operasional (setelah ${scheduleForm.exitEndTime || '17:00'} WIB).`;
                 }
 
                 return (
-                  <div className={`p-3.5 rounded border ${simBoxClass} flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full`}>
+                  <div className={`p-3.5 rounded-lg border ${simBoxClass} flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full shadow-xs`}>
                     <div>
                       <div className="font-extrabold text-xs tracking-wider">{simBadge}</div>
                       <div className="text-[11px] opacity-90 mt-0.5">{simDesc}</div>
                     </div>
-                    <div className="font-mono text-xs font-black shrink-0 px-3 py-1 bg-black/40 rounded tabular-nums">
+                    <div className="font-mono text-xs font-black shrink-0 px-3 py-1 bg-white/90 dark:bg-black/40 text-slate-900 dark:text-white rounded border border-slate-200/60 dark:border-transparent tabular-nums shadow-xs">
                       Jam Simulasi: {simulationTapTime} WIB
                     </div>
                   </div>
@@ -3538,22 +3261,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* Visual Flow summary */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs pt-1 w-full">
-                <div className="card-container-compact border-emerald-500/30 p-2.5">
-                  <div className="text-emerald-400 font-bold">Sesi Masuk (Tepat Waktu)</div>
-                  <div className="text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.entryStartTime} - {scheduleForm.entryDeadlineTime} WIB</div>
-                  <div className="text-[10px] text-zinc-400 mt-1">Dicatat Hadir Tepat Waktu.</div>
+                <div className="card-container-compact border border-emerald-500/30 p-2.5">
+                  <div className="text-emerald-600 dark:text-emerald-400 font-bold">Sesi Masuk (Tepat Waktu)</div>
+                  <div className="text-slate-900 dark:text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.entryStartTime} - {scheduleForm.entryDeadlineTime} WIB</div>
+                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">Dicatat Hadir Tepat Waktu.</div>
                 </div>
 
-                <div className="card-container-compact border-amber-500/30 p-2.5">
-                  <div className="text-amber-400 font-bold">Sesi Terlambat</div>
-                  <div className="text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.entryDeadlineTime} - {scheduleForm.exitStartTime} WIB</div>
-                  <div className="text-[10px] text-zinc-400 mt-1">Dicatat Hadir Terlambat (+x menit).</div>
+                <div className="card-container-compact border border-amber-500/30 p-2.5">
+                  <div className="text-amber-600 dark:text-amber-400 font-bold">Sesi Terlambat</div>
+                  <div className="text-slate-900 dark:text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.entryDeadlineTime} - {scheduleForm.exitStartTime} WIB</div>
+                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">Dicatat Hadir Terlambat (+x menit).</div>
                 </div>
 
-                <div className="card-container-compact border-zinc-700/80 p-2.5">
-                  <div className="text-zinc-200 font-bold">Sesi Pulang</div>
-                  <div className="text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.exitStartTime} - {scheduleForm.exitEndTime || '17:00'} WIB</div>
-                  <div className="text-[10px] text-zinc-400 mt-1">Mencatat waktu kepulangan siswa & guru.</div>
+                <div className="card-container-compact border border-slate-200 dark:border-zinc-700/80 p-2.5">
+                  <div className="text-blue-600 dark:text-blue-400 font-bold">Sesi Pulang</div>
+                  <div className="text-slate-900 dark:text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.exitStartTime} - {scheduleForm.exitEndTime || '17:00'} WIB</div>
+                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">Mencatat waktu kepulangan siswa & guru.</div>
                 </div>
               </div>
             </div>
@@ -4183,19 +3906,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={handleAutoHealRecords}
-                className="px-2.5 py-1.5 bg-[#18181b] hover:bg-zinc-800 border border-zinc-700/80 text-zinc-300 hover:text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-2.5 py-1.5 bg-white dark:bg-[#18181b] hover:bg-slate-50 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
                 title="Cocokkan kembali data siswa jika nama sempat hilang atau kosong"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
+                <RefreshCw className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
                 <span>Perbaiki & Sinkron Data</span>
               </button>
               <button
                 type="button"
                 onClick={handleCleanOrphanRecords}
-                className="px-2.5 py-1.5 bg-[#18181b] hover:bg-zinc-800 border border-zinc-700/80 text-amber-400 hover:text-amber-300 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-2.5 py-1.5 bg-white dark:bg-[#18181b] hover:bg-amber-50/50 dark:hover:bg-zinc-800 border border-amber-300/80 dark:border-zinc-700/80 text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
                 title="Hapus baris absensi yang tidak bertuan / data siswa kosong"
               >
-                <Trash2 className="w-3.5 h-3.5 text-amber-500/80" />
+                <Trash2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-500/80" />
                 <span>Bersihkan Data Kosong</span>
               </button>
 
@@ -4531,6 +4254,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           />
         </ErrorBoundary>
       )}
+      </>
+      )}
 
 
       {/* ========================================================================= */}
@@ -4650,10 +4375,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </tr>
                     ) : (
                       arrivalRankingToday.map((item) => {
-                        const std = students.find(s => s.id === item.record.studentId || (item.record.nisn && s.nisn === item.record.nisn));
-                        const nisnDisplay = item.record.nisn || std?.nisn || (item.record.nis ? `NIS: ${item.record.nis}` : '-');
-                        const displayName = item.record.studentName || std?.name || 'Siswa';
-                        const subLabel = item.record.studentClass || std?.class || '-';
+                        const cleanUid = (item.record.rfidUid || '').trim().toUpperCase();
+                        const std = students.find(s => (s.id && item.record.studentId && s.id === item.record.studentId) || (cleanUid && s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid) || (item.record.nisn && s.nisn === item.record.nisn));
+                        const nisnDisplay = std?.nisn || item.record.nisn || (item.record.nis ? `NIS: ${item.record.nis}` : '-');
+                        const displayName = std?.name || item.record.studentName || 'Siswa';
+                        const subLabel = std?.class || item.record.studentClass || '-';
 
                         return (
                           <tr key={item.record.id} className={`hover:bg-zinc-800/60 transition-colors ${
@@ -4786,9 +4512,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="card-container space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-emerald-400" />
-                      <span>Pratinjau Live Banner Monitor Kiosk:</span>
+                    <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
+                      Pratinjau Live Banner Monitor Kiosk:
                     </span>
                     {/* Preview Session Switcher */}
                     <div className="flex items-center gap-1 bg-[#121214] p-0.5 rounded-lg border border-zinc-700 text-[11px]">
@@ -4970,7 +4695,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onClick={() => handleApplyHolidayPreset(preset)}
                           className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg border border-emerald-500 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs mt-1"
                         >
-                          <Sparkles className="w-3.5 h-3.5 shrink-0 text-white" />
+                          <Check className="w-3.5 h-3.5 shrink-0 text-white" />
                           <span>Terapkan Ucapan Ini</span>
                         </button>
                       </div>
@@ -5061,8 +4786,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* OPSI 2: PILIHAN TEMA WARNA (12 TEMA SOLID EKSKLUSIF) */}
               <div className="space-y-2">
-                <label className="block text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-                  <Palette className="w-3.5 h-3.5 text-emerald-400" />
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <Palette className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>2. Pilihan Palet Tema Warna Banner ({Object.keys(MARQUEE_THEMES_CONFIG).length} Tema Solid)</span>
                 </label>
                 
@@ -5075,16 +4800,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         key={themeKey}
                         type="button"
                         onClick={() => setScheduleForm({ ...scheduleForm, marqueeTheme: themeKey })}
-                        className={`p-3 rounded-lg border text-left transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between h-22 ${
+                        className={`p-3 rounded-lg border text-left transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between h-22 shadow-xs ${
                           isSelected
-                            ? 'ring-2 ring-emerald-400 border-emerald-400 shadow-sm bg-[#121214]'
-                            : 'border-zinc-800 bg-[#121214] hover:bg-zinc-800/80 hover:border-zinc-700'
+                            ? 'ring-2 ring-emerald-500 border-emerald-500 bg-emerald-50/40 dark:bg-[#121214]'
+                            : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#121214] hover:bg-slate-50 dark:hover:bg-zinc-800/80 hover:border-slate-300 dark:hover:border-zinc-700'
                         }`}
                         title={theme.description}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-bold text-white leading-tight truncate">{theme.shortName || theme.name}</span>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                          <span className="text-xs font-bold text-slate-900 dark:text-white leading-tight truncate">{theme.shortName || theme.name}</span>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />}
                         </div>
                         
                         {/* Mini Solid Color Swatch (Tanpa Gradasi) */}
@@ -5102,8 +4827,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 
                 {/* Kecepatan */}
                 <div className="card-container-compact space-y-2">
-                  <label className="block text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Gauge className="w-3.5 h-3.5 text-emerald-400" />
+                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Gauge className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>Kecepatan Animasi Marquee</span>
                   </label>
                   <div className="grid grid-cols-4 gap-1.5">
@@ -5112,21 +4837,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       { id: 'normal', label: 'Standar (24s)' },
                       { id: 'fast', label: 'Cepat (16s)' },
                       { id: 'ultra_fast', label: 'Kilat (10s)' }
-                    ].map(spd => (                      <button
+                    ].map(spd => (
+                      <button
                         key={spd.id}
                         type="button"
                         onClick={() => setScheduleForm({ ...scheduleForm, marqueeSpeed: spd.id as any })}
-                        className={`p-2 rounded text-center border text-[11px] font-bold transition-all cursor-pointer ${
+                        className={`p-2 rounded text-center border text-[11px] font-bold transition-all cursor-pointer shadow-xs ${
                           (scheduleForm.marqueeSpeed || 'normal') === spd.id
-                            ? 'bg-emerald-600 border-emerald-400 text-white shadow-xs'
-                            : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700'
+                            ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
+                            : 'bg-white dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-700'
                         }`}
                       >
                         <div className="text-[10px] font-bold">{spd.label}</div>
                       </button>
                     ))}
                   </div>
-                  <span className="text-[10px] text-zinc-400 block">
+                  <span className="text-[10px] text-slate-500 dark:text-zinc-400 block">
                     Hanya berlaku saat mode Marquee Meluncur aktif.
                   </span>
                 </div>
@@ -5455,7 +5181,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="card-container space-y-6">
             <div>
               <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-emerald-400" />
+                <CreditCard className="w-4 h-4 text-emerald-400" />
                 <span>Panel Eksekusi Uji Coba Tap Kartu</span>
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
@@ -5685,14 +5411,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <Database className="w-6 h-6" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-black text-white">Database Cloud Real-Time (Firestore)</h3>
-                    <span className="px-2 py-0.5 bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 text-[10px] font-mono font-bold rounded-sm flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400" />
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">Database Cloud Real-Time (Firestore)</h3>
+                    <span className="px-2 py-0.5 bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/40 text-[10px] font-mono font-bold rounded-sm flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-500" />
                       AKTIF & TERHUBUNG
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                     Data tidak lagi hanya tersimpan di browser lokal. Seluruh perangkat dapat membaca dan menulis data secara bersamaan.
                   </p>
                 </div>
@@ -5702,13 +5428,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsOfflineModalOpen(true)}
-                  className={`px-3.5 py-2 rounded text-xs font-bold border flex items-center gap-2 cursor-pointer transition-colors ${
+                  className={`px-3.5 py-2 rounded text-xs font-bold border flex items-center gap-2 cursor-pointer transition-colors shadow-xs ${
                     offlinePendingCount > 0
-                      ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-500/40 ring-1 ring-amber-400/50'
-                      : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700'
+                      ? 'bg-amber-50 dark:bg-amber-500/20 hover:bg-amber-100 dark:hover:bg-amber-500/30 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40 ring-1 ring-amber-400/50'
+                      : 'bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 border-slate-200 dark:border-zinc-700'
                   }`}
                 >
-                  <WifiOff className="w-3.5 h-3.5 text-amber-400" />
+                  <WifiOff className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
                   <span>Auto-Save Offline</span>
                   {offlinePendingCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black font-mono tabular-nums">
@@ -5719,9 +5445,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   onClick={refreshAllData}
-                  className="px-3.5 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-xs font-bold border border-zinc-700 flex items-center gap-2 cursor-pointer transition-colors"
+                  className="px-3.5 py-2 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded text-xs font-bold border border-slate-200 dark:border-zinc-700 flex items-center gap-2 cursor-pointer transition-colors shadow-xs"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
+                  <RefreshCw className="w-3.5 h-3.5 text-slate-700 dark:text-zinc-200" />
                   <span>Sinkronisasi Ulang</span>
                 </button>
               </div>

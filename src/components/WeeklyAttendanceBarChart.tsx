@@ -18,6 +18,7 @@ interface WeeklyAttendanceBarChartProps {
   records?: AttendanceRecord[];
   students?: Student[];
   className?: string;
+  theme?: 'dark' | 'light';
 }
 
 interface DailyAttendancePoint {
@@ -34,18 +35,27 @@ interface DailyAttendancePoint {
 export const WeeklyAttendanceBarChart: React.FC<WeeklyAttendanceBarChartProps> = ({
   records: propRecords,
   students: propStudents,
-  className = ''
+  className = '',
+  theme: propTheme
 }) => {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => AttendanceStorage.getTheme());
+  const [internalTheme, setInternalTheme] = useState<'dark' | 'light'>(() => AttendanceStorage.getTheme());
+  const theme = propTheme || internalTheme;
 
   useEffect(() => {
     const handleSync = (e: any) => {
-      if (e.detail?.type === 'THEME_CHANGED' && e.detail?.data) {
-        setTheme(e.detail.data);
+      if (e.detail?.type === 'THEME_CHANGED') {
+        const next = e.detail?.payload || e.detail?.data;
+        if (next === 'light' || next === 'dark') {
+          setInternalTheme(next);
+        }
       }
     };
+    window.addEventListener('rfid_sync', handleSync);
     window.addEventListener('rfid_storage_sync', handleSync);
-    return () => window.removeEventListener('rfid_storage_sync', handleSync);
+    return () => {
+      window.removeEventListener('rfid_sync', handleSync);
+      window.removeEventListener('rfid_storage_sync', handleSync);
+    };
   }, []);
 
   const records = useMemo(() => {
@@ -139,21 +149,21 @@ export const WeeklyAttendanceBarChart: React.FC<WeeklyAttendanceBarChartProps> =
   }, [chartData]);
 
   return (
-    <div className={`card-container space-y-4 ${className}`}>
+    <div className={`card-container space-y-4 ${className} ${theme === 'light' ? 'bg-white border-slate-200 text-slate-900 shadow-xs' : 'bg-[#18181b] border-zinc-800 text-white'}`}>
       {/* Header and Title */}
-      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3 ${theme === 'light' ? 'border-stone-200' : 'border-zinc-800'}`}>
+      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3 ${theme === 'light' ? 'border-slate-200' : 'border-zinc-800'}`}>
         <div className="flex items-center gap-3">
           <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 border ${theme === 'light' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'}`}>
             <BarChart3 className="w-5 h-5" />
           </div>
           <div>
-            <h3 className={`text-sm sm:text-base font-bold tracking-tight flex items-center gap-2 ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>
+            <h3 className={`text-sm sm:text-base font-bold tracking-tight flex items-center gap-2 ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
               Tren Kehadiran Siswa 7 Hari Terakhir
-              <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${theme === 'light' ? 'bg-stone-100 text-stone-600 border-stone-200' : 'bg-zinc-800 text-zinc-300 border-zinc-700'}`}>
+              <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${theme === 'light' ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-zinc-800 text-zinc-300 border-zinc-700'}`}>
                 DD-MM-YYYY
               </span>
             </h3>
-            <p className={`text-xs ${theme === 'light' ? 'text-stone-500' : 'text-zinc-400'}`}>
+            <p className={`text-xs ${theme === 'light' ? 'text-slate-500' : 'text-zinc-400'}`}>
               Grafik batang bertumpuk membedakan hadir tepat waktu dan terlambat per hari
             </p>
           </div>
@@ -161,26 +171,26 @@ export const WeeklyAttendanceBarChart: React.FC<WeeklyAttendanceBarChartProps> =
 
         {/* Quick Micro Stat Chips */}
         <div className="flex items-center gap-2 flex-wrap">
-          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs border ${theme === 'light' ? 'bg-stone-50 border-stone-200 text-stone-700' : 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
+          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs border ${theme === 'light' ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
             <TrendingUp className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-emerald-600' : 'text-emerald-400'}`} />
-            <span className={theme === 'light' ? 'text-stone-500' : 'text-zinc-400'}>Rata-rata:</span>
+            <span className={theme === 'light' ? 'text-slate-500' : 'text-zinc-400'}>Rata-rata:</span>
             <span className={`font-mono font-bold ${theme === 'light' ? 'text-emerald-700' : 'text-emerald-300'}`}>{stats.avgPercentage}%</span>
           </div>
-          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs border ${theme === 'light' ? 'bg-stone-50 border-stone-200 text-stone-700' : 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
+          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs border ${theme === 'light' ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
             <Clock className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-amber-600' : 'text-amber-400'}`} />
-            <span className={theme === 'light' ? 'text-stone-500' : 'text-zinc-400'}>Terlambat:</span>
+            <span className={theme === 'light' ? 'text-slate-500' : 'text-zinc-400'}>Terlambat:</span>
             <span className={`font-mono font-bold ${theme === 'light' ? 'text-amber-700' : 'text-amber-300'}`}>{stats.totalWeeklyLate}</span>
           </div>
-          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs border ${theme === 'light' ? 'bg-stone-50 border-stone-200 text-stone-700' : 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
+          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs border ${theme === 'light' ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
             <Users className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-blue-600' : 'text-blue-400'}`} />
-            <span className={theme === 'light' ? 'text-stone-500' : 'text-zinc-400'}>Puncak:</span>
-            <span className={`font-mono font-bold ${theme === 'light' ? 'text-stone-800' : 'text-zinc-200'}`}>{stats.highestDate}</span>
+            <span className={theme === 'light' ? 'text-slate-500' : 'text-zinc-400'}>Puncak:</span>
+            <span className={`font-mono font-bold ${theme === 'light' ? 'text-slate-800' : 'text-zinc-200'}`}>{stats.highestDate}</span>
           </div>
         </div>
       </div>
 
       {/* Recharts Stacked Bar Chart */}
-      <div className={`border rounded-lg p-3 sm:p-4 ${theme === 'light' ? 'bg-white border-stone-200 shadow-xs' : 'bg-[#18181b] border-zinc-800'}`}>
+      <div className={`border rounded-lg p-3 sm:p-4 ${theme === 'light' ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#18181b] border-zinc-800'}`}>
         <div className="h-64 sm:h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { Role, GateLocation, SchoolSchedule, Student, AuthUser, DailyAttendanceRecap } from './types';
 import { AttendanceStorage } from './lib/storage';
+import { hasPermission, getDefaultPermissionsForRole } from './lib/permissions';
+import { formatToDDMMYYYY } from './lib/dateUtils';
 import { Navbar } from './components/Navbar';
 import { KioskMonitor } from './components/KioskMonitor';
 import { GuruPiketDashboard } from './components/GuruPiketDashboard';
@@ -12,9 +14,10 @@ import { LoginModal } from './components/LoginModal';
 import { LoginPage } from './components/LoginPage';
 import { DayRolloverModal } from './components/DayRolloverModal';
 import { OfflineSyncModal } from './components/OfflineSyncModal';
+import { OfflineSyncPromptModal } from './components/OfflineSyncPromptModal';
 import { DeviceGatekeeperScreen } from './components/DeviceGatekeeperScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { CalendarCheck2, Database, X, Sparkles, ArrowRight, ShieldCheck, WifiOff } from 'lucide-react';
+import { CalendarCheck2, Database, X, ArrowRight, ShieldCheck, WifiOff } from 'lucide-react';
 
 export default function App() {
   const navigate = useNavigate();
@@ -82,6 +85,7 @@ export default function App() {
     }
 
     setSchedule(AttendanceStorage.getSchedule());
+    AttendanceStorage.autoHealAttendanceRecords();
 
     const handleFocusOrVisibility = () => {
       setIsDeviceAuthorized(AttendanceStorage.isDeviceVerifiedToday());
@@ -146,11 +150,17 @@ export default function App() {
           const freshUsers = AttendanceStorage.getSystemUsers();
           const found = freshUsers.find(u => u.username.toLowerCase() === prev.username.toLowerCase());
           if (found) {
+            const perms = Array.isArray(found.permissions) && found.permissions.length > 0
+              ? found.permissions
+              : (Array.isArray(found.allowedFeatures) && found.allowedFeatures.length > 0
+                  ? found.allowedFeatures
+                  : getDefaultPermissionsForRole(found.role));
             return {
               ...prev,
               name: found.name,
               role: found.role,
-              allowedFeatures: found.allowedFeatures
+              permissions: perms,
+              allowedFeatures: perms
             };
           }
           return prev;
@@ -402,7 +412,7 @@ export default function App() {
                   element={
                     !currentUser ? (
                       <Navigate to="/login" replace />
-                    ) : currentUser.role === 'admin' ? (
+                    ) : (currentUser.role === 'admin' || currentUser.role === 'kesiswaan' || hasPermission(currentUser, 'manage_students') || hasPermission(currentUser, 'manage_teachers') || hasPermission(currentUser, 'manage_classes') || hasPermission(currentUser, 'manage_users') || hasPermission(currentUser, 'manage_backup') || hasPermission(currentUser, 'manage_schedule') || hasPermission(currentUser, 'manage_announcements') || hasPermission(currentUser, 'test_simulator')) ? (
                       <div key="admin" className="h-full w-full overflow-hidden animate-view-fade">
                         <AdminDashboard
                           schedule={schedule}
@@ -458,18 +468,18 @@ export default function App() {
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5 mb-1">
-                <span className="badge-sharp text-[10px] bg-emerald-500/20 text-emerald-300 border-emerald-500/30 flex items-center gap-1">
-                  <Sparkles className="w-2.5 h-2.5" /> Hari Baru
+                <span className="badge-sharp text-[10px] bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
+                  Hari Baru
                 </span>
                 <span className="badge-sharp text-[10px] bg-zinc-800 text-zinc-300 border border-zinc-700 flex items-center gap-1">
                   <Database className="w-2.5 h-2.5" /> Terarsip
                 </span>
               </div>
               <h4 className="text-xs font-bold text-white leading-tight">
-                Absensi Hari Baru: {dayRolloverToast.newDate}
+                Absensi Hari Baru: {formatToDDMMYYYY(dayRolloverToast.newDate)}
               </h4>
               <p className="text-[11px] text-zinc-300 mt-1 leading-snug">
-                Data kemarin ({dayRolloverToast.previousDate}) otomatis tersimpan di database. Tampilan hari ini telah direset ke 0.
+                Data kemarin ({formatToDDMMYYYY(dayRolloverToast.previousDate)}) otomatis tersimpan di database. Tampilan hari ini telah direset ke 0.
               </p>
 
               <div className="flex items-center gap-2 mt-3">
@@ -549,6 +559,13 @@ export default function App() {
       <OfflineSyncModal
         isOpen={isOfflineModalOpen}
         onClose={() => setIsOfflineModalOpen(false)}
+        onSyncCompleted={() => {
+          setSchedule(AttendanceStorage.getSchedule());
+        }}
+      />
+
+      {/* Confirmation Dialog on Network Recovery with Pending Queue */}
+      <OfflineSyncPromptModal
         onSyncCompleted={() => {
           setSchedule(AttendanceStorage.getSchedule());
         }}

@@ -1,10 +1,10 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Teacher, TeacherWorkSummary } from '../types';
 import { AttendanceStorage } from '../lib/storage';
+import { formatToDDMMYYYY } from '../lib/dateUtils';
 import * as XLSX from 'xlsx';
 import { 
   Award, 
-  Sparkles, 
   Clock, 
   Calendar, 
   Search, 
@@ -224,7 +224,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
         'Nama Guru / Tenaga Kependidikan': item.teacher.name,
         'NIP': item.teacher.nip || '-',
         'Jabatan / Mata Pelajaran': item.teacher.position,
-        'Tanggal Presensi': item.dateFormatted,
+        'Tanggal Presensi': formatToDDMMYYYY(item.dateFormatted, '/'),
         'Waktu Hadir Masuk': item.entryTime !== '-' ? `${item.entryTime} WIB` : '-',
         'Gerbang Masuk': item.entryGate,
         'Waktu Hadir Pulang': item.exitTime !== '-' ? `${item.exitTime} WIB` : '-',
@@ -238,7 +238,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Riwayat Harian');
-      const fileLabel = dailyDateMode === 'single' ? selectedDate : `${rangeStartDate}_sd_${rangeEndDate}`;
+      const fileLabel = dailyDateMode === 'single' ? formatToDDMMYYYY(selectedDate) : `${formatToDDMMYYYY(rangeStartDate)}_sd_${formatToDDMMYYYY(rangeEndDate)}`;
       XLSX.writeFile(wb, `Riwayat_Kehadiran_Guru_${fileLabel}.xlsx`);
     } else {
       let periodLabel = '';
@@ -247,7 +247,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
       } else if (recapPeriod === 'this_month') {
         periodLabel = `${MONTH_NAMES[selectedMonth - 1]}_${selectedYear}`;
       } else {
-        periodLabel = `${customStartDate}_sd_${customEndDate}`;
+        periodLabel = `${formatToDDMMYYYY(customStartDate)}_sd_${formatToDDMMYYYY(customEndDate)}`;
       }
 
       const rows = filteredRecapList.map((item, idx) => ({
@@ -293,17 +293,6 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {onNavigateTab && (
-            <button
-              type="button"
-              onClick={() => onNavigateTab('leaderboard')}
-              className="flex items-center gap-1.5 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white font-semibold text-xs rounded border border-zinc-700 transition-colors cursor-pointer"
-              title="Buka Papan Kedatangan Khusus Siswa"
-            >
-              <Sparkles className="w-4 h-4 text-emerald-400" />
-              <span>Peringkat Siswa</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={handleExportExcel}
@@ -788,7 +777,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
               <>
                 <CalendarDays className="w-4 h-4 text-blue-400" />
                 <span>
-                  Riwayat Hadir Masuk & Pulang Guru ({dailyDateMode === 'single' ? selectedDate : `${rangeStartDate} s/d ${rangeEndDate}`})
+                  Riwayat Hadir Masuk & Pulang Guru ({dailyDateMode === 'single' ? formatToDDMMYYYY(selectedDate) : `${formatToDDMMYYYY(rangeStartDate)} s/d ${formatToDDMMYYYY(rangeEndDate)}`})
                 </span>
               </>
             ) : (
@@ -798,7 +787,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                   Rekapitulasi Akumulasi Jam Kerja Guru (
                   {recapPeriod === 'this_week' 
                     ? 'Minggu Ini' 
-                    : (recapPeriod === 'this_month' ? `${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}` : `${customStartDate} s/d ${customEndDate}`)
+                    : (recapPeriod === 'this_month' ? `${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}` : `${formatToDDMMYYYY(customStartDate)} s/d ${formatToDDMMYYYY(customEndDate)}`)
                   })
                 </span>
               </>
@@ -842,7 +831,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                       </td>
                       {dailyDateMode === 'range' && (
                         <td className="py-3 px-4 font-mono text-zinc-300 text-xs whitespace-nowrap">
-                          {item.dateFormatted}
+                          {formatToDDMMYYYY(item.dateFormatted, '/')}
                         </td>
                       )}
                       <td className="py-3 px-4">

@@ -14,7 +14,6 @@ import {
   GraduationCap,
   AlertCircle,
   AlertTriangle,
-  Sparkles,
   Layers,
   Plus,
   Trash2,

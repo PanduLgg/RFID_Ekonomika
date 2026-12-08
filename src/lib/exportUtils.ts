@@ -42,28 +42,26 @@ export const pairAttendanceRecords = (
     let teacherPosition = rec.teacherPosition;
 
     if (isTeacher) {
-      if (!teacherName || teacherName.trim() === '') {
-        const matchedTch = teachers.find(t => t.id === rec.teacherId || (cleanUid && t.rfidUid.trim().toUpperCase() === cleanUid));
-        if (matchedTch) {
-          teacherId = matchedTch.id;
-          teacherName = matchedTch.name;
-          nip = matchedTch.nip;
-          teacherPosition = matchedTch.position;
-        } else {
-          teacherName = rec.teacherName || (cleanUid ? `(Kartu: ${cleanUid} - Guru Tidak Ditemukan)` : '(Guru Tidak Terdaftar)');
-          nip = nip || '-';
-          teacherPosition = teacherPosition || '-';
-          isOrphan = true;
-        }
+      const matchedTch = teachers.find(t => (t.id && rec.teacherId && t.id === rec.teacherId) || (cleanUid && t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid));
+      if (matchedTch) {
+        teacherId = matchedTch.id;
+        teacherName = matchedTch.name;
+        nip = matchedTch.nip || rec.nip || '-';
+        teacherPosition = matchedTch.position || rec.teacherPosition || '-';
+      } else if (!teacherName || teacherName.trim() === '') {
+        teacherName = rec.teacherName || (cleanUid ? `(Kartu: ${cleanUid} - Guru Tidak Ditemukan)` : '(Guru Tidak Terdaftar)');
+        nip = nip || '-';
+        teacherPosition = teacherPosition || '-';
+        isOrphan = true;
       }
     } else {
-      const matchedStd = students.find(s => s.id === rec.studentId || (cleanUid && s.rfidUid.trim().toUpperCase() === cleanUid));
+      const matchedStd = students.find(s => (s.id && rec.studentId && s.id === rec.studentId) || (cleanUid && s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid));
       if (matchedStd) {
         studentId = matchedStd.id;
         studentName = matchedStd.name;
         nis = matchedStd.nis || rec.nis;
-        nisn = matchedStd.nisn;
-        studentClass = matchedStd.class;
+        nisn = matchedStd.nisn || rec.nisn;
+        studentClass = matchedStd.class || rec.studentClass;
       } else if (!studentName || studentName.trim() === '') {
         studentName = rec.studentName || (cleanUid ? `(Kartu: ${cleanUid} - Siswa Belum Terdaftar)` : '(Data Siswa Kosong / Terhapus)');
         nisn = nisn || '-';

@@ -18,11 +18,11 @@ export interface HolidayPreset {
 }
 
 export const HOLIDAY_CATEGORIES = [
- { id: 'all', label: ' Semua Kategori', icon: 'Sparkles' },
+ { id: 'all', label: ' Semua Kategori', icon: 'Layers' },
  { id: 'islam', label: ' Hari Raya Islam', icon: 'Moon' },
  { id: 'nasional', label: ' Hari Besar Nasional', icon: 'Flag' },
  { id: 'sekolah', label: ' Agenda Sekolah & Ujian', icon: 'GraduationCap' },
- { id: 'tahun_baru_agama', label: ' Tahun Baru & Hari Raya', icon: 'Sparkles' },
+ { id: 'tahun_baru_agama', label: ' Tahun Baru & Hari Raya', icon: 'Calendar' },
  { id: 'motivasi', label: ' Motivasi & Disiplin 5S', icon: 'Award' },
 ] as const;
 

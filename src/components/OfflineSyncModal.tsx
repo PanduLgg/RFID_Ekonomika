@@ -14,7 +14,6 @@ import {
   ShieldCheck, 
   FileSpreadsheet,
   Layers,
-  Sparkles,
   ToggleLeft,
   ToggleRight,
   Database

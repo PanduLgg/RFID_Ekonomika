@@ -13,44 +13,37 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Students Collection
+    // Students Collection (Master Data Siswa)
     match /students/{studentId} {
       allow read: if true;
       allow create, update: if isValidId(studentId) 
-        && request.resource.data.name is string && request.resource.data.name.size() <= 200
-        && request.resource.data.nisn is string && request.resource.data.nisn.size() <= 50
-        && request.resource.data.class is string && request.resource.data.class.size() <= 100
-        && request.resource.data.rfidUid is string && request.resource.data.rfidUid.size() <= 100;
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200;
       allow delete: if true;
     }
 
-    // Teachers Collection
+    // Teachers Collection (Master Data Guru & PTK)
     match /teachers/{teacherId} {
       allow read: if true;
       allow create, update: if isValidId(teacherId) 
-        && request.resource.data.name is string && request.resource.data.name.size() <= 200
-        && request.resource.data.nip is string && request.resource.data.nip.size() <= 50
-        && request.resource.data.position is string && request.resource.data.position.size() <= 100
-        && request.resource.data.rfidUid is string && request.resource.data.rfidUid.size() <= 100;
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200;
       allow delete: if true;
     }
 
-    // Attendance Records Collection
+    // Attendance Records Collection (Log Presensi Masuk & Pulang)
     match /attendance_records/{recordId} {
       allow read: if true;
       allow create, update: if isValidId(recordId);
       allow delete: if true;
     }
 
-    // Classes Collection
+    // Classes Collection (Master Data Kelas)
     match /classes/{classId} {
       allow read: if true;
-      allow create, update: if isValidId(classId)
-        && request.resource.data.name is string && request.resource.data.name.size() <= 100;
+      allow create, update: if isValidId(classId);
       allow delete: if true;
     }
 
-    // Settings Collection
+    // Settings Collection (Jadwal Operasional Sekolah, Alumni, Arsip Akademik)
     match /settings/{settingId} {
       allow read: if true;
       allow create, update, delete: if isValidId(settingId);
@@ -59,11 +52,7 @@ service cloud.firestore {
     // System Users Collection (Admin / Guru Piket / Kesiswaan Accounts)
     match /system_users/{userId} {
       allow read: if true;
-      allow create, update: if isValidId(userId)
-        && request.resource.data.username is string && request.resource.data.username.size() <= 100
-        && request.resource.data.name is string && request.resource.data.name.size() <= 200
-        && request.resource.data.role in ['admin', 'guru_piket', 'kesiswaan']
-        && (!('allowedFeatures' in request.resource.data) || request.resource.data.allowedFeatures is list);
+      allow create, update: if isValidId(userId);
       allow delete: if true;
     }
 

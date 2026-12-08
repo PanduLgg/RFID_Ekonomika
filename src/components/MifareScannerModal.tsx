@@ -11,7 +11,6 @@ import {
   UserPlus, 
   UserCheck, 
   Search, 
-  Sparkles,
   Smartphone,
   Info,
   GraduationCap,
@@ -230,17 +229,20 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
   };
 
   // Filter students for quick assignment dropdown
+  const assignQuery = (searchAssignTerm || '').trim().toLowerCase();
   const filteredStudentsForAssign = students.filter(s => 
-    s.name.toLowerCase().includes(searchAssignTerm.toLowerCase()) ||
-    s.class.toLowerCase().includes(searchAssignTerm.toLowerCase()) ||
-    (s.nisn && s.nisn.includes(searchAssignTerm))
+    !assignQuery ||
+    (s.name && s.name.toLowerCase().includes(assignQuery)) ||
+    (s.class && s.class.toLowerCase().includes(assignQuery)) ||
+    (s.nisn && s.nisn.toLowerCase().includes(assignQuery))
   );
 
   // Filter teachers for quick assignment dropdown
   const filteredTeachersForAssign = teachers.filter(t => 
-    t.name.toLowerCase().includes(searchAssignTerm.toLowerCase()) ||
-    (t.position && t.position.toLowerCase().includes(searchAssignTerm.toLowerCase())) ||
-    (t.nip && t.nip.includes(searchAssignTerm))
+    !assignQuery ||
+    (t.name && t.name.toLowerCase().includes(assignQuery)) ||
+    (t.position && t.position.toLowerCase().includes(assignQuery)) ||
+    (t.nip && t.nip.toLowerCase().includes(assignQuery))
   );
 
   return (

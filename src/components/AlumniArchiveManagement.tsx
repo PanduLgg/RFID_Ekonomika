@@ -78,7 +78,7 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
       }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchName = a.name.toLowerCase().includes(q);
+        const matchName = (a.name || '').toLowerCase().includes(q);
         const matchNisn = (a.nisn || '').toLowerCase().includes(q);
         const matchClass = (a.lastClass || '').toLowerCase().includes(q);
         const matchUid = (a.rfidUid || '').toLowerCase().includes(q);
@@ -360,15 +360,13 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
 
             {/* Pagination */}
             {filteredAlumni.length > pageSize && (
-              <div className="p-3 border-t border-zinc-800 bg-[#18181b]">
-                <TablePagination
-                  currentPage={currentPage}
-                  pageSize={pageSize}
-                  totalItems={filteredAlumni.length}
-                  onPageChange={setCurrentPage}
-                  onPageSizeChange={setPageSize}
-                />
-              </div>
+              <TablePagination
+                currentPage={currentPage}
+                pageSize={pageSize}
+                totalItems={filteredAlumni.length}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={setPageSize}
+              />
             )}
           </div>
         </div>

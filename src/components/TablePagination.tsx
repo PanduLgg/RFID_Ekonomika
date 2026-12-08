@@ -54,23 +54,23 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
 
   return (
     <div 
-      className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-[#18181b] border-t border-zinc-800 text-xs text-zinc-400 ${className}`}
+      className={`table-pagination-container flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-[#18181b] border-t border-zinc-800 text-xs text-zinc-400 ${className}`}
     >
       {/* LEFT: Info & Page Size Selector */}
       <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
-        <span className="font-medium whitespace-nowrap">
+        <span className="table-pagination-summary font-medium whitespace-nowrap">
           Menampilkan{' '}
-          <strong className="text-white font-mono tabular-nums">{startItem}</strong>
+          <strong className="table-pagination-number text-white font-mono tabular-nums">{startItem}</strong>
           {' – '}
-          <strong className="text-white font-mono tabular-nums">{endItem}</strong>
+          <strong className="table-pagination-number text-white font-mono tabular-nums">{endItem}</strong>
           {' dari '}
-          <strong className="text-white font-mono tabular-nums">{totalItems}</strong>
+          <strong className="table-pagination-number text-white font-mono tabular-nums">{totalItems}</strong>
           {' '}{itemName}
         </span>
 
         {onPageSizeChange && (
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[11px] text-zinc-500">Baris:</span>
+            <span className="table-pagination-label text-[11px] text-zinc-500">Baris:</span>
             <select
               value={pageSize}
               onChange={(e) => {
@@ -78,7 +78,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                 onPageSizeChange(newSize);
                 onPageChange(1); // Reset to page 1 on page size change
               }}
-              className="bg-[#121214] border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-200 font-mono font-bold focus:outline-none focus:border-zinc-500 transition-colors cursor-pointer"
+              className="table-pagination-select bg-[#121214] border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-200 font-mono font-bold focus:outline-none focus:border-zinc-500 transition-colors cursor-pointer"
             >
               {pageSizeOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -97,7 +97,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(1)}
           disabled={safePage === 1}
-          className="p-1.5 rounded-lg border border-zinc-800 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
+          className="table-pagination-nav-btn p-1.5 rounded-lg border border-zinc-800 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
           title="Halaman Pertama"
         >
           <ChevronsLeft className="w-4 h-4" />
@@ -108,7 +108,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(Math.max(1, safePage - 1))}
           disabled={safePage === 1}
-          className="p-1.5 rounded-lg border border-zinc-800 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
+          className="table-pagination-nav-btn p-1.5 rounded-lg border border-zinc-800 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
           title="Halaman Sebelumnya"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -121,7 +121,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
               return (
                 <span 
                   key={`ellipsis-${index}`} 
-                  className="px-1.5 py-1 text-zinc-500 font-mono text-xs select-none"
+                  className="table-pagination-ellipsis px-1.5 py-1 text-zinc-500 font-mono text-xs select-none"
                 >
                   ...
                 </span>
@@ -136,10 +136,10 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                 key={pageNum}
                 type="button"
                 onClick={() => onPageChange(pageNum)}
-                className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                className={`table-pagination-page-btn min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
                   isActive
-                    ? 'bg-zinc-700 text-white shadow-xs border border-zinc-600'
-                    : 'bg-zinc-900/70 border border-zinc-800/80 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+                    ? 'table-pagination-page-active bg-zinc-700 text-white shadow-xs border border-zinc-600'
+                    : 'table-pagination-page-inactive bg-zinc-900/70 border border-zinc-800/80 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
                 }`}
               >
                 {pageNum}
@@ -153,7 +153,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
           disabled={safePage === totalPages}
-          className="p-1.5 rounded-lg border border-zinc-800 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
+          className="table-pagination-nav-btn p-1.5 rounded-lg border border-zinc-800 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
           title="Halaman Berikutnya"
         >
           <ChevronRight className="w-4 h-4" />
@@ -164,7 +164,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(totalPages)}
           disabled={safePage === totalPages}
-          className="p-1.5 rounded-lg border border-zinc-800 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
+          className="table-pagination-nav-btn p-1.5 rounded-lg border border-zinc-800 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
           title="Halaman Terakhir"
         >
           <ChevronsRight className="w-4 h-4" />

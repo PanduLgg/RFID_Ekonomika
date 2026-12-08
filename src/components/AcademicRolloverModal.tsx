@@ -11,7 +11,6 @@ import {
   Search, 
   Users, 
   Archive, 
-  Sparkles, 
   FileSpreadsheet, 
   ChevronRight, 
   Info,
@@ -84,13 +83,12 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
       if (previewFilter === 'PROMOTED_XI' && (item.isGraduated || !item.newClass.startsWith('XI'))) return false;
       if (previewFilter === 'PROMOTED_XII' && (item.isGraduated || !item.newClass.startsWith('XII'))) return false;
 
-      // Search filter
       if (previewSearch.trim()) {
         const q = previewSearch.toLowerCase();
-        const matchName = item.student.name.toLowerCase().includes(q);
-        const matchNisn = item.student.nisn.toLowerCase().includes(q);
-        const matchOldClass = item.oldClass.toLowerCase().includes(q);
-        const matchNewClass = item.newClass.toLowerCase().includes(q);
+        const matchName = (item.student.name || '').toLowerCase().includes(q);
+        const matchNisn = (item.student.nisn || '').toLowerCase().includes(q);
+        const matchOldClass = (item.oldClass || '').toLowerCase().includes(q);
+        const matchNewClass = (item.newClass || '').toLowerCase().includes(q);
         if (!matchName && !matchNisn && !matchOldClass && !matchNewClass) return false;
       }
       return true;
@@ -583,7 +581,7 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
 
               <div className="p-3 bg-zinc-800/60 rounded-xl border border-zinc-700/60 text-left text-xs text-zinc-300 space-y-1">
                 <div className="font-bold text-zinc-200 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <Info className="w-3.5 h-3.5 text-amber-400" />
                   <span>Langkah Selanjutnya:</span>
                 </div>
                 <p className="text-[11px] text-zinc-400">

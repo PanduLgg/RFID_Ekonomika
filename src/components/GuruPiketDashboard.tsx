@@ -18,6 +18,8 @@ import { StudentEarlyLeaderboard } from './StudentEarlyLeaderboard';
 import { StudentLateLeaderboard } from './StudentLateLeaderboard';
 import { TeacherLeaderboard } from './TeacherLeaderboard';
 import { SchoolLogo } from './SchoolLogo';
+import { Sidebar } from './Sidebar';
+import { getTabFromPath, getPathFromTab } from '../config/sidebarMenu';
 import { formatToDDMMYYYY, formatToIndonesianDate } from '../lib/dateUtils';
 import {
   ResponsiveContainer,
@@ -50,7 +52,6 @@ import {
   Trophy,
   Database,
   Calendar,
-  Sparkles,
   Menu,
   ChevronLeft,
   ChevronRight,
@@ -99,14 +100,21 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
 
+  type GuruPiketTab = 'monitoring' | 'monthly_matrix' | 'leaderboard_early' | 'leaderboard_late' | 'riwayat_guru';
+
+  const mapSidebarTabToGuruTab = (tabId: string): GuruPiketTab => {
+    if (tabId === 'monthly_matrix') return 'monthly_matrix';
+    if (tabId === 'late_reports' || tabId === 'leaderboard_late') return 'leaderboard_late';
+    if (tabId === 'leaderboard' || tabId === 'leaderboard_early') return 'leaderboard_early';
+    if (tabId === 'teacher_leaderboard' || tabId === 'riwayat_guru') return 'riwayat_guru';
+    return 'monitoring';
+  };
+
   // Main Sidebar Navigation Tabs (Termasuk Riwayat Guru & Matriks Siswa)
-  const [activeMainTab, setActiveMainTab] = useState<'monitoring' | 'monthly_matrix' | 'leaderboard_early' | 'leaderboard_late' | 'riwayat_guru'>(() => {
+  const [activeMainTab, setActiveMainTab] = useState<GuruPiketTab>(() => {
     if (typeof window !== 'undefined') {
-      const path = window.location.pathname;
-      if (path === '/riwayat-guru') return 'riwayat_guru';
-      if (path === '/matriks-bulanan') return 'monthly_matrix';
-      if (path === '/peringkat-siswa' || path === '/peringkat-siswa/terpagi') return 'leaderboard_early';
-      if (path === '/peringkat-siswa/terlambat') return 'leaderboard_late';
+      const tab = getTabFromPath(window.location.pathname, 'overview');
+      return mapSidebarTabToGuruTab(tab);
     }
     return 'monitoring';
   });
@@ -123,17 +131,10 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
   // Synchronize active tab with URL location
   useEffect(() => {
-    const path = location.pathname;
-    if (path === '/riwayat-guru') {
-      setActiveMainTab('riwayat_guru');
-    } else if (path === '/matriks-bulanan') {
-      setActiveMainTab('monthly_matrix');
-    } else if (path === '/peringkat-siswa' || path === '/peringkat-siswa/terpagi') {
-      setActiveMainTab('leaderboard_early');
-    } else if (path === '/peringkat-siswa/terlambat') {
-      setActiveMainTab('leaderboard_late');
-    } else if (path === '/dashboard' || path === '/') {
-      setActiveMainTab('monitoring');
+    const tab = getTabFromPath(location.pathname, 'overview');
+    const guruTab = mapSidebarTabToGuruTab(tab);
+    if (guruTab !== activeMainTab) {
+      setActiveMainTab(guruTab);
     }
   }, [location.pathname]);
 
@@ -299,15 +300,21 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
   // Set of student IDs who have checked in today (MASUK)
   const checkedInStudentIds = useMemo(() => {
-    return new Set(todayRecords.filter(r => r.type === 'MASUK').map(r => r.studentId));
+    return new Set(todayRecords.filter(r => r.type === 'MASUK' && r.studentId).map(r => r.studentId));
   }, [todayRecords]);
 
   // Filtered List of Students who HAVE checked in today
   const filteredPresentRecords = useMemo(() => {
+    const q = (searchTerm || '').trim().toLowerCase();
     return todayRecords.filter(rec => {
-      const matchesSearch = rec.studentName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            (rec.nisn && rec.nisn.includes(searchTerm)) ||
-                            rec.studentClass.toLowerCase().includes(searchTerm.toLowerCase());
+      const studentName = rec.studentName || rec.teacherName || '';
+      const studentClass = rec.studentClass || rec.teacherPosition || '';
+      const nisn = rec.nisn || '';
+
+      const matchesSearch = !q ||
+                            studentName.toLowerCase().includes(q) ||
+                            nisn.toLowerCase().includes(q) ||
+                            studentClass.toLowerCase().includes(q);
 
       const matchesType = selectedTypeFilter === 'ALL' || rec.type === selectedTypeFilter;
       const matchesGate = selectedGateFilter === 'ALL' || rec.gateLocation === selectedGateFilter;
@@ -320,10 +327,16 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
   // Chronological arrival ranking list (Datang Pertama ke Paling Telat)
   const arrivalRanking = useMemo(() => {
+    const q = (searchTerm || '').trim().toLowerCase();
     return AttendanceStorage.getArrivalRankingToday().filter(item => {
-      const rec = item.record;
-      const matchesSearch = rec.studentName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            rec.studentClass.toLowerCase().includes(searchTerm.toLowerCase());
+      const rec = item?.record;
+      if (!rec) return false;
+      const studentName = rec.studentName || rec.teacherName || '';
+      const studentClass = rec.studentClass || rec.teacherPosition || '';
+
+      const matchesSearch = !q ||
+                            studentName.toLowerCase().includes(q) ||
+                            studentClass.toLowerCase().includes(q);
       const matchesClass = selectedClassFilter === 'ALL' || rec.studentClass === selectedClassFilter;
       return matchesSearch && matchesClass;
     });
@@ -335,13 +348,21 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
   }, [allStudents, checkedInStudentIds]);
 
   const filteredAbsentStudents = useMemo(() => {
+    const q = (searchTerm || '').trim().toLowerCase();
     return absentStudents.filter(std => {
-      const matchesSearch = std.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            (std.nis && std.nis.includes(searchTerm)) ||
-                            (std.nisn && std.nisn.includes(searchTerm)) ||
-                            std.rfidUid.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            std.class.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesClass = selectedClassFilter === 'ALL' || std.class === selectedClassFilter;
+      const name = std?.name || '';
+      const nis = std?.nis || '';
+      const nisn = std?.nisn || '';
+      const rfidUid = std?.rfidUid || '';
+      const sClass = std?.class || '';
+
+      const matchesSearch = !q ||
+                            name.toLowerCase().includes(q) ||
+                            nis.toLowerCase().includes(q) ||
+                            nisn.toLowerCase().includes(q) ||
+                            rfidUid.toLowerCase().includes(q) ||
+                            sClass.toLowerCase().includes(q);
+      const matchesClass = selectedClassFilter === 'ALL' || sClass === selectedClassFilter;
       return matchesSearch && matchesClass;
     });
   }, [absentStudents, searchTerm, selectedClassFilter]);
@@ -581,437 +602,61 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
   return (
     <div className={`h-screen w-full max-w-full flex relative overflow-hidden font-sans transition-colors ${
-      theme === 'light' ? 'theme-light bg-[#f9f9f6] text-[#1c1917]' : 'theme-dark bg-[#121214] text-zinc-100'
+      theme === 'light' ? 'theme-light bg-[#f8fafc] text-[#0f172a]' : 'theme-dark bg-[#121214] text-zinc-100'
     }`}>
       
-      {/* Mobile Drawer Backdrop */}
-      {isSidebarOpen && !isSidebarPinned && (
-        <div
-          onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 bg-black/75 z-40 backdrop-blur-xs transition-opacity cursor-pointer lg:hidden"
-          title="Tutup Menu Samping"
-        />
-      )}
-
-      {/* ========================================================================= */}
-      {/* SIDEBAR PANEL KIRI: GOOGLE AI STUDIO MINIMALIST DARK ZINC (PERSIS ADMIN)   */}
-      {/* ========================================================================= */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#18181b] border-r border-zinc-800/80 flex flex-col transition-all duration-200 ease-in-out shadow-2xl lg:shadow-none shrink-0 ${
-          isSidebarPinned
-            ? isSidebarOpen
-              ? 'lg:relative lg:w-64 lg:shrink-0 lg:translate-x-0 translate-x-0'
-              : 'lg:relative lg:w-0 lg:shrink-0 lg:overflow-hidden lg:border-none -translate-x-full'
-            : isSidebarOpen
-              ? 'translate-x-0'
-              : '-translate-x-full'
-        }`}
-      >
-        {/* Sidebar Header with School Brand & Collapse Icon */}
-        <div className="h-16 px-4 border-b border-zinc-800/80 flex items-center justify-between shrink-0 bg-[#18181b]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="bg-white p-1 rounded-md shrink-0 shadow-xs flex items-center justify-center">
-              <SchoolLogo size="xs" variant="full" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white tracking-tight truncate">{currentSchedule.schoolName || 'Sistem Presensi Sekolah'}</p>
-              <p className="text-[10px] text-zinc-400 tracking-wider truncate">Panel Guru Piket</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsSidebarOpen(false)}
-              title="Ciutkan Menu Samping"
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Scrollable Sidebar Body with Category Sections */}
-        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-          
-          {/* Section 1: Menu Utama & Monitoring */}
-          <div className="space-y-0.5">
-            <div className="px-3 pt-2 pb-1 text-[11px] font-semibold text-zinc-400 tracking-wider uppercase">
-              Menu Utama & Monitoring
-            </div>
-
-            <div className="space-y-0.5">
-              {/* Tab 1: Monitoring Hari Ini */}
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveMainTab('monitoring');
-                  navigate('/dashboard');
-                  if (!isSidebarPinned || window.innerWidth < 1024) setIsSidebarOpen(false);
-                }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
-                  activeMainTab === 'monitoring'
-                    ? 'bg-zinc-800 text-white font-semibold shadow-xs'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
-                }`}
-              >
-                <Activity className={`w-4 h-4 shrink-0 ${activeMainTab === 'monitoring' ? 'text-blue-400' : 'text-zinc-400'}`} />
-                <span className="truncate flex-1">Monitoring Hari Ini</span>
-                <span className={`text-[10px] font-mono font-medium px-1.5 py-0.2 rounded shrink-0 ${
-                  activeMainTab === 'monitoring' ? 'bg-zinc-700 text-white' : 'bg-zinc-900 text-zinc-400'
-                }`}>
-                  {todayRecords.length}
-                </span>
-              </button>
-
-              {/* Tab 2: Matriks Bulanan Siswa */}
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveMainTab('monthly_matrix');
-                  navigate('/matriks-bulanan');
-                  if (!isSidebarPinned || window.innerWidth < 1024) setIsSidebarOpen(false);
-                }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
-                  activeMainTab === 'monthly_matrix'
-                    ? 'bg-zinc-800 text-white font-semibold shadow-xs'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
-                }`}
-              >
-                <Calendar className={`w-4 h-4 shrink-0 ${activeMainTab === 'monthly_matrix' ? 'text-emerald-400' : 'text-zinc-400'}`} />
-                <span className="truncate flex-1">Matriks Bulanan Siswa</span>
-                <span className={`text-[10px] font-medium px-1.5 py-0.2 rounded shrink-0 ${
-                  activeMainTab === 'monthly_matrix' ? 'bg-emerald-950 text-emerald-300 border border-emerald-800/60' : 'bg-zinc-900 text-zinc-400'
-                }`}>
-                  1-31
-                </span>
-              </button>
-
-              {/* Tab 3: Riwayat Guru */}
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveMainTab('riwayat_guru');
-                  navigate('/riwayat-guru');
-                  if (!isSidebarPinned || window.innerWidth < 1024) setIsSidebarOpen(false);
-                }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
-                  activeMainTab === 'riwayat_guru'
-                    ? 'bg-zinc-800 text-white font-semibold shadow-xs'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
-                }`}
-              >
-                <Award className={`w-4 h-4 shrink-0 ${activeMainTab === 'riwayat_guru' ? 'text-blue-400' : 'text-zinc-400'}`} />
-                <span className="truncate flex-1">Riwayat Guru</span>
-                <span className={`text-[10px] font-medium px-1.5 py-0.2 rounded shrink-0 ${
-                  activeMainTab === 'riwayat_guru' ? 'bg-blue-950 text-blue-300 border border-blue-800/60' : 'bg-zinc-900 text-zinc-400'
-                }`}>
-                  PTK
-                </span>
-              </button>
-
-              {/* Tab 4: Peringkat Siswa (Sub-menu Terpisah Sesuai Permintaan Pengguna) */}
-              <div className="space-y-0.5">
-                <button
-                  type="button"
-                  onClick={() => setIsLeaderboardMenuOpen(!isLeaderboardMenuOpen)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
-                    activeMainTab === 'leaderboard_early' || activeMainTab === 'leaderboard_late'
-                      ? 'bg-zinc-800 text-white font-semibold shadow-xs'
-                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Trophy className={`w-4 h-4 shrink-0 ${activeMainTab.startsWith('leaderboard') ? 'text-amber-400' : 'text-zinc-400'}`} />
-                    <span className="truncate flex-1">Peringkat Siswa</span>
-                  </div>
-                  {isLeaderboardMenuOpen ? (
-                    <ChevronUp className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                  )}
-                </button>
-
-                {isLeaderboardMenuOpen && (
-                  <div className="pl-6 pr-1 py-0.5 space-y-0.5 border-l border-zinc-800/80 ml-3">
-                    {/* Sub-item 1: Siswa Terpagi & Disiplin */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveMainTab('leaderboard_early');
-                        navigate('/peringkat-siswa');
-                        if (!isSidebarPinned || window.innerWidth < 1024) setIsSidebarOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left text-xs transition-colors cursor-pointer ${
-                        activeMainTab === 'leaderboard_early'
-                          ? 'bg-amber-950/60 text-amber-300 font-semibold border border-amber-800/40 shadow-xs'
-                          : 'text-zinc-400 hover:text-white hover:bg-zinc-800/30'
-                      }`}
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span className="truncate">Siswa Terpagi</span>
-                    </button>
-
-                    {/* Sub-item 2: Siswa Sering Terlambat */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveMainTab('leaderboard_late');
-                        navigate('/peringkat-siswa/terlambat');
-                        if (!isSidebarPinned || window.innerWidth < 1024) setIsSidebarOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left text-xs transition-colors cursor-pointer ${
-                        activeMainTab === 'leaderboard_late'
-                          ? 'bg-rose-950/60 text-rose-300 font-semibold border border-rose-800/40 shadow-xs'
-                          : 'text-zinc-400 hover:text-white hover:bg-zinc-800/30'
-                      }`}
-                    >
-                      <Clock className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                      <span className="truncate">Sering Terlambat</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Section 2: Aksi Cepat (Dipindahkan ke Sidebar persis seperti Admin) */}
-          <div className="pt-3 border-t border-zinc-800/80 space-y-1">
-            <div className="px-3 pb-1 text-[11px] font-semibold text-zinc-400 tracking-wider uppercase">
-              Aksi Cepat
-            </div>
-
-            {/* Layar Kiosk Pintasan */}
-            {onOpenKioskMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenKioskMode();
-                  if (!isSidebarPinned) setIsSidebarOpen(false);
-                }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
-                title="Buka Layar Utama Kiosk Tap RFID"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <Monitor className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="truncate">Layar Kiosk (Tap Siswa)</span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-              </button>
-            )}
-
-            {/* Absen Manual Button */}
-            {canManualCheckin && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenManualCheckin();
-                  if (!isSidebarPinned) setIsSidebarOpen(false);
-                }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
-                title="Input Presensi Manual Siswa Tanpa Kartu"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <Sliders className="w-4 h-4 text-blue-400 shrink-0" />
-                  <span className="truncate">Input Absensi Manual</span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-              </button>
-            )}
-
-            {/* Status Cloud & Auto-Save Button */}
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenOfflineModal) onOpenOfflineModal();
-              }}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
-              title="Status Koneksi Cloud & Antrean Offline"
-            >
-              <div className="flex items-center gap-2.5 truncate">
-                {syncSummary.isOnline ? (
-                  <Wifi className="w-4 h-4 text-emerald-400 shrink-0" />
-                ) : (
-                  <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
-                )}
-                <span className="truncate">
-                  {syncSummary.isOnline ? 'Online Cloud' : 'Offline Tersimpan'}
-                </span>
-              </div>
-              <span className={`text-[10px] font-mono font-medium px-1.5 py-0.2 rounded shrink-0 ${
-                syncSummary.isOnline
-                  ? 'bg-emerald-950 text-emerald-300 border border-emerald-800/60'
-                  : 'bg-amber-950 text-amber-300 border border-amber-800/60'
-              }`}>
-                {syncSummary.isOnline ? 'Aktif' : `${syncSummary.pendingQueueCount} antre`}
-              </span>
-            </button>
-
-            {/* Pusat Kontrol Offline */}
-            {onOpenOfflineModal && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenOfflineModal();
-                  if (!isSidebarPinned) setIsSidebarOpen(false);
-                }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
-                title="Buka Pusat Kontrol Sinkronisasi Offline"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <Database className="w-4 h-4 text-purple-400 shrink-0" />
-                  <span className="truncate">Pusat Kontrol Offline</span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-              </button>
-            )}
-
-            {/* Rincian Arsip Harian */}
-            <button
-              type="button"
-              onClick={() => {
-                const prevDate = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-                const todayStr = AttendanceStorage.getTodayDate();
-                const recap = AttendanceStorage.getDailyRecapByDate(prevDate) || AttendanceStorage.getDailyRecapByDate(todayStr);
-                setRecapModalData({
-                  previousDate: prevDate,
-                  newDate: todayStr,
-                  recap
-                });
-                setIsRecapModalOpen(true);
-                if (!isSidebarPinned) setIsSidebarOpen(false);
-              }}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
-              title="Lihat Rincian Arsip Otomatis / Pergantian Hari"
-            >
-              <div className="flex items-center gap-2.5 truncate">
-                <Database className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span className="truncate">Rincian Arsip Harian</span>
-              </div>
-              <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-            </button>
-
-            {/* Layar Penuh (Fullscreen) Quick Action */}
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
-              title={isFullscreen ? 'Keluar dari Mode Layar Penuh (Esc)' : 'Aktifkan Mode Layar Penuh'}
-            >
-              <div className="flex items-center gap-2.5 truncate">
-                {isFullscreen ? (
-                  <Minimize2 className="w-4 h-4 text-purple-400 shrink-0" />
-                ) : (
-                  <Maximize2 className="w-4 h-4 text-purple-400 shrink-0" />
-                )}
-                <span className="truncate">{isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh (Fullscreen)'}</span>
-              </div>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700/60">
-                {isFullscreen ? 'Exit' : 'F11'}
-              </span>
-            </button>
-
-            {/* Mode Tema (Dark / Light Mode Toggle) */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
-                theme === 'light'
-                  ? 'text-slate-700 hover:text-slate-950 hover:bg-slate-100'
-                  : 'text-zinc-400 hover:text-white hover:bg-zinc-800/40'
-              }`}
-              title={theme === 'dark' ? 'Ganti ke Mode Terang (Light Mode)' : 'Ganti ke Mode Gelap (Dark Mode)'}
-            >
-              <div className="flex items-center gap-2.5 truncate">
-                {theme === 'dark' ? (
-                  <Sun className="w-4 h-4 text-amber-400 shrink-0" />
-                ) : (
-                  <Moon className="w-4 h-4 text-indigo-500 shrink-0" />
-                )}
-                <span className="truncate">Mode Tema</span>
-              </div>
-              <span className={`text-[10px] font-mono font-medium px-2 py-0.5 rounded-full shrink-0 border transition-all ${
-                theme === 'light'
-                  ? 'bg-amber-100 text-amber-800 border-amber-300'
-                  : 'bg-zinc-800 text-zinc-300 border-zinc-700/60'
-              }`}>
-                {theme === 'light' ? 'Terang' : 'Gelap'}
-              </span>
-            </button>
-          </div>
-
-          {/* Quick Info Box in Sidebar */}
-          <div className="pt-2 border-t border-zinc-800/60">
-            <div className="bg-zinc-900/80 rounded-lg p-3 border border-zinc-800/80 text-[11px] space-y-1.5">
-              <div className="flex items-center justify-between text-zinc-400 font-semibold">
-                <span>Total Siswa:</span>
-                <span className="text-white font-mono font-bold">{stats.totalStudents}</span>
-              </div>
-              <div className="flex items-center justify-between text-zinc-400">
-                <span>Hadir Hari Ini:</span>
-                <span className="text-emerald-400 font-mono font-bold">{stats.totalPresentToday} ({totalPresentPercentage}%)</span>
-              </div>
-              <div className="flex items-center justify-between text-zinc-400">
-                <span>Terlambat:</span>
-                <span className="text-amber-400 font-mono font-bold">{stats.totalLate}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Sidebar Footer: User Account Widget (Persis seperti AdminDashboard) */}
-        {/* Sidebar Footer: User Account Widget (Persis seperti AdminDashboard) */}
-        <div className={`p-3 border-t shrink-0 ${theme === 'light' ? 'border-stone-200 bg-stone-50' : 'border-zinc-800/80 bg-[#161618]'}`}>
-          <div className={`p-2.5 rounded-sm border flex items-center justify-between gap-2 shadow-xs ${theme === 'light' ? 'bg-white border-stone-200' : 'bg-zinc-900/90 border-zinc-800'}`}>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className={`w-8 h-8 rounded-sm flex items-center justify-center shrink-0 font-mono font-bold text-xs border ${
-                theme === 'light'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-[#18181b] text-emerald-400 border-zinc-700'
-              }`}>
-                {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'G'}
-              </div>
-              <div className="min-w-0">
-                <p className={`text-xs font-semibold truncate ${theme === 'light' ? 'text-stone-900' : 'text-zinc-200'}`}>{currentUser?.name || 'Petugas Guru Piket'}</p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className={`px-1.5 py-0.2 text-[9px] font-bold tracking-wider rounded border uppercase ${
-                    theme === 'light'
-                      ? 'bg-stone-100 text-stone-700 border-stone-200'
-                      : 'bg-zinc-800 text-zinc-300 border-zinc-700/60'
-                  }`}>
-                    {currentUser?.role === 'kesiswaan' ? 'KESISWAAN' : 'GURU PIKET'}
-                  </span>
-                  <span className={`text-[10px] font-mono ${theme === 'light' ? 'text-stone-400' : 'text-zinc-500'}`}>TA 26/27</span>
-                </div>
-              </div>
-            </div>
-
-            {onLogout && (
-              <button
-                type="button"
-                onClick={() => {
-                  AttendanceStorage.logoutCurrentUser();
-                  onLogout();
-                }}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'text-stone-400 hover:text-rose-600 hover:bg-stone-100' : 'text-zinc-400 hover:text-rose-400 hover:bg-zinc-800'}`}
-                title="Keluar dari Akun (Logout)"
-                aria-label="Keluar dari Akun"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-      </aside>
+      {/* Centralized Sidebar Panel */}
+      <Sidebar
+        activeTab={activeMainTab}
+        onTabChange={(tabId, path) => {
+          const guruTab = mapSidebarTabToGuruTab(tabId);
+          setActiveMainTab(guruTab);
+          const targetPath = path || getPathFromTab(tabId);
+          if (targetPath) navigate(targetPath);
+        }}
+        currentUser={currentUser}
+        schoolName={currentSchedule.schoolName}
+        roleTitle="Panel Guru Piket"
+        isSidebarOpen={isSidebarOpen}
+        setIsSidebarOpen={setIsSidebarOpen}
+        isSidebarPinned={isSidebarPinned}
+        setIsSidebarPinned={setIsSidebarPinned}
+        theme={theme}
+        toggleTheme={toggleTheme}
+        isFullscreen={isFullscreen}
+        toggleFullscreen={toggleFullscreen}
+        onOpenKioskMode={onOpenKioskMode}
+        onOpenManualCheckin={canManualCheckin ? onOpenManualCheckin : undefined}
+        onOpenOfflineModal={onOpenOfflineModal}
+        onOpenRecapModal={() => {
+          const prevDate = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+          const todayStr = AttendanceStorage.getTodayDate();
+          const recap = AttendanceStorage.getDailyRecapByDate(prevDate) || AttendanceStorage.getDailyRecapByDate(todayStr);
+          setRecapModalData({
+            previousDate: prevDate,
+            newDate: todayStr,
+            recap
+          });
+          setIsRecapModalOpen(true);
+        }}
+        syncSummary={syncSummary}
+        quickStats={{
+          totalStudents: stats.totalStudents,
+          totalPresentToday: stats.totalPresentToday,
+          totalLate: stats.totalLate,
+          presentPercentage: totalPresentPercentage
+        }}
+        onLogout={onLogout}
+      />
 
       {/* ========================================================================= */}
       {/* MAIN VIEWPORT WRAPPER (TOPBAR + SCROLLABLE CONTENT)                       */}
       {/* ========================================================================= */}
-      <div className={`flex-1 flex flex-col min-w-0 h-screen overflow-hidden ${theme === 'light' ? 'bg-[#f9f9f6]' : 'bg-[#121214]'}`}>
+      <div className={`flex-1 flex flex-col min-w-0 h-screen overflow-hidden ${theme === 'light' ? 'bg-[#f8fafc]' : 'bg-[#121214]'}`}>
         
         {/* TOPBAR HEADER: GOOGLE AI STUDIO MINIMALIST HEADER (PERSIS LAYOUT ADMIN) */}
         <header className={`sticky top-0 z-30 h-16 backdrop-blur-xs border-b px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 ${
-          theme === 'light' ? 'bg-[#fbfbf9]/95 border-stone-200' : 'bg-[#18181b]/95 border-zinc-800'
+          theme === 'light' ? 'bg-white/95 border-slate-200' : 'bg-[#18181b]/95 border-zinc-800'
         }`}>
           
           {/* Left: Sidebar Toggle & Large Bold Page Title with Inline Status Pill */}
@@ -1162,10 +807,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                 
                 {/* Total Siswa */}
                 <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-4 flex flex-col justify-between shadow-xs">
-                  <div className="flex items-center justify-between text-zinc-400">
-                    <span className="text-[11px] font-bold uppercase tracking-wider">Total Siswa</span>
-                    <Users className="w-4 h-4 text-zinc-400" />
-                  </div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Total Siswa</span>
                   <div className="mt-3">
                     <span className="text-2xl font-black text-white font-mono tabular-nums">{stats.totalStudents}</span>
                     <p className="text-[11px] text-zinc-400 mt-0.5">Siswa Terdaftar</p>
@@ -1174,10 +816,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
                 {/* Hadir Tepat Waktu */}
                 <div className="bg-[#18181b] border border-emerald-900/40 rounded-xl p-4 flex flex-col justify-between shadow-xs">
-                  <div className="flex items-center justify-between text-emerald-400">
-                    <span className="text-[11px] font-bold uppercase tracking-wider">Tepat Waktu</span>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  </div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Tepat Waktu</span>
                   <div className="mt-3">
                     <div className="flex items-baseline gap-2 font-mono tabular-nums">
                       <span className="text-2xl font-black text-emerald-400">{stats.totalOnTime}</span>
@@ -1189,10 +828,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
                 {/* Hadir Terlambat */}
                 <div className="bg-[#18181b] border border-amber-900/40 rounded-xl p-4 flex flex-col justify-between shadow-xs">
-                  <div className="flex items-center justify-between text-amber-400">
-                    <span className="text-[11px] font-bold uppercase tracking-wider">Terlambat</span>
-                    <AlertTriangle className="w-4 h-4 text-amber-400" />
-                  </div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">Terlambat</span>
                   <div className="mt-3">
                     <div className="flex items-baseline gap-2 font-mono tabular-nums">
                       <span className="text-2xl font-black text-amber-400">{stats.totalLate}</span>
@@ -1204,10 +840,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
                 {/* Belum Absen / Alpha */}
                 <div className="bg-[#18181b] border border-rose-900/40 rounded-xl p-4 flex flex-col justify-between shadow-xs">
-                  <div className="flex items-center justify-between text-rose-400">
-                    <span className="text-[11px] font-bold uppercase tracking-wider">Belum Absen</span>
-                    <UserX className="w-4 h-4 text-rose-400" />
-                  </div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-rose-400">Belum Absen</span>
                   <div className="mt-3">
                     <div className="flex items-baseline gap-2 font-mono tabular-nums">
                       <span className="text-2xl font-black text-rose-400">{stats.totalAlpha}</span>
@@ -1219,10 +852,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
                 {/* Sudah Pulang */}
                 <div className="bg-[#18181b] border border-zinc-800 rounded-xl p-4 flex flex-col justify-between shadow-xs col-span-2 lg:col-span-1">
-                  <div className="flex items-center justify-between text-blue-400">
-                    <span className="text-[11px] font-bold uppercase tracking-wider">Sudah Pulang</span>
-                    <LogOut className="w-4 h-4 text-blue-400" />
-                  </div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-blue-400">Sudah Pulang</span>
                   <div className="mt-3">
                     <span className="text-2xl font-black text-blue-400 font-mono tabular-nums">{stats.totalCheckoutsToday}</span>
                     <p className="text-[11px] text-zinc-400 mt-0.5">Tap Absen Keluar</p>
@@ -1232,12 +862,12 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
               </div>
 
               {/* 7-DAY ATTENDANCE TREND CHART */}
-              <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-4 sm:p-5 shadow-xs">
-                <WeeklyAttendanceBarChart records={allAttendanceRecords} students={allStudents} />
+              <div className={`rounded-xl p-4 sm:p-5 shadow-xs border ${theme === 'light' ? 'bg-white border-slate-200' : 'bg-[#18181b] border-zinc-800/80'}`}>
+                <WeeklyAttendanceBarChart records={allAttendanceRecords} students={allStudents} theme={theme} />
               </div>
 
               {/* RECHARTS ATTENDANCE PERCENTAGE BAR CHART SECTION */}
-              <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-4 sm:p-5 shadow-xs space-y-4">
+              <div className={`rounded-xl p-4 sm:p-5 shadow-xs space-y-4 border ${theme === 'light' ? 'bg-white border-slate-200' : 'bg-[#18181b] border-zinc-800/80'}`}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-lg bg-emerald-950/60 text-emerald-400 border border-emerald-800/50 flex items-center justify-center shrink-0">

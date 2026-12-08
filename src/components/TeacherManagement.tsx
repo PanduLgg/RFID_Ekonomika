@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Teacher } from '../types';
+import { Teacher, AuthUser } from '../types';
 import { AttendanceStorage } from '../lib/storage';
+import { hasPermission } from '../lib/permissions';
 import { TeacherBulkImportModal } from './TeacherBulkImportModal';
 import { MifareScannerModal } from './MifareScannerModal';
 import { 
@@ -26,7 +27,7 @@ import {
   ArrowUpDown,
   CheckSquare,
   Square,
-  Sparkles,
+  RefreshCw,
   Camera,
   X,
   Phone,
@@ -43,13 +44,16 @@ interface TeacherManagementProps {
   onOpenCardPairing?: (teacher: Teacher) => void;
   showToast: (msg: string) => void;
   onNavigateTab: (tab: 'students' | 'classes' | 'teachers') => void;
+  currentUser?: AuthUser | null;
 }
 
 export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   onOpenCardPairing,
   showToast,
-  onNavigateTab
+  onNavigateTab,
+  currentUser
 }) => {
+  const activeUser = currentUser || AttendanceStorage.getActiveAuthUser();
   const [teachers, setTeachers] = useState<Teacher[]>(() => AttendanceStorage.getTeachers());
   const [teacherSearch, setTeacherSearch] = useState<string>('');
   const [teacherGenderFilter, setTeacherGenderFilter] = useState<string>('ALL');
@@ -95,6 +99,16 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     setTeachers(AttendanceStorage.getTeachers());
   };
 
+  useEffect(() => {
+    reloadData();
+    const unsub = AttendanceStorage.subscribeToSync((evt) => {
+      if (evt.type === 'TEACHERS_UPDATED' || evt.type === 'BACKUP_RESTORED') {
+        reloadData();
+      }
+    });
+    return () => unsub();
+  }, []);
+
   // Filter and sort teachers
   const filteredAndSortedTeachers = useMemo(() => {
     const query = teacherSearch.trim().toLowerCase();
@@ -102,7 +116,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     const filtered = teachers.filter(t => {
       const matchesSearch =
         !query ||
-        t.name.toLowerCase().includes(query) ||
+        (t.name && t.name.toLowerCase().includes(query)) ||
         (t.nip && t.nip.toLowerCase().includes(query)) ||
         (t.position && t.position.toLowerCase().includes(query)) ||
         (t.rfidUid && t.rfidUid.toLowerCase().includes(query));
@@ -206,16 +220,26 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     if (editingTeacher) {
       const updated: Teacher = {
         ...editingTeacher,
-        ...teacherForm
+        ...teacherForm,
+        name: (teacherForm.name || '').trim(),
+        nip: (teacherForm.nip || '').trim(),
+        position: (teacherForm.position || '').trim(),
+        rfidUid: (teacherForm.rfidUid || '').trim()
       };
       AttendanceStorage.updateTeacher(updated);
+      setTeachers(prev => prev.map(t => t.id === updated.id ? updated : t));
       showToast(`Data guru "${updated.name}" berhasil diperbarui`);
     } else {
       const newTeacher: Teacher = {
         id: `tch-${Date.now()}`,
-        ...teacherForm
+        ...teacherForm,
+        name: (teacherForm.name || '').trim(),
+        nip: (teacherForm.nip || '').trim(),
+        position: (teacherForm.position || '').trim(),
+        rfidUid: (teacherForm.rfidUid || '').trim()
       };
       AttendanceStorage.addTeacher(newTeacher);
+      setTeachers(prev => [newTeacher, ...prev]);
       showToast(`Guru baru "${newTeacher.name}" berhasil ditambahkan`);
     }
 
@@ -267,7 +291,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {selectedTeacherIds.length > 0 && (
+          {selectedTeacherIds.length > 0 && hasPermission(activeUser, 'manage_teachers') && (
             <button
               onClick={handleBulkDelete}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs rounded shadow transition-all cursor-pointer border border-rose-500/30"
@@ -634,13 +658,15 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            onClick={() => handleDeleteTeacher(teacher.id, teacher.name)}
-                            className="p-1.5 text-rose-400 hover:text-white bg-zinc-800 hover:bg-rose-700 rounded transition-colors cursor-pointer border border-zinc-700"
-                            title="Hapus Data Guru"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {hasPermission(activeUser, 'manage_teachers') && (
+                            <button
+                              onClick={() => handleDeleteTeacher(teacher.id, teacher.name)}
+                              className="p-1.5 text-rose-400 hover:text-white bg-zinc-800 hover:bg-rose-700 rounded transition-colors cursor-pointer border border-zinc-700"
+                              title="Hapus Data Guru"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -753,7 +779,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                     }}
                     className="text-[11px] text-amber-400 hover:underline flex items-center gap-1 cursor-pointer font-medium"
                   >
-                    <Sparkles className="w-3 h-3" />
+                    <RefreshCw className="w-3 h-3" />
                     <span>Acak Nomor UID</span>
                   </button>
                 </div>

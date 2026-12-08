@@ -165,15 +165,49 @@ export class AttendanceStorage {
       const studentsCol = collection(db, 'students');
       const unsubStudents = onSnapshot(studentsCol, (snapshot) => {
         if (!snapshot.empty) {
-          const cloudStudents: Student[] = [];
+          const cloudStudentsMap = new Map<string, Student>();
           snapshot.forEach(docSnap => {
             const data = docSnap.data() as Student;
-            if (data && data.id && data.name) {
-              cloudStudents.push(data);
+            const studentId = data?.id || docSnap.id;
+            if (data && studentId && data.name) {
+              cloudStudentsMap.set(studentId, { ...data, id: studentId });
             }
           });
-          localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(cloudStudents));
+
+          // Smart merge: preserve local changes if pending sync or newer updatedAt
+          const localStudents = this.getStudents();
+          const pendingIds = new Set(
+            this.getPendingSyncQueue()
+              .filter(q => q.entity === 'STUDENT')
+              .map(q => q.id)
+          );
+
+          const merged: Student[] = [];
+          for (const local of localStudents) {
+            const cloud = cloudStudentsMap.get(local.id);
+            if (!cloud) {
+              if (pendingIds.has(local.id)) {
+                merged.push(local);
+              }
+            } else {
+              if (pendingIds.has(local.id)) {
+                merged.push(local);
+              } else if (local.updatedAt && cloud.updatedAt) {
+                merged.push(new Date(local.updatedAt) >= new Date(cloud.updatedAt) ? local : cloud);
+              } else {
+                merged.push(cloud);
+              }
+              cloudStudentsMap.delete(local.id);
+            }
+          }
+
+          for (const cloud of cloudStudentsMap.values()) {
+            merged.push(cloud);
+          }
+
+          localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(merged));
           this.broadcastSync('STUDENTS_UPDATED');
+          this.autoHealAttendanceRecords();
           if (onSyncChange) onSyncChange('synced');
         } else if (!hasSeededStudentsOnce) {
           hasSeededStudentsOnce = true;
@@ -193,15 +227,49 @@ export class AttendanceStorage {
       const teachersCol = collection(db, 'teachers');
       const unsubTeachers = onSnapshot(teachersCol, (snapshot) => {
         if (!snapshot.empty) {
-          const cloudTeachers: Teacher[] = [];
+          const cloudTeachersMap = new Map<string, Teacher>();
           snapshot.forEach(docSnap => {
             const data = docSnap.data() as Teacher;
-            if (data && data.id && data.name) {
-              cloudTeachers.push(data);
+            const teacherId = data?.id || docSnap.id;
+            if (data && teacherId && data.name) {
+              cloudTeachersMap.set(teacherId, { ...data, id: teacherId });
             }
           });
-          localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(cloudTeachers));
+
+          // Smart merge: preserve local changes if pending sync or newer updatedAt
+          const localTeachers = this.getTeachers();
+          const pendingIds = new Set(
+            this.getPendingSyncQueue()
+              .filter(q => q.entity === 'TEACHER')
+              .map(q => q.id)
+          );
+
+          const merged: Teacher[] = [];
+          for (const local of localTeachers) {
+            const cloud = cloudTeachersMap.get(local.id);
+            if (!cloud) {
+              if (pendingIds.has(local.id)) {
+                merged.push(local);
+              }
+            } else {
+              if (pendingIds.has(local.id)) {
+                merged.push(local);
+              } else if (local.updatedAt && cloud.updatedAt) {
+                merged.push(new Date(local.updatedAt) >= new Date(cloud.updatedAt) ? local : cloud);
+              } else {
+                merged.push(cloud);
+              }
+              cloudTeachersMap.delete(local.id);
+            }
+          }
+
+          for (const cloud of cloudTeachersMap.values()) {
+            merged.push(cloud);
+          }
+
+          localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(merged));
           this.broadcastSync('TEACHERS_UPDATED');
+          this.autoHealAttendanceRecords();
         } else if (!hasSeededTeachersOnce) {
           hasSeededTeachersOnce = true;
           const localTeachers = this.getTeachers();
@@ -293,7 +361,17 @@ export class AttendanceStorage {
         if (!snapshot.empty) {
           const cloudUsers: SystemUser[] = [];
           snapshot.forEach(docSnap => {
-            cloudUsers.push(docSnap.data() as SystemUser);
+            const u = docSnap.data() as SystemUser;
+            const perms = Array.isArray(u.permissions) && u.permissions.length > 0
+              ? u.permissions
+              : (Array.isArray(u.allowedFeatures) && u.allowedFeatures.length > 0
+                  ? u.allowedFeatures
+                  : getDefaultPermissionsForRole(u.role));
+            cloudUsers.push({
+              ...u,
+              permissions: perms,
+              allowedFeatures: perms
+            });
           });
           localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(cloudUsers));
           this.broadcastSync('USERS_UPDATED');
@@ -406,8 +484,10 @@ export class AttendanceStorage {
           this.isCloudConnected = true;
           this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: true });
           if (onSyncChange) onSyncChange('connected');
-          // Auto-sync pending offline queue immediately upon reconnect!
-          this.processOfflineSyncQueue();
+          const pending = this.getPendingSyncQueue();
+          if (pending.length > 0) {
+            this.broadcastSync('OFFLINE_SYNC_CONFIRM_PROMPT', { count: pending.length });
+          }
         });
 
         window.addEventListener('offline', () => {
@@ -415,13 +495,6 @@ export class AttendanceStorage {
           this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: false });
           if (onSyncChange) onSyncChange('offline');
         });
-
-        // Periodic background queue flush every 20 seconds if online and queue > 0
-        setInterval(() => {
-          if (this.isNetworkOnline() && this.getPendingSyncQueue().length > 0) {
-            this.processOfflineSyncQueue();
-          }
-        }, 20000);
       }
 
       if (onSyncChange) onSyncChange('connected');
@@ -486,6 +559,12 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.SIMULATE_OFFLINE, simulate ? 'true' : 'false');
     this.broadcastSync('SIMULATE_OFFLINE_CHANGED', { simulate });
     this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: this.isNetworkOnline() });
+    if (!simulate && this.isNetworkOnline()) {
+      const pending = this.getPendingSyncQueue();
+      if (pending.length > 0) {
+        this.broadcastSync('OFFLINE_SYNC_CONFIRM_PROMPT', { count: pending.length });
+      }
+    }
   }
 
   static isNetworkOnline(): boolean {
@@ -555,22 +634,46 @@ export class AttendanceStorage {
 
     for (const item of queue) {
       try {
-        if (item.entity === 'ATTENDANCE_RECORD') {
-          await setDoc(doc(db, 'attendance_records', item.id), sanitizeForFirestore(item.payload));
-          syncedCount++;
-        } else if (item.entity === 'STUDENT') {
-          await setDoc(doc(db, 'students', item.id), sanitizeForFirestore(item.payload));
-          syncedCount++;
-        } else if (item.entity === 'TEACHER') {
-          await setDoc(doc(db, 'teachers', item.id), sanitizeForFirestore(item.payload));
-          syncedCount++;
-        } else if (item.entity === 'DAILY_RECAP') {
-          await setDoc(doc(db, 'daily_attendance_recap', item.id), sanitizeForFirestore(item.payload));
-          syncedCount++;
-        } else if (item.entity === 'FOLLOWUP') {
-          await setDoc(doc(db, 'late_followups', item.id), sanitizeForFirestore(item.payload));
+        if (item.action === 'DELETE') {
+          if (item.entity === 'ATTENDANCE_RECORD') {
+            await deleteDoc(doc(db, 'attendance_records', item.id));
+          } else if (item.entity === 'STUDENT') {
+            await deleteDoc(doc(db, 'students', item.id));
+          } else if (item.entity === 'TEACHER') {
+            await deleteDoc(doc(db, 'teachers', item.id));
+          } else if (item.entity === 'CLASS') {
+            await deleteDoc(doc(db, 'classes', item.id));
+          } else if (item.entity === 'SYSTEM_USER') {
+            await deleteDoc(doc(db, 'system_users', item.id));
+          } else if (item.entity === 'FOLLOWUP') {
+            await deleteDoc(doc(db, 'late_followups', item.id));
+          }
           syncedCount++;
         } else {
+          // CREATE / UPDATE
+          if (item.entity === 'ATTENDANCE_RECORD') {
+            await setDoc(doc(db, 'attendance_records', item.id), sanitizeForFirestore(item.payload));
+          } else if (item.entity === 'STUDENT') {
+            await setDoc(doc(db, 'students', item.id), sanitizeForFirestore(item.payload));
+          } else if (item.entity === 'TEACHER') {
+            await setDoc(doc(db, 'teachers', item.id), sanitizeForFirestore(item.payload));
+          } else if (item.entity === 'CLASS') {
+            await setDoc(doc(db, 'classes', item.id), sanitizeForFirestore(item.payload));
+          } else if (item.entity === 'SYSTEM_USER') {
+            await setDoc(doc(db, 'system_users', item.id), sanitizeForFirestore(item.payload));
+          } else if (item.entity === 'SCHEDULE') {
+            await setDoc(doc(db, 'settings', 'school_schedule'), sanitizeForFirestore(item.payload));
+          } else if (item.entity === 'ALUMNI') {
+            const list = Array.isArray(item.payload) ? item.payload : [];
+            await setDoc(doc(db, 'settings', 'alumni_data'), {
+              list: list.map(a => sanitizeForFirestore(a)),
+              updatedAt: new Date().toISOString()
+            });
+          } else if (item.entity === 'DAILY_RECAP') {
+            await setDoc(doc(db, 'daily_attendance_recap', item.id), sanitizeForFirestore(item.payload));
+          } else if (item.entity === 'FOLLOWUP') {
+            await setDoc(doc(db, 'late_followups', item.id), sanitizeForFirestore(item.payload));
+          }
           syncedCount++;
         }
       } catch (err) {
@@ -756,10 +859,33 @@ export class AttendanceStorage {
   }
 
   private static async syncScheduleToCloud(schedule: SchoolSchedule) {
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: 'school_schedule',
+        entity: 'SCHEDULE',
+        action: 'UPDATE',
+        payload: schedule,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+      return;
+    }
+
     try {
       await setDoc(doc(db, 'settings', 'school_schedule'), sanitizeForFirestore(schedule));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'settings/school_schedule');
+      this.addToSyncQueue({
+        id: 'school_schedule',
+        entity: 'SCHEDULE',
+        action: 'UPDATE',
+        payload: schedule,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        lastError: err instanceof Error ? err.message : String(err),
+        isOfflineCreated: true
+      });
     }
   }
 
@@ -810,24 +936,99 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
     this.broadcastSync('STUDENTS_UPDATED');
 
-    // Write to Firestore
-    setDoc(doc(db, 'students', student.id), sanitizeForFirestore(student)).catch(err => {
-      handleFirestoreError(err, OperationType.CREATE, `students/${student.id}`);
-    });
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: student.id,
+        entity: 'STUDENT',
+        action: 'CREATE',
+        payload: student,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      setDoc(doc(db, 'students', student.id), sanitizeForFirestore(student)).catch(err => {
+        handleFirestoreError(err, OperationType.CREATE, `students/${student.id}`);
+        this.addToSyncQueue({
+          id: student.id,
+          entity: 'STUDENT',
+          action: 'CREATE',
+          payload: student,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return updated;
   }
 
   static updateStudent(student: Student) {
+    const studentWithTimestamp: Student = {
+      ...student,
+      updatedAt: new Date().toISOString()
+    };
     const students = this.getStudents();
-    const updated = students.map(s => s.id === student.id ? student : s);
+    const updated = students.map(s => s.id === student.id ? studentWithTimestamp : s);
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
     this.broadcastSync('STUDENTS_UPDATED');
 
-    // Write to Firestore
-    setDoc(doc(db, 'students', student.id), sanitizeForFirestore(student)).catch(err => {
-      handleFirestoreError(err, OperationType.UPDATE, `students/${student.id}`);
-    });
+    // Cascade update to attendance records (auto-heal typos in existing attendance logs)
+    try {
+      const records = this.getAttendanceRecords();
+      let recordsModified = false;
+      const cleanRfid = (student.rfidUid || '').trim().toUpperCase();
+      const updatedRecords = records.map(r => {
+        const isMatch = (r.studentId && r.studentId === student.id) ||
+                        (cleanRfid && r.rfidUid && r.rfidUid.trim().toUpperCase() === cleanRfid);
+        if (isMatch && r.userType !== 'TEACHER') {
+          recordsModified = true;
+          return {
+            ...r,
+            studentId: student.id,
+            studentName: student.name,
+            studentClass: student.class || r.studentClass,
+            nisn: student.nisn || r.nisn,
+            nis: student.nis || r.nis
+          };
+        }
+        return r;
+      });
+
+      if (recordsModified) {
+        this.saveAttendanceRecords(updatedRecords);
+      }
+    } catch (e) {
+      console.warn('Could not cascade student update to records:', e);
+    }
+
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: studentWithTimestamp.id,
+        entity: 'STUDENT',
+        action: 'UPDATE',
+        payload: studentWithTimestamp,
+        timestamp: studentWithTimestamp.updatedAt,
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      setDoc(doc(db, 'students', studentWithTimestamp.id), sanitizeForFirestore(studentWithTimestamp), { merge: true }).catch(err => {
+        handleFirestoreError(err, OperationType.UPDATE, `students/${studentWithTimestamp.id}`);
+        this.addToSyncQueue({
+          id: studentWithTimestamp.id,
+          entity: 'STUDENT',
+          action: 'UPDATE',
+          payload: studentWithTimestamp,
+          timestamp: studentWithTimestamp.updatedAt,
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return updated;
   }
@@ -838,10 +1039,31 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
     this.broadcastSync('STUDENTS_UPDATED');
 
-    // Delete from Firestore
-    deleteDoc(doc(db, 'students', studentId)).catch(err => {
-      handleFirestoreError(err, OperationType.DELETE, `students/${studentId}`);
-    });
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: studentId,
+        entity: 'STUDENT',
+        action: 'DELETE',
+        payload: null,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      deleteDoc(doc(db, 'students', studentId)).catch(err => {
+        handleFirestoreError(err, OperationType.DELETE, `students/${studentId}`);
+        this.addToSyncQueue({
+          id: studentId,
+          entity: 'STUDENT',
+          action: 'DELETE',
+          payload: null,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return updated;
   }
@@ -853,17 +1075,54 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
     this.broadcastSync('STUDENTS_UPDATED');
 
-    // Atomic batch delete in Firestore
-    try {
-      const batch = writeBatch(db);
+    if (!this.isNetworkOnline()) {
       for (const id of studentIds) {
-        batch.delete(doc(db, 'students', id));
+        this.addToSyncQueue({
+          id,
+          entity: 'STUDENT',
+          action: 'DELETE',
+          payload: null,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          isOfflineCreated: true
+        });
       }
-      batch.commit().catch(err => {
+    } else {
+      try {
+        const batch = writeBatch(db);
+        for (const id of studentIds) {
+          batch.delete(doc(db, 'students', id));
+        }
+        batch.commit().catch(err => {
+          handleFirestoreError(err, OperationType.DELETE, 'students/bulk');
+          for (const id of studentIds) {
+            this.addToSyncQueue({
+              id,
+              entity: 'STUDENT',
+              action: 'DELETE',
+              payload: null,
+              timestamp: new Date().toISOString(),
+              retryCount: 0,
+              lastError: err instanceof Error ? err.message : String(err),
+              isOfflineCreated: true
+            });
+          }
+        });
+      } catch (err) {
         handleFirestoreError(err, OperationType.DELETE, 'students/bulk');
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, 'students/bulk');
+        for (const id of studentIds) {
+          this.addToSyncQueue({
+            id,
+            entity: 'STUDENT',
+            action: 'DELETE',
+            payload: null,
+            timestamp: new Date().toISOString(),
+            retryCount: 0,
+            lastError: err instanceof Error ? err.message : String(err),
+            isOfflineCreated: true
+          });
+        }
+      }
     }
 
     return updated;
@@ -931,22 +1190,98 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
     this.broadcastSync('TEACHERS_UPDATED');
 
-    setDoc(doc(db, 'teachers', teacher.id), sanitizeForFirestore(teacher)).catch(err => {
-      handleFirestoreError(err, OperationType.CREATE, `teachers/${teacher.id}`);
-    });
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: teacher.id,
+        entity: 'TEACHER',
+        action: 'CREATE',
+        payload: teacher,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      setDoc(doc(db, 'teachers', teacher.id), sanitizeForFirestore(teacher)).catch(err => {
+        handleFirestoreError(err, OperationType.CREATE, `teachers/${teacher.id}`);
+        this.addToSyncQueue({
+          id: teacher.id,
+          entity: 'TEACHER',
+          action: 'CREATE',
+          payload: teacher,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return updated;
   }
 
   static updateTeacher(teacher: Teacher) {
+    const teacherWithTimestamp: Teacher = {
+      ...teacher,
+      updatedAt: new Date().toISOString()
+    };
     const teachers = this.getTeachers();
-    const updated = teachers.map(t => t.id === teacher.id ? teacher : t);
+    const updated = teachers.map(t => t.id === teacher.id ? teacherWithTimestamp : t);
     localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
     this.broadcastSync('TEACHERS_UPDATED');
 
-    setDoc(doc(db, 'teachers', teacher.id), sanitizeForFirestore(teacher)).catch(err => {
-      handleFirestoreError(err, OperationType.UPDATE, `teachers/${teacher.id}`);
-    });
+    // Cascade update to attendance records (auto-heal typos in existing attendance logs)
+    try {
+      const records = this.getAttendanceRecords();
+      let recordsModified = false;
+      const cleanRfid = (teacher.rfidUid || '').trim().toUpperCase();
+      const updatedRecords = records.map(r => {
+        const isMatch = (r.teacherId && r.teacherId === teacher.id) ||
+                        (cleanRfid && r.rfidUid && r.rfidUid.trim().toUpperCase() === cleanRfid);
+        if (isMatch || (r.userType === 'TEACHER' && r.teacherId === teacher.id)) {
+          recordsModified = true;
+          return {
+            ...r,
+            teacherId: teacher.id,
+            teacherName: teacher.name,
+            nip: teacher.nip || r.nip,
+            teacherPosition: teacher.position || r.teacherPosition
+          };
+        }
+        return r;
+      });
+
+      if (recordsModified) {
+        this.saveAttendanceRecords(updatedRecords);
+      }
+    } catch (e) {
+      console.warn('Could not cascade teacher update to records:', e);
+    }
+
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: teacherWithTimestamp.id,
+        entity: 'TEACHER',
+        action: 'UPDATE',
+        payload: teacherWithTimestamp,
+        timestamp: teacherWithTimestamp.updatedAt,
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      setDoc(doc(db, 'teachers', teacherWithTimestamp.id), sanitizeForFirestore(teacherWithTimestamp), { merge: true }).catch(err => {
+        handleFirestoreError(err, OperationType.UPDATE, `teachers/${teacherWithTimestamp.id}`);
+        this.addToSyncQueue({
+          id: teacherWithTimestamp.id,
+          entity: 'TEACHER',
+          action: 'UPDATE',
+          payload: teacherWithTimestamp,
+          timestamp: teacherWithTimestamp.updatedAt,
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return updated;
   }
@@ -957,9 +1292,31 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
     this.broadcastSync('TEACHERS_UPDATED');
 
-    deleteDoc(doc(db, 'teachers', teacherId)).catch(err => {
-      handleFirestoreError(err, OperationType.DELETE, `teachers/${teacherId}`);
-    });
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: teacherId,
+        entity: 'TEACHER',
+        action: 'DELETE',
+        payload: null,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      deleteDoc(doc(db, 'teachers', teacherId)).catch(err => {
+        handleFirestoreError(err, OperationType.DELETE, `teachers/${teacherId}`);
+        this.addToSyncQueue({
+          id: teacherId,
+          entity: 'TEACHER',
+          action: 'DELETE',
+          payload: null,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return updated;
   }
@@ -971,16 +1328,54 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
     this.broadcastSync('TEACHERS_UPDATED');
 
-    try {
-      const batch = writeBatch(db);
+    if (!this.isNetworkOnline()) {
       for (const id of teacherIds) {
-        batch.delete(doc(db, 'teachers', id));
+        this.addToSyncQueue({
+          id,
+          entity: 'TEACHER',
+          action: 'DELETE',
+          payload: null,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          isOfflineCreated: true
+        });
       }
-      batch.commit().catch(err => {
+    } else {
+      try {
+        const batch = writeBatch(db);
+        for (const id of teacherIds) {
+          batch.delete(doc(db, 'teachers', id));
+        }
+        batch.commit().catch(err => {
+          handleFirestoreError(err, OperationType.DELETE, 'teachers/bulk');
+          for (const id of teacherIds) {
+            this.addToSyncQueue({
+              id,
+              entity: 'TEACHER',
+              action: 'DELETE',
+              payload: null,
+              timestamp: new Date().toISOString(),
+              retryCount: 0,
+              lastError: err instanceof Error ? err.message : String(err),
+              isOfflineCreated: true
+            });
+          }
+        });
+      } catch (err) {
         handleFirestoreError(err, OperationType.DELETE, 'teachers/bulk');
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, 'teachers/bulk');
+        for (const id of teacherIds) {
+          this.addToSyncQueue({
+            id,
+            entity: 'TEACHER',
+            action: 'DELETE',
+            payload: null,
+            timestamp: new Date().toISOString(),
+            retryCount: 0,
+            lastError: err instanceof Error ? err.message : String(err),
+            isOfflineCreated: true
+          });
+        }
+      }
     }
 
     return updated;
@@ -1083,11 +1478,32 @@ export class AttendanceStorage {
     const updated = Array.from(new Set([...current, clean])).sort();
     this.saveClasses(updated);
 
-    // Write to Firestore
     const classId = clean.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
-    setDoc(doc(db, 'classes', classId), { id: classId, name: clean }).catch(err => {
-      handleFirestoreError(err, OperationType.CREATE, `classes/${classId}`);
-    });
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: classId,
+        entity: 'CLASS',
+        action: 'CREATE',
+        payload: { id: classId, name: clean },
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      setDoc(doc(db, 'classes', classId), { id: classId, name: clean }).catch(err => {
+        handleFirestoreError(err, OperationType.CREATE, `classes/${classId}`);
+        this.addToSyncQueue({
+          id: classId,
+          entity: 'CLASS',
+          action: 'CREATE',
+          payload: { id: classId, name: clean },
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return { success: true, message: `Kelas "${clean}" berhasil ditambahkan!`, classes: updated };
   }
@@ -1112,6 +1528,36 @@ export class AttendanceStorage {
 
     const updated = Array.from(new Set([...current, ...toAdd])).sort();
     this.saveClasses(updated);
+
+    for (const c of toAdd) {
+      const classId = c.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+      if (!this.isNetworkOnline()) {
+        this.addToSyncQueue({
+          id: classId,
+          entity: 'CLASS',
+          action: 'CREATE',
+          payload: { id: classId, name: c },
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          isOfflineCreated: true
+        });
+      } else {
+        setDoc(doc(db, 'classes', classId), { id: classId, name: c }).catch(err => {
+          handleFirestoreError(err, OperationType.CREATE, `classes/${classId}`);
+          this.addToSyncQueue({
+            id: classId,
+            entity: 'CLASS',
+            action: 'CREATE',
+            payload: { id: classId, name: c },
+            timestamp: new Date().toISOString(),
+            retryCount: 0,
+            lastError: err instanceof Error ? err.message : String(err),
+            isOfflineCreated: true
+          });
+        });
+      }
+    }
+
     return { success: true, addedCount, message: `Berhasil menambahkan ${addedCount} kelas baru!`, classes: updated };
   }
 
@@ -1133,8 +1579,51 @@ export class AttendanceStorage {
     // Update in Firestore
     const oldId = cleanOld.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
     const newId = cleanNew.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
-    deleteDoc(doc(db, 'classes', oldId)).catch(() => {});
-    setDoc(doc(db, 'classes', newId), { id: newId, name: cleanNew }).catch(() => {});
+
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: oldId,
+        entity: 'CLASS',
+        action: 'DELETE',
+        payload: null,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+      this.addToSyncQueue({
+        id: newId,
+        entity: 'CLASS',
+        action: 'CREATE',
+        payload: { id: newId, name: cleanNew },
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      deleteDoc(doc(db, 'classes', oldId)).catch(() => {
+        this.addToSyncQueue({
+          id: oldId,
+          entity: 'CLASS',
+          action: 'DELETE',
+          payload: null,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          isOfflineCreated: true
+        });
+      });
+      setDoc(doc(db, 'classes', newId), { id: newId, name: cleanNew }).catch(err => {
+        handleFirestoreError(err, OperationType.UPDATE, `classes/${newId}`);
+        this.addToSyncQueue({
+          id: newId,
+          entity: 'CLASS',
+          action: 'CREATE',
+          payload: { id: newId, name: cleanNew },
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          isOfflineCreated: true
+        });
+      });
+    }
 
     // Also update all students with old class name
     const students = this.getStudents();
@@ -1179,6 +1668,32 @@ export class AttendanceStorage {
     this.broadcastSync('CLASSES_UPDATED', updated);
 
     // Sync cloud immediately (removes class doc from Firestore)
+    const classId = clean.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: classId,
+        entity: 'CLASS',
+        action: 'DELETE',
+        payload: null,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      deleteDoc(doc(db, 'classes', classId)).catch(err => {
+        handleFirestoreError(err, OperationType.DELETE, `classes/${classId}`);
+        this.addToSyncQueue({
+          id: classId,
+          entity: 'CLASS',
+          action: 'DELETE',
+          payload: null,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
     this.seedClassesToCloud(updated);
 
     const students = this.getStudents();
@@ -1214,7 +1729,38 @@ export class AttendanceStorage {
     safeStorageSet(STORAGE_KEYS.CLASSES, JSON.stringify(updated));
     this.broadcastSync('CLASSES_UPDATED', updated);
 
-    // Sync cloud immediately
+    // Delete each class from Firestore / sync queue
+    for (const raw of classNames) {
+      const c = (typeof raw === 'string' ? raw : '').trim();
+      if (c) {
+        const classId = c.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+        if (!this.isNetworkOnline()) {
+          this.addToSyncQueue({
+            id: classId,
+            entity: 'CLASS',
+            action: 'DELETE',
+            payload: null,
+            timestamp: new Date().toISOString(),
+            retryCount: 0,
+            isOfflineCreated: true
+          });
+        } else {
+          deleteDoc(doc(db, 'classes', classId)).catch(err => {
+            handleFirestoreError(err, OperationType.DELETE, `classes/${classId}`);
+            this.addToSyncQueue({
+              id: classId,
+              entity: 'CLASS',
+              action: 'DELETE',
+              payload: null,
+              timestamp: new Date().toISOString(),
+              retryCount: 0,
+              lastError: err instanceof Error ? err.message : String(err),
+              isOfflineCreated: true
+            });
+          });
+        }
+      }
+    }
     this.seedClassesToCloud(updated);
 
     const students = this.getStudents();
@@ -1256,7 +1802,18 @@ export class AttendanceStorage {
     try {
       const parsed: SystemUser[] = JSON.parse(data);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return parsed.map(u => {
+          const perms = Array.isArray(u.permissions) && u.permissions.length > 0
+            ? u.permissions
+            : (Array.isArray(u.allowedFeatures) && u.allowedFeatures.length > 0
+                ? u.allowedFeatures
+                : getDefaultPermissionsForRole(u.role));
+          return {
+            ...u,
+            permissions: perms,
+            allowedFeatures: perms
+          };
+        });
       }
       this.saveSystemUsers(initialSystemUsers);
       return initialSystemUsers;
@@ -1299,6 +1856,12 @@ export class AttendanceStorage {
       return { success: false, message: `Username "${cleanUsername}" sudah digunakan oleh akun lain!` };
     }
 
+    const effectivePerms = Array.isArray(userData.permissions) && userData.permissions.length > 0
+      ? userData.permissions
+      : (Array.isArray(userData.allowedFeatures) && userData.allowedFeatures.length > 0
+          ? userData.allowedFeatures
+          : getDefaultPermissionsForRole(userData.role));
+
     const now = new Date().toISOString();
     const newUser: SystemUser = {
       id: `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -1306,9 +1869,8 @@ export class AttendanceStorage {
       password: userData.password.trim(),
       name: userData.name.trim(),
       role: userData.role,
-      allowedFeatures: Array.isArray(userData.allowedFeatures) && userData.allowedFeatures.length > 0
-        ? userData.allowedFeatures
-        : getDefaultPermissionsForRole(userData.role),
+      permissions: effectivePerms,
+      allowedFeatures: effectivePerms,
       phone: userData.phone?.trim() || undefined,
       email: userData.email?.trim() || undefined,
       isActive: userData.isActive !== false,
@@ -1320,10 +1882,31 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     this.broadcastSync('USERS_UPDATED');
 
-    // Write to Firestore
-    setDoc(doc(db, 'system_users', newUser.id), sanitizeForFirestore(newUser)).catch(err => {
-      handleFirestoreError(err, OperationType.CREATE, `system_users/${newUser.id}`);
-    });
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: newUser.id,
+        entity: 'SYSTEM_USER',
+        action: 'CREATE',
+        payload: newUser,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      setDoc(doc(db, 'system_users', newUser.id), sanitizeForFirestore(newUser)).catch(err => {
+        handleFirestoreError(err, OperationType.CREATE, `system_users/${newUser.id}`);
+        this.addToSyncQueue({
+          id: newUser.id,
+          entity: 'SYSTEM_USER',
+          action: 'CREATE',
+          payload: newUser,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return { success: true, message: `Akun "${newUser.name}" (@${newUser.username}) berhasil ditambahkan!`, user: newUser };
   }
@@ -1343,14 +1926,19 @@ export class AttendanceStorage {
       return { success: false, message: `Username "${cleanUsername}" sudah dipakai oleh pengguna lain!` };
     }
 
+    const effectivePerms = Array.isArray(user.permissions) && user.permissions.length > 0
+      ? user.permissions
+      : (Array.isArray(user.allowedFeatures) && user.allowedFeatures.length > 0
+          ? user.allowedFeatures
+          : getDefaultPermissionsForRole(user.role));
+
     const now = new Date().toISOString();
     const updatedUser: SystemUser = {
       ...user,
       username: cleanUsername,
       name: user.name.trim(),
-      allowedFeatures: Array.isArray(user.allowedFeatures) && user.allowedFeatures.length > 0
-        ? user.allowedFeatures
-        : (user.allowedFeatures || getDefaultPermissionsForRole(user.role)),
+      permissions: effectivePerms,
+      allowedFeatures: effectivePerms,
       phone: user.phone?.trim() || undefined,
       email: user.email?.trim() || undefined,
       updatedAt: now
@@ -1360,10 +1948,31 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     this.broadcastSync('USERS_UPDATED');
 
-    // Update in Firestore
-    setDoc(doc(db, 'system_users', user.id), sanitizeForFirestore(updatedUser)).catch(err => {
-      handleFirestoreError(err, OperationType.UPDATE, `system_users/${user.id}`);
-    });
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: user.id,
+        entity: 'SYSTEM_USER',
+        action: 'UPDATE',
+        payload: updatedUser,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      setDoc(doc(db, 'system_users', user.id), sanitizeForFirestore(updatedUser)).catch(err => {
+        handleFirestoreError(err, OperationType.UPDATE, `system_users/${user.id}`);
+        this.addToSyncQueue({
+          id: user.id,
+          entity: 'SYSTEM_USER',
+          action: 'UPDATE',
+          payload: updatedUser,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return { success: true, message: `Data akun "${updatedUser.name}" berhasil diperbarui!` };
   }
@@ -1390,10 +1999,31 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     this.broadcastSync('USERS_UPDATED');
 
-    // Delete in Firestore
-    deleteDoc(doc(db, 'system_users', userId)).catch(err => {
-      handleFirestoreError(err, OperationType.DELETE, `system_users/${userId}`);
-    });
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: userId,
+        entity: 'SYSTEM_USER',
+        action: 'DELETE',
+        payload: null,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      deleteDoc(doc(db, 'system_users', userId)).catch(err => {
+        handleFirestoreError(err, OperationType.DELETE, `system_users/${userId}`);
+        this.addToSyncQueue({
+          id: userId,
+          entity: 'SYSTEM_USER',
+          action: 'DELETE',
+          payload: null,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return { success: true, message: `Akun "${target.name}" (@${target.username}) berhasil dihapus permanen!` };
   }
@@ -1426,9 +2056,31 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     this.broadcastSync('USERS_UPDATED');
 
-    setDoc(doc(db, 'system_users', userId), sanitizeForFirestore(updatedUser)).catch(err => {
-      handleFirestoreError(err, OperationType.UPDATE, `system_users/${userId}`);
-    });
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: userId,
+        entity: 'SYSTEM_USER',
+        action: 'UPDATE',
+        payload: updatedUser,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      setDoc(doc(db, 'system_users', userId), sanitizeForFirestore(updatedUser)).catch(err => {
+        handleFirestoreError(err, OperationType.UPDATE, `system_users/${userId}`);
+        this.addToSyncQueue({
+          id: userId,
+          entity: 'SYSTEM_USER',
+          action: 'UPDATE',
+          payload: updatedUser,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return { 
       success: true, 
@@ -1467,6 +2119,8 @@ export class AttendanceStorage {
           password: "kesiswaan123",
           name: "Tim Kesiswaan & Bimbingan Konseling (BK)",
           role: "kesiswaan",
+          permissions: getDefaultPermissionsForRole('kesiswaan'),
+          allowedFeatures: getDefaultPermissionsForRole('kesiswaan'),
           phone: "081234567891",
           email: "kesiswaan@sekolah.sch.id",
           isActive: true,
@@ -1515,8 +2169,16 @@ export class AttendanceStorage {
 
     const updatedSessions = [...retainedSessions, newSession];
     const now = new Date().toISOString();
+    const effectivePerms = Array.isArray(found.permissions) && found.permissions.length > 0
+      ? found.permissions
+      : (Array.isArray(found.allowedFeatures) && found.allowedFeatures.length > 0
+          ? found.allowedFeatures
+          : getDefaultPermissionsForRole(found.role));
+
     const updatedUser: SystemUser = {
       ...found,
+      permissions: effectivePerms,
+      allowedFeatures: effectivePerms,
       lastLogin: now,
       updatedAt: now,
       activeSessions: updatedSessions
@@ -1557,7 +2219,7 @@ export class AttendanceStorage {
     return safeStorageGet(STORAGE_KEYS.CURRENT_USER_ID);
   }
 
-  static getActiveAuthUser(): { id: string; username: string; role: Role; name: string; allowedFeatures?: string[] } | null {
+  static getActiveAuthUser(): { id: string; username: string; role: Role; name: string; permissions?: string[]; allowedFeatures?: string[] } | null {
     if (typeof window === 'undefined') return null;
     const uid = this.getCurrentUserId();
     const sid = this.getCurrentSessionId();
@@ -1566,12 +2228,19 @@ export class AttendanceStorage {
     const validation = this.validateActiveSession(uid, sid);
     if (!validation.isValid || !validation.user) return null;
 
+    const perms = Array.isArray(validation.user.permissions) && validation.user.permissions.length > 0
+      ? validation.user.permissions
+      : (Array.isArray(validation.user.allowedFeatures) && validation.user.allowedFeatures.length > 0
+          ? validation.user.allowedFeatures
+          : getDefaultPermissionsForRole(validation.user.role));
+
     return {
       id: validation.user.id,
       username: validation.user.username,
       role: validation.user.role as Role,
       name: validation.user.name,
-      allowedFeatures: validation.user.allowedFeatures
+      permissions: perms,
+      allowedFeatures: perms
     };
   }
 
@@ -1726,9 +2395,31 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.LATE_FOLLOWUPS, JSON.stringify(map));
     this.broadcastSync('FOLLOWUPS_UPDATED');
 
-    setDoc(doc(db, 'late_followups', followUp.studentId), sanitizeForFirestore(cleanAction)).catch(err => {
-      handleFirestoreError(err, OperationType.WRITE, `late_followups/${followUp.studentId}`);
-    });
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: followUp.studentId,
+        entity: 'FOLLOWUP',
+        action: 'CREATE',
+        payload: cleanAction,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+    } else {
+      setDoc(doc(db, 'late_followups', followUp.studentId), sanitizeForFirestore(cleanAction)).catch(err => {
+        handleFirestoreError(err, OperationType.WRITE, `late_followups/${followUp.studentId}`);
+        this.addToSyncQueue({
+          id: followUp.studentId,
+          entity: 'FOLLOWUP',
+          action: 'CREATE',
+          payload: cleanAction,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          lastError: err instanceof Error ? err.message : String(err),
+          isOfflineCreated: true
+        });
+      });
+    }
 
     return { success: true, message: 'Tindak lanjut siswa berhasil dicatat & disinkronkan.' };
   }
@@ -1740,9 +2431,31 @@ export class AttendanceStorage {
       localStorage.setItem(STORAGE_KEYS.LATE_FOLLOWUPS, JSON.stringify(map));
       this.broadcastSync('FOLLOWUPS_UPDATED');
 
-      deleteDoc(doc(db, 'late_followups', studentId)).catch(err => {
-        handleFirestoreError(err, OperationType.DELETE, `late_followups/${studentId}`);
-      });
+      if (!this.isNetworkOnline()) {
+        this.addToSyncQueue({
+          id: studentId,
+          entity: 'FOLLOWUP',
+          action: 'DELETE',
+          payload: null,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          isOfflineCreated: true
+        });
+      } else {
+        deleteDoc(doc(db, 'late_followups', studentId)).catch(err => {
+          handleFirestoreError(err, OperationType.DELETE, `late_followups/${studentId}`);
+          this.addToSyncQueue({
+            id: studentId,
+            entity: 'FOLLOWUP',
+            action: 'DELETE',
+            payload: null,
+            timestamp: new Date().toISOString(),
+            retryCount: 0,
+            lastError: err instanceof Error ? err.message : String(err),
+            isOfflineCreated: true
+          });
+        });
+      }
     }
     return { success: true, message: 'Data tindak lanjut berhasil direset.' };
   }
@@ -2005,25 +2718,27 @@ export class AttendanceStorage {
       let changed = false;
       const cleanUid = (r.rfidUid || '').trim().toUpperCase();
 
-      // Check student match if studentName is missing
-      if (!r.studentName || r.studentName.trim() === '' || r.studentName === '-') {
-        const match = students.find(s => (s.id && s.id === r.studentId) || (cleanUid && s.rfidUid.trim().toUpperCase() === cleanUid));
+      // Check student match: fix missing OR outdated typo names/class/nisn
+      if (r.userType !== 'TEACHER') {
+        const match = students.find(s => (s.id && r.studentId && s.id === r.studentId) || (cleanUid && s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid));
         if (match) {
-          r.studentId = match.id;
-          r.studentName = match.name;
-          r.nisn = match.nisn || r.nisn;
-          r.studentClass = match.class || r.studentClass;
-          r.userType = 'STUDENT';
-          changed = true;
+          if (r.studentId !== match.id || r.studentName !== match.name || r.studentClass !== match.class || (match.nisn && r.nisn !== match.nisn)) {
+            r.studentId = match.id;
+            r.studentName = match.name;
+            r.nisn = match.nisn || r.nisn;
+            r.studentClass = match.class || r.studentClass;
+            r.userType = 'STUDENT';
+            changed = true;
+          }
         }
       }
 
-      // Check teacher match if teacherName is missing
-      const isTeacherOrUnknown = r.userType === 'TEACHER' || (!r.studentName && r.userType !== 'STUDENT');
+      // Check teacher match: fix missing OR outdated typo names/nip/position
+      const isTeacherOrUnknown = r.userType === 'TEACHER' || (!r.studentName && r.userType !== 'STUDENT') || !!r.teacherId;
       if (isTeacherOrUnknown) {
-        if (!r.teacherName || r.teacherName.trim() === '' || r.teacherName === '-') {
-          const match = teachers.find(t => (t.id && t.id === r.teacherId) || (cleanUid && t.rfidUid.trim().toUpperCase() === cleanUid));
-          if (match) {
+        const match = teachers.find(t => (t.id && r.teacherId && t.id === r.teacherId) || (cleanUid && t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid));
+        if (match) {
+          if (r.teacherId !== match.id || r.teacherName !== match.name || (match.nip && r.nip !== match.nip) || (match.position && r.teacherPosition !== match.position)) {
             r.teacherId = match.id;
             r.teacherName = match.name;
             r.nip = match.nip || r.nip;
@@ -4034,6 +4749,19 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.ALUMNI, JSON.stringify(alumni));
     this.broadcastSync('ALUMNI_UPDATED');
 
+    if (!this.isNetworkOnline()) {
+      this.addToSyncQueue({
+        id: 'alumni_data',
+        entity: 'ALUMNI',
+        action: 'UPDATE',
+        payload: alumni,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+      return;
+    }
+
     // Sync in background to Cloud Firestore settings/alumni_data
     try {
       await setDoc(doc(db, 'settings', 'alumni_data'), {
@@ -4042,6 +4770,16 @@ export class AttendanceStorage {
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'settings/alumni_data');
+      this.addToSyncQueue({
+        id: 'alumni_data',
+        entity: 'ALUMNI',
+        action: 'UPDATE',
+        payload: alumni,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        lastError: err instanceof Error ? err.message : String(err),
+        isOfflineCreated: true
+      });
     }
   }
 

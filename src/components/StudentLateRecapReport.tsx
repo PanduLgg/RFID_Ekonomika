@@ -16,7 +16,6 @@ import {
   FileSpreadsheet,
   ChevronRight,
   MapPin,
-  Sparkles,
   ArrowUpDown,
   GraduationCap
 } from 'lucide-react';

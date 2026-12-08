@@ -110,8 +110,8 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
       return {
         effectiveStartDate: targetDate,
         effectiveEndDate: targetDate,
-        periodTitleLabel: `Harian (${targetDate})`,
-        periodFilePrefix: `Harian_Guru_${targetDate}`
+        periodTitleLabel: `Harian (${formatToDDMMYYYY(targetDate)})`,
+        periodFilePrefix: `Harian_Guru_${formatToDDMMYYYY(targetDate)}`
       };
     }
 
@@ -129,8 +129,8 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
       return {
         effectiveStartDate: startStr,
         effectiveEndDate: endStr,
-        periodTitleLabel: `Mingguan (${startStr} s/d ${endStr})`,
-        periodFilePrefix: `Mingguan_Guru_${startStr}_sd_${endStr}`
+        periodTitleLabel: `Mingguan (${formatToDDMMYYYY(startStr)} s/d ${formatToDDMMYYYY(endStr)})`,
+        periodFilePrefix: `Mingguan_Guru_${formatToDDMMYYYY(startStr)}_sd_${formatToDDMMYYYY(endStr)}`
       };
     }
 
@@ -153,8 +153,8 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
     return {
       effectiveStartDate: startStr,
       effectiveEndDate: endStr,
-      periodTitleLabel: `Periode (${startStr} s/d ${endStr})`,
-      periodFilePrefix: `Periode_Guru_${startStr}_sd_${endStr}`
+      periodTitleLabel: `Periode (${formatToDDMMYYYY(startStr)} s/d ${formatToDDMMYYYY(endStr)})`,
+      periodFilePrefix: `Periode_Guru_${formatToDDMMYYYY(startStr)}_sd_${formatToDDMMYYYY(endStr)}`
     };
   }, [reportPeriodMode, reportDailyDate, reportWeeklyRefDate, reportMonth, reportYear, reportCustomStartDate, reportCustomEndDate]);
 
@@ -185,7 +185,7 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
 
   // Paired daily summary for teachers (Tap Masuk + Tap Pulang)
   const pairedTeacherAttendance = useMemo(() => {
-    const paired = pairAttendanceRecords(filteredTeacherRecords, 'TEACHER');
+    const paired = pairAttendanceRecords(filteredTeacherRecords, 'TEACHER', undefined, teachers);
 
     const filteredByStatus = paired.filter(item => {
       if (statusFilter === 'ALL') return true;
@@ -211,7 +211,7 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
       }
       return 0;
     });
-  }, [filteredTeacherRecords, statusFilter, sortBy]);
+  }, [filteredTeacherRecords, statusFilter, sortBy, teachers]);
 
   // Aggregate Periodic Summary for Teachers
   const periodicTeacherSummary = useMemo(() => {
@@ -220,7 +220,11 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
     let list = aggregated.summaries;
     if (searchTerm.trim()) {
       const q = searchTerm.trim().toLowerCase();
-      list = list.filter(s => s.teacherName.toLowerCase().includes(q) || s.nip.toLowerCase().includes(q) || s.teacherPosition.toLowerCase().includes(q));
+      list = list.filter(s => 
+        (s.teacherName && s.teacherName.toLowerCase().includes(q)) || 
+        (s.nip && s.nip.toLowerCase().includes(q)) || 
+        (s.teacherPosition && s.teacherPosition.toLowerCase().includes(q))
+      );
     }
     return {
       ...aggregated,
@@ -393,19 +397,19 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
       </div>
 
       {/* Period Selector & Format Switcher */}
-      <div className="p-4 bg-[#18181b] border border-zinc-800 rounded-xl space-y-4">
+      <div className="p-4 bg-white dark:bg-[#18181b] border border-slate-200 dark:border-zinc-800 rounded-xl space-y-4 shadow-xs">
         {/* Toggle View Format: Rekap Log Harian vs Rekapitulasi Periode */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-zinc-800">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-300">Format Laporan:</span>
-            <div className="inline-flex rounded-lg p-1 bg-[#121214] border border-zinc-800">
+            <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Format Laporan:</span>
+            <div className="inline-flex rounded-lg p-1 bg-slate-100 dark:bg-[#121214] border border-slate-200 dark:border-zinc-800">
               <button
                 type="button"
                 onClick={() => setReportViewFormat('daily_logs')}
                 className={`px-3 py-1 rounded text-xs font-semibold transition-all cursor-pointer ${
                   reportViewFormat === 'daily_logs'
-                    ? 'bg-zinc-700 text-white shadow-xs'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs font-bold'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 Rekap Log Harian (Per Tap)
@@ -415,8 +419,8 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
                 onClick={() => setReportViewFormat('periodic_summary')}
                 className={`px-3 py-1 rounded text-xs font-semibold transition-all cursor-pointer ${
                   reportViewFormat === 'periodic_summary'
-                    ? 'bg-zinc-700 text-white shadow-xs'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs font-bold'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 Rekapitulasi Periode Guru (Setara Siswa)
@@ -424,8 +428,8 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
             </div>
           </div>
 
-          <div className="text-xs text-zinc-400">
-            Periode: <strong className="text-white font-mono">{periodTitleLabel}</strong>
+          <div className="text-xs text-slate-600 dark:text-zinc-400">
+            Periode: <strong className="text-slate-900 dark:text-white font-mono">{periodTitleLabel}</strong>
           </div>
         </div>
 
@@ -433,10 +437,10 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setReportPeriodMode('daily')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
               reportPeriodMode === 'daily'
-                ? 'bg-zinc-700 text-white shadow-xs'
-                : 'bg-[#121214] text-zinc-400 hover:text-white border border-zinc-800'
+                ? 'bg-slate-900 dark:bg-zinc-700 text-white shadow-xs border border-transparent'
+                : 'bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-zinc-800'
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
@@ -445,10 +449,10 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
 
           <button
             onClick={() => setReportPeriodMode('weekly')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
               reportPeriodMode === 'weekly'
-                ? 'bg-zinc-700 text-white shadow-xs'
-                : 'bg-[#121214] text-zinc-400 hover:text-white border border-zinc-800'
+                ? 'bg-slate-900 dark:bg-zinc-700 text-white shadow-xs border border-transparent'
+                : 'bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-zinc-800'
             }`}
           >
             <CalendarDays className="w-3.5 h-3.5" />
@@ -457,10 +461,10 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
 
           <button
             onClick={() => setReportPeriodMode('monthly')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
               reportPeriodMode === 'monthly'
-                ? 'bg-zinc-700 text-white shadow-xs'
-                : 'bg-[#121214] text-zinc-400 hover:text-white border border-zinc-800'
+                ? 'bg-slate-900 dark:bg-zinc-700 text-white shadow-xs border border-transparent'
+                : 'bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-zinc-800'
             }`}
           >
             <CalendarRange className="w-3.5 h-3.5" />
@@ -469,10 +473,10 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
 
           <button
             onClick={() => setReportPeriodMode('custom')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
               reportPeriodMode === 'custom'
-                ? 'bg-zinc-700 text-white shadow-xs'
-                : 'bg-[#121214] text-zinc-400 hover:text-white border border-zinc-800'
+                ? 'bg-slate-900 dark:bg-zinc-700 text-white shadow-xs border border-transparent'
+                : 'bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-zinc-800'
             }`}
           >
             <Filter className="w-3.5 h-3.5" />

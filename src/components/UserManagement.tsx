@@ -27,7 +27,6 @@ import {
   AlertTriangle,
   RefreshCw,
   Lock,
-  Sparkles,
   Info,
   Layers,
   CheckSquare,
@@ -132,8 +131,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     return users.filter(u => {
       const matchSearch =
         !q ||
-        u.name.toLowerCase().includes(q) ||
-        u.username.toLowerCase().includes(q) ||
+        (u.name && u.name.toLowerCase().includes(q)) ||
+        (u.username && u.username.toLowerCase().includes(q)) ||
         (u.phone && u.phone.toLowerCase().includes(q)) ||
         (u.email && u.email.toLowerCase().includes(q));
 
@@ -190,9 +189,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     setFormUsername(user.username);
     setFormPassword(''); // blank to keep current password unless changed
     setFormRole(user.role as 'admin' | 'guru_piket' | 'kesiswaan');
-    const existingFeatures = Array.isArray(user.allowedFeatures) && user.allowedFeatures.length > 0
-      ? user.allowedFeatures
-      : getDefaultPermissionsForRole(user.role as 'admin' | 'guru_piket' | 'kesiswaan');
+    const existingFeatures = Array.isArray(user.permissions) && user.permissions.length > 0
+      ? user.permissions
+      : (Array.isArray(user.allowedFeatures) && user.allowedFeatures.length > 0
+          ? user.allowedFeatures
+          : getDefaultPermissionsForRole(user.role as 'admin' | 'guru_piket' | 'kesiswaan'));
     setFormAllowedFeatures(existingFeatures);
     setFormPhone(user.phone || '');
     setFormEmail(user.email || '');
@@ -270,6 +271,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         password: formPassword.trim(),
         name: formName.trim(),
         role: formRole,
+        permissions: finalAllowedFeatures,
         allowedFeatures: finalAllowedFeatures,
         phone: formPhone.trim() || undefined,
         email: formEmail.trim() || undefined,
@@ -291,6 +293,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         username: cleanUsername,
         name: formName.trim(),
         role: formRole,
+        permissions: finalAllowedFeatures,
         allowedFeatures: finalAllowedFeatures,
         phone: formPhone.trim() || undefined,
         email: formEmail.trim() || undefined,
@@ -363,12 +366,12 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-xl font-bold text-white tracking-tight">Manajemen Akun & Kontrol Hak Akses Fitur</h2>
-                <span className="badge-sharp bg-emerald-500/10 text-emerald-300 border-emerald-500/30 font-mono">
+                <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">Manajemen Akun & Kontrol Hak Akses Fitur</h2>
+                <span className="badge-sharp bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 font-mono">
                   Firestore Rules ABAC
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
                 Admin dapat mengontrol dan mengaktifkan/menonaktifkan fitur apa saja yang dapat diakses oleh setiap akun pengguna (Guru Piket, Kesiswaan & BK).
               </p>
             </div>
@@ -377,10 +380,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               onClick={reloadData}
-              className="p-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded border border-zinc-700 transition-colors cursor-pointer"
+              className="p-2.5 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white rounded border border-slate-200 dark:border-zinc-700 transition-colors cursor-pointer shadow-xs"
               title="Refresh Data Akun"
             >
-              <RefreshCw className="w-4 h-4" />
+              <RefreshCw className="w-4 h-4 text-slate-700 dark:text-zinc-300" />
             </button>
 
             <button

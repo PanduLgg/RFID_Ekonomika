@@ -78,13 +78,13 @@ export const StudentMonthlyMatrixReport: React.FC<StudentMonthlyMatrixReportProp
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       list = list.filter(s => 
-        s.name.toLowerCase().includes(q) ||
+        (s.name && s.name.toLowerCase().includes(q)) ||
         (s.nisn && s.nisn.toLowerCase().includes(q)) ||
         (s.nis && s.nis.toLowerCase().includes(q))
       );
     }
     // Sort alphabetically by student name
-    return [...list].sort((a, b) => a.name.localeCompare(b.name, 'id'));
+    return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'id'));
   }, [students, selectedClass, searchQuery]);
 
   // Month date boundary

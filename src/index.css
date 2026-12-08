@@ -237,26 +237,28 @@ html, body, #root {
 /* WARM OFF-WHITE LIGHT THEME SYSTEM (Admin & Guru Piket Dashboard)          */
 /* Warm Paper / Editorial Tone - Zero Glare, High Legibility                 */
 /* - Canvas: #f9f9f6 (stone-50 warm alabaster)                               */
-/* - Surface: #ffffff with #e7e5e4 border                                    */
-/* - Primary Text: #1c1917 (stone-900 charcoal), Secondary: #57534e / #78716c */
-/* - High Contrast WCAG AA compliant                                         */
+/* ========================================================================= */
+/* MODERN CLEAN LIGHT THEME (SLATE & WHITE ERGONOMIC PALETTE)                */
+/* - Canvas: #f8fafc (Slate-50), Surface: #ffffff with #e2e8f0 (Slate-200)   */
+/* - Text Primary: #0f172a (Slate-900), Text Muted: #64748b (Slate-500)      */
+/* - High Contrast WCAG AA compliant & ergonomic for long work sessions      */
 /* ========================================================================= */
 
 .theme-light {
-  background-color: #f9f9f6 !important;
-  color: #1c1917 !important;
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
 }
 
-/* Sidebar in Warm Light Theme */
+/* Sidebar in Modern Clean Light Theme */
 .theme-light aside {
-  background-color: #fcfcfb !important;
-  border-color: #e7e5e4 !important;
-  box-shadow: 2px 0 8px rgba(28, 25, 23, 0.03) !important;
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 1px 0 3px rgba(15, 23, 42, 0.03) !important;
 }
 
 .theme-light aside > div:first-child {
-  background-color: #fcfcfb !important;
-  border-color: #e7e5e4 !important;
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
 }
 
 .theme-light aside .bg-\[\#18181b\],
@@ -264,105 +266,106 @@ html, body, #root {
 .theme-light aside .bg-zinc-900\/90,
 .theme-light aside .bg-zinc-900\/80,
 .theme-light aside .bg-zinc-900 {
-  background-color: #f5f5f4 !important;
-  border-color: #e7e5e4 !important;
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
 }
 
 .theme-light aside .text-white {
-  color: #1c1917 !important;
+  color: #0f172a !important;
 }
 .theme-light aside .text-zinc-200,
 .theme-light aside .text-zinc-300 {
-  color: #292524 !important;
+  color: #1e293b !important;
 }
 .theme-light aside .text-zinc-400,
 .theme-light aside .text-zinc-500 {
-  color: #78716c !important;
+  color: #64748b !important;
 }
 .theme-light aside .border-zinc-800,
 .theme-light aside .border-zinc-800\/80,
 .theme-light aside .border-zinc-800\/60,
 .theme-light aside .border-zinc-700,
 .theme-light aside .border-zinc-700\/60 {
-  border-color: #e7e5e4 !important;
+  border-color: #e2e8f0 !important;
 }
 
 /* Sidebar Navigation Items & Hover */
 .theme-light aside button:hover {
-  background-color: #f5f5f4 !important;
-  color: #1c1917 !important;
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
 }
 
 .theme-light aside .bg-zinc-800 {
-  background-color: #e7e5e4 !important;
-  color: #1c1917 !important;
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
 }
 
 .theme-light aside .bg-zinc-800\/80,
 .theme-light aside .bg-zinc-700,
 .theme-light aside .bg-zinc-900 {
-  background-color: #f5f5f4 !important;
-  color: #57534e !important;
-  border: 1px solid #e7e5e4 !important;
+  background-color: #f8fafc !important;
+  color: #334155 !important;
+  border: 1px solid #e2e8f0 !important;
 }
 
-/* Header in Warm Light Theme */
+/* Header in Modern Clean Light Theme */
 .theme-light header {
-  background-color: rgba(251, 251, 249, 0.95) !important;
-  border-color: #e7e5e4 !important;
-  color: #1c1917 !important;
-  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03) !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
 }
 
 .theme-light header h1,
 .theme-light header .text-white {
-  color: #1c1917 !important;
+  color: #0f172a !important;
 }
 
 .theme-light header .text-zinc-400,
 .theme-light header .text-zinc-500 {
-  color: #78716c !important;
+  color: #64748b !important;
 }
 
 .theme-light header .bg-zinc-900,
 .theme-light header .bg-zinc-800 {
-  background-color: #f5f5f4 !important;
-  border-color: #d6d3d1 !important;
-  color: #44403c !important;
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
 }
 .theme-light header .bg-zinc-900:hover,
 .theme-light header .bg-zinc-800:hover {
-  background-color: #e7e5e4 !important;
-  color: #1c1917 !important;
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #94a3b8 !important;
 }
 
-/* Main Viewport Container in Warm Light Theme */
+/* Main Viewport Container in Modern Clean Light Theme */
 .theme-light .bg-\[\#131314\],
 .theme-light .bg-\[\#09090b\],
 .theme-light .bg-slate-950 {
-  background-color: #f9f9f6 !important;
+  background-color: #f8fafc !important;
 }
 
-/* Card & Modal Containers in Warm Light Theme */
+/* Card & Modal Containers in Modern Clean Light Theme */
 .theme-light .card-container,
 .theme-light .card-container-compact {
   background-color: #ffffff !important;
-  border: 1px solid #e7e5e4 !important;
-  color: #1c1917 !important;
-  box-shadow: 0 1px 3px 0 rgba(28, 25, 23, 0.04) !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.03) !important;
 }
 
 .theme-light .modal-dialog-container {
   background-color: #ffffff !important;
-  border: 1px solid #d6d3d1 !important;
-  color: #1c1917 !important;
-  box-shadow: 0 20px 40px -10px rgba(28, 25, 23, 0.15) !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.12) !important;
 }
 
-/* Tables in Warm Light Theme */
+/* Tables in Modern Clean Light Theme */
 .theme-light .table-container-sharp {
   background-color: #ffffff !important;
-  border: 1px solid #e7e5e4 !important;
+  border: 1px solid #e2e8f0 !important;
   box-shadow: 0 1px 3px 0 rgba(28, 25, 23, 0.02) !important;
 }
 
@@ -566,43 +569,137 @@ button.btn-primary-sharp svg {
   stroke: currentColor !important;
 }
 
-/* Light Theme High-Contrast Overrides (User Decision: Tombol abu-abu gelap dengan teks putih kontras tinggi) */
-.theme-light button.bg-zinc-800:not([class*="text-amber-"]):not([class*="text-rose-"]),
-.theme-light button.bg-zinc-800:not([class*="text-amber-"]):not([class*="text-rose-"]) *,
-.theme-light button.bg-zinc-700:not([class*="text-amber-"]):not([class*="text-rose-"]),
-.theme-light button.bg-zinc-700:not([class*="text-amber-"]):not([class*="text-rose-"]) *,
-.theme-light button.bg-zinc-900:not([class*="text-amber-"]):not([class*="text-rose-"]),
-.theme-light button.bg-zinc-900:not([class*="text-amber-"]):not([class*="text-rose-"]) *,
-.theme-light button.bg-\[\#18181b\]:not([class*="text-amber-"]):not([class*="text-rose-"]),
-.theme-light button.bg-\[\#18181b\]:not([class*="text-amber-"]):not([class*="text-rose-"]) *,
-.theme-light button.bg-\[\#121214\]:not([class*="text-amber-"]):not([class*="text-rose-"]),
-.theme-light button.bg-\[\#121214\]:not([class*="text-amber-"]):not([class*="text-rose-"]) *,
-.theme-light .btn-secondary-sharp,
-.theme-light .btn-secondary-sharp * {
-  background-color: #27272a !important;
-  color: #ffffff !important;
-  border-color: #3f3f46 !important;
+/* ========================================================================= */
+/* LIGHT THEME MODERN CLEAN SECONDARY & ACTION BUTTONS                       */
+/* User Choice: Tombol sekunder berlatar putih dengan border slate dan teks gelap */
+/* ========================================================================= */
+.theme-light button.bg-zinc-800:not(.btn-primary-sharp):not([class*="bg-emerald-600"]):not([class*="bg-blue-600"]):not([class*="bg-rose-600"]):not([class*="bg-amber-600"]):not([class*="bg-purple-600"]):not([class*="bg-indigo-600"]):not(.table-pagination-nav-btn):not(.table-pagination-page-btn),
+.theme-light button.bg-zinc-700:not(.btn-primary-sharp):not([class*="bg-emerald-600"]):not([class*="bg-blue-600"]):not([class*="bg-rose-600"]):not([class*="bg-amber-600"]):not([class*="bg-purple-600"]):not([class*="bg-indigo-600"]):not(.table-pagination-nav-btn):not(.table-pagination-page-btn),
+.theme-light button.bg-zinc-900:not(.btn-primary-sharp):not([class*="bg-emerald-600"]):not([class*="bg-blue-600"]):not([class*="bg-rose-600"]):not([class*="bg-amber-600"]):not([class*="bg-purple-600"]):not([class*="bg-indigo-600"]):not(.table-pagination-nav-btn):not(.table-pagination-page-btn),
+.theme-light button.bg-\[\#18181b\]:not(.btn-primary-sharp):not([class*="bg-emerald-600"]):not([class*="bg-blue-600"]):not([class*="bg-rose-600"]):not([class*="bg-amber-600"]):not([class*="bg-purple-600"]):not([class*="bg-indigo-600"]):not(.table-pagination-nav-btn):not(.table-pagination-page-btn),
+.theme-light button.bg-\[\#121214\]:not(.btn-primary-sharp):not([class*="bg-emerald-600"]):not([class*="bg-blue-600"]):not([class*="bg-rose-600"]):not([class*="bg-amber-600"]):not([class*="bg-purple-600"]):not([class*="bg-indigo-600"]):not(.table-pagination-nav-btn):not(.table-pagination-page-btn),
+.theme-light .session-preset-btn-inactive,
+.theme-light .btn-secondary-sharp {
+  background-color: #ffffff !important;
+  color: #1e293b !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03) !important;
 }
 
-.theme-light button.bg-zinc-800:hover,
-.theme-light button.bg-zinc-700:hover,
-.theme-light button.bg-zinc-900:hover,
-.theme-light button.bg-\[\#18181b\]:hover,
-.theme-light button.bg-\[\#121214\]:hover,
+/* Remove unwanted borders and backgrounds from span text labels inside buttons */
+.theme-light button:not(.btn-primary-sharp) span,
+.theme-light .session-preset-btn-inactive span,
+.theme-light .btn-secondary-sharp span {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: inherit !important;
+}
+
+.theme-light button.bg-zinc-800:hover:not(.btn-primary-sharp):not([class*="bg-emerald-600"]):not([class*="bg-blue-600"]):not([class*="bg-rose-600"]):not([class*="bg-amber-600"]):not([class*="bg-purple-600"]):not([class*="bg-indigo-600"]):not(.table-pagination-nav-btn):not(.table-pagination-page-btn),
+.theme-light button.bg-zinc-700:hover:not(.btn-primary-sharp):not([class*="bg-emerald-600"]):not([class*="bg-blue-600"]):not([class*="bg-rose-600"]):not([class*="bg-amber-600"]):not([class*="bg-purple-600"]):not([class*="bg-indigo-600"]):not(.table-pagination-nav-btn):not(.table-pagination-page-btn),
+.theme-light button.bg-zinc-900:hover:not(.btn-primary-sharp):not([class*="bg-emerald-600"]):not([class*="bg-blue-600"]):not([class*="bg-rose-600"]):not([class*="bg-amber-600"]):not([class*="bg-purple-600"]):not([class*="bg-indigo-600"]):not(.table-pagination-nav-btn):not(.table-pagination-page-btn),
+.theme-light button.bg-\[\#18181b\]:hover:not(.btn-primary-sharp):not([class*="bg-emerald-600"]):not([class*="bg-blue-600"]):not([class*="bg-rose-600"]):not([class*="bg-amber-600"]):not([class*="bg-purple-600"]):not([class*="bg-indigo-600"]):not(.table-pagination-nav-btn):not(.table-pagination-page-btn),
+.theme-light button.bg-\[\#121214\]:hover:not(.btn-primary-sharp):not([class*="bg-emerald-600"]):not([class*="bg-blue-600"]):not([class*="bg-rose-600"]):not([class*="bg-amber-600"]):not([class*="bg-purple-600"]):not([class*="bg-indigo-600"]):not(.table-pagination-nav-btn):not(.table-pagination-page-btn),
+.theme-light .session-preset-btn-inactive:hover,
 .theme-light .btn-secondary-sharp:hover {
-  background-color: #3f3f46 !important;
-  color: #ffffff !important;
-  border-color: #52525b !important;
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: #94a3b8 !important;
 }
 
-.theme-light button.bg-zinc-800 svg:not([class*="text-emerald-"]):not([class*="text-amber-"]):not([class*="text-rose-"]):not([class*="text-blue-"]):not([class*="text-sky-"]),
-.theme-light button.bg-zinc-700 svg:not([class*="text-emerald-"]):not([class*="text-amber-"]):not([class*="text-rose-"]):not([class*="text-blue-"]):not([class*="text-sky-"]),
-.theme-light button.bg-zinc-900 svg:not([class*="text-emerald-"]):not([class*="text-amber-"]):not([class*="text-rose-"]):not([class*="text-blue-"]):not([class*="text-sky-"]),
-.theme-light button.bg-\[\#18181b\] svg:not([class*="text-emerald-"]):not([class*="text-amber-"]):not([class*="text-rose-"]):not([class*="text-blue-"]):not([class*="text-sky-"]),
-.theme-light button.bg-\[\#121214\] svg:not([class*="text-emerald-"]):not([class*="text-amber-"]):not([class*="text-rose-"]):not([class*="text-blue-"]):not([class*="text-sky-"]),
+.theme-light button.bg-zinc-800 svg:not([class*="text-emerald-"]):not([class*="text-amber-"]):not([class*="text-rose-"]):not([class*="text-blue-"]):not([class*="text-sky-"]):not([class*="text-red-"]),
+.theme-light button.bg-zinc-700 svg:not([class*="text-emerald-"]):not([class*="text-amber-"]):not([class*="text-rose-"]):not([class*="text-blue-"]):not([class*="text-sky-"]):not([class*="text-red-"]),
+.theme-light button.bg-zinc-900 svg:not([class*="text-emerald-"]):not([class*="text-amber-"]):not([class*="text-rose-"]):not([class*="text-blue-"]):not([class*="text-sky-"]):not([class*="text-red-"]),
+.theme-light button.bg-\[\#18181b\] svg:not([class*="text-emerald-"]):not([class*="text-amber-"]):not([class*="text-rose-"]):not([class*="text-blue-"]):not([class*="text-sky-"]):not([class*="text-red-"]),
+.theme-light button.bg-\[\#121214\] svg:not([class*="text-emerald-"]):not([class*="text-amber-"]):not([class*="text-rose-"]):not([class*="text-blue-"]):not([class*="text-sky-"]):not([class*="text-red-"]),
+.theme-light td button.bg-zinc-800 svg,
+.theme-light td button svg:not([class*="text-rose-"]):not([class*="text-red-"]):not([class*="text-amber-"]),
 .theme-light .btn-secondary-sharp svg {
-  color: #ffffff !important;
+  color: #334155 !important;
+  stroke: #334155 !important;
+}
+
+/* ========================================================================= */
+/* MODERN CLEAN LIGHT MODE TABLE PAGINATION                                  */
+/* User Choice: Latar putih bersih dengan border halus dan aktif beraksen biru */
+/* ========================================================================= */
+.theme-light .table-pagination-container {
+  background-color: #ffffff !important;
+  border-top: 1px solid #e2e8f0 !important;
+  color: #475569 !important;
+}
+
+.theme-light .table-pagination-summary {
+  color: #475569 !important;
+}
+
+.theme-light .table-pagination-number {
+  color: #0f172a !important;
+}
+
+.theme-light .table-pagination-label {
+  color: #64748b !important;
+}
+
+.theme-light .table-pagination-select {
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03) !important;
+}
+.theme-light .table-pagination-select:focus {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 1px #2563eb !important;
+}
+
+/* Navigation Arrow Buttons (<<, <, >, >>) */
+.theme-light .table-pagination-nav-btn {
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03) !important;
+}
+.theme-light .table-pagination-nav-btn:hover:not(:disabled) {
+  background-color: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+.theme-light .table-pagination-nav-btn:disabled {
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #94a3b8 !important;
+  opacity: 0.65 !important;
+}
+.theme-light .table-pagination-nav-btn svg {
+  color: inherit !important;
   stroke: currentColor !important;
+}
+
+/* Inactive Page Number Buttons */
+.theme-light .table-pagination-page-inactive {
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #334155 !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03) !important;
+}
+.theme-light .table-pagination-page-inactive:hover {
+  background-color: #eff6ff !important;
+  border-color: #93c5fd !important;
+  color: #1d4ed8 !important;
+}
+
+/* Active Page Number Button (User Choice: Halaman aktif beraksen biru) */
+.theme-light .table-pagination-page-active {
+  background-color: #2563eb !important;
+  border: 1px solid #2563eb !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 1px 3px 0 rgba(37, 99, 235, 0.35) !important;
+}
+
+.theme-light .table-pagination-ellipsis {
+  color: #94a3b8 !important;
 }
 
 /* Preserve White Text on Solid Color Primary Buttons */
@@ -647,7 +744,7 @@ button.btn-primary-sharp svg {
   color: #ffffff !important;
 }
 
-/* Common Dark Hex / Tailwind Surface Overrides in Warm Light Theme */
+/* Common Dark Hex / Tailwind Surface Overrides in Modern Clean Light Theme */
 .theme-light .bg-\[\#18181b\]:not(button):not(.student-toolbar-dropdown *),
 .theme-light .bg-\[\#121214\]:not(button):not(input):not(select):not(textarea):not(.student-toolbar-dropdown *),
 .theme-light .bg-\[\#161618\]:not(button),
@@ -660,16 +757,16 @@ button.btn-primary-sharp svg {
 .theme-light .bg-\[\#0b152d\]:not(button),
 .theme-light .bg-\[\#070d1e\]:not(button) {
   background-color: #ffffff !important;
-  border-color: #e7e5e4 !important;
+  border-color: #e2e8f0 !important;
 }
 
-/* Warm Stone-50 palette mappings for inner containers and segmented control bars */
+/* Slate-50 palette mappings for inner containers and segmented control bars */
 .theme-light div.bg-\[\#121214\],
 .theme-light span.bg-\[\#121214\],
 .theme-light p.bg-\[\#121214\] {
-  background-color: #f5f5f4 !important;
-  border-color: #e7e5e4 !important;
-  color: #1c1917 !important;
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
 }
 
 /* Form inputs & selects with dark classes */
@@ -680,8 +777,8 @@ button.btn-primary-sharp svg {
 .theme-light select.bg-zinc-900,
 .theme-light textarea.bg-zinc-900 {
   background-color: #ffffff !important;
-  color: #1c1917 !important;
-  border-color: #d6d3d1 !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
 }
 
 .theme-light .bg-slate-900:not(button),
@@ -697,7 +794,7 @@ button.btn-primary-sharp svg {
 .theme-light .bg-slate-950\/80:not(button),
 .theme-light .bg-slate-950\/90:not(button) {
   background-color: #ffffff !important;
-  border-color: #e7e5e4 !important;
+  border-color: #e2e8f0 !important;
 }
 
 .theme-light .border-zinc-800:not(button):not(.student-toolbar-dropdown *),
@@ -710,7 +807,7 @@ button.btn-primary-sharp svg {
 .theme-light .border-slate-800:not(button),
 .theme-light .border-slate-800\/80:not(button),
 .theme-light .border-slate-700:not(button) {
-  border-color: #e7e5e4 !important;
+  border-color: #e2e8f0 !important;
 }
 
 /* Headings and body texts */
@@ -720,59 +817,67 @@ button.btn-primary-sharp svg {
 .theme-light h4,
 .theme-light h5,
 .theme-light h6 {
-  color: #1c1917 !important;
+  color: #0f172a !important;
 }
 
 /* Invert text-white only on card backgrounds, NEVER on buttons or dropdowns */
 .theme-light div:not(button):not([class*="bg-zinc-800"]):not([class*="bg-zinc-700"]):not([class*="bg-zinc-900"]):not([class*="bg-[#18181b]"]):not([class*="bg-[#121214]"]):not(.student-toolbar-dropdown *) > .text-white,
 .theme-light p.text-white:not(button *),
 .theme-light span.text-white:not(button *):not([class*="bg-zinc-800"] *):not([class*="bg-zinc-700"] *):not([class*="bg-zinc-900"] *):not([class*="bg-[#18181b]"] *):not([class*="bg-[#121214]"] *) {
-  color: #1c1917 !important;
+  color: #0f172a !important;
 }
 
 .theme-light .text-slate-100:not(button *),
 .theme-light .text-zinc-100:not(button *) {
-  color: #1c1917 !important;
+  color: #0f172a !important;
 }
 
 .theme-light .text-slate-200:not(button *),
 .theme-light .text-zinc-200:not(button *) {
-  color: #292524 !important;
+  color: #1e293b !important;
 }
 
 .theme-light .text-slate-300:not(button *),
 .theme-light .text-zinc-300:not(button *) {
-  color: #44403c !important;
+  color: #334155 !important;
 }
 
 .theme-light .text-slate-400:not(button *),
 .theme-light .text-zinc-400:not(button *) {
-  color: #78716c !important;
+  color: #64748b !important;
 }
 
 /* Status Badges & Contrast Tuning in Warm Light Theme */
+.theme-light .bg-emerald-950\/40,
 .theme-light .bg-emerald-950\/60,
+.theme-light .bg-emerald-950\/70,
 .theme-light .bg-emerald-950 {
   background-color: #ecfdf5 !important;
   color: #065f46 !important;
   border-color: #a7f3d0 !important;
 }
 
+.theme-light .bg-amber-950\/40,
 .theme-light .bg-amber-950\/60,
+.theme-light .bg-amber-950\/70,
 .theme-light .bg-amber-950 {
   background-color: #fffbeb !important;
   color: #92400e !important;
   border-color: #fde68a !important;
 }
 
+.theme-light .bg-rose-950\/40,
 .theme-light .bg-rose-950\/60,
+.theme-light .bg-rose-950\/70,
 .theme-light .bg-rose-950 {
   background-color: #fff1f2 !important;
   color: #9f1239 !important;
   border-color: #fecdd3 !important;
 }
 
+.theme-light .bg-blue-950\/40,
 .theme-light .bg-blue-950\/60,
+.theme-light .bg-blue-950\/70,
 .theme-light .bg-blue-950 {
   background-color: #eff6ff !important;
   color: #1e40af !important;

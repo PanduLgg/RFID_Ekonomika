@@ -11,7 +11,6 @@ import {
   Save, 
   Trash2, 
   Calendar,
-  Sparkles,
   Phone,
   GraduationCap
 } from 'lucide-react';

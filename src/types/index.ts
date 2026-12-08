@@ -1,23 +1,34 @@
 export type Role = 'kiosk' | 'guru_piket' | 'kesiswaan' | 'admin';
 
-export type FeaturePermission =
-  | 'monitoring'
-  | 'manual_checkin'
-  | 'export_recap'
-  | 'student_ranks'
-  | 'followup_actions'
+export type PermissionKey =
+  | 'view_overview'
   | 'manage_students'
   | 'manage_teachers'
   | 'manage_classes'
+  | 'view_reports'
+  | 'view_monthly_matrix'
+  | 'view_late_reports'
+  | 'view_teacher_reports'
+  | 'manage_alumni'
+  | 'manage_backup'
+  | 'manage_users'
   | 'manage_schedule'
-  | 'backup_database'
-  | 'manage_users';
+  | 'manage_announcements'
+  | 'access_kiosk'
+  | 'manual_checkin'
+  | 'view_leaderboard'
+  | 'view_teacher_leaderboard'
+  | 'test_simulator'
+  | 'followup_actions';
+
+export type FeaturePermission = PermissionKey | 'monitoring' | 'export_recap' | 'student_ranks' | 'backup_database';
 
 export interface AuthUser {
   id?: string;
   username: string;
   role: Role;
   name: string;
+  permissions?: string[];
   allowedFeatures?: string[];
 }
 
@@ -39,7 +50,8 @@ export interface SystemUser {
   password: string; // Password (can be changed by admin)
   name: string; // Display name / full name
   role: 'admin' | 'guru_piket' | 'kesiswaan';
-  allowedFeatures?: string[]; // Fitur yang diizinkan untuk diakses user ini
+  permissions: string[]; // Explicit permissions list stored in Firestore
+  allowedFeatures?: string[]; // Alias for backward compatibility
   phone?: string;
   email?: string;
   isActive: boolean;
@@ -67,6 +79,8 @@ export interface Student {
   gender?: 'L' | 'P';
   avatarUrl?: string;
   phone?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Teacher {
@@ -78,6 +92,8 @@ export interface Teacher {
   gender?: 'L' | 'P';
   phone?: string;
   avatarUrl?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface AttendanceRecord {
@@ -321,6 +337,7 @@ export interface AttendanceAttemptResult {
   arrivalRank?: number;
   arrivalRankText?: string;
   isOfflineSaved?: boolean;
+  isOutsideHoursScan?: boolean;
 }
 
 export interface AttendanceStats {
@@ -394,7 +411,7 @@ export type OfflineSyncStatus = 'online_synced' | 'offline_auto_save' | 'syncing
 
 export interface OfflineSyncQueueItem {
   id: string;
-  entity: 'ATTENDANCE_RECORD' | 'STUDENT' | 'TEACHER' | 'SCHEDULE' | 'DAILY_RECAP' | 'FOLLOWUP';
+  entity: 'ATTENDANCE_RECORD' | 'STUDENT' | 'TEACHER' | 'SCHEDULE' | 'DAILY_RECAP' | 'FOLLOWUP' | 'CLASS' | 'SYSTEM_USER' | 'ALUMNI' | 'KIOSK_PIN';
   action: 'CREATE' | 'UPDATE' | 'DELETE';
   payload: any;
   timestamp: string;

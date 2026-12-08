@@ -13,7 +13,6 @@ import {
   XCircle, 
   CreditCard, 
   Megaphone,
-  Sparkles,
   ShieldCheck,
   Building2,
   Bell,
@@ -837,7 +836,10 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   // Execute Tap Processing
   const handleRfidCardTap = (rfidUid: string) => {
     const cleanUid = rfidUid.trim().toUpperCase();
-    const isTeacher = teacherMap.has(cleanUid);
+    // Check both local map and live storage for robust detection of teachers & employees
+    const liveTeachers = AttendanceStorage.getTeachers();
+    const liveTeacher = liveTeachers.find(t => t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid);
+    const isTeacher = Boolean(liveTeacher || teacherMap.has(cleanUid));
 
     // Jika sistem absensi berada di luar jam operasional siswa, tolak kartu siswa,
     // TETAPI izinkan guru/tenaga pendidik memindai kartu kapan saja tanpa batas jam!
@@ -856,7 +858,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       });
       overlayTimerRef.current = setTimeout(() => {
         setActiveOverlay(null);
-      }, 3500);
+      }, 3000);
       return;
     }
 
@@ -875,6 +877,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     // Show the enlarged 3-second presentation overlay as requested
     setActiveOverlay({
       ...result,
+      isOutsideHoursScan: isKioskClosed,
       scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
     });
 
@@ -1614,63 +1617,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
           {/* MAIN INLINE TAP CARD CONTAINER (STANDBY WELCOME SCREEN OR ENLARGED INLINE RESULT OR ACTIVE TAP TARGET) */}
           <div className="flex-1 min-h-0 flex flex-col justify-center items-center w-full relative overflow-hidden">
             <AnimatePresence mode="popLayout">
-              {isKioskClosed ? (
-                /* STANDBY / WELCOME DISPLAY (SWISS/FUNCTIONAL - PRECISION CLOCK & ANNOUNCEMENT) */
-                <motion.div
-                  key="closed-standby-screen"
-                  initial={{ opacity: 0, scale: 0.99 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.99 }}
-                  transition={{ duration: 0.2 }}
-                  className="w-full h-full p-6 lg:p-8 rounded-md border border-zinc-800 bg-[#18181b] text-center flex flex-col items-center justify-center gap-3.5 shadow-sm overflow-y-auto text-white"
-                >
-                  {/* Large Dynamic Greeting Matching Clock Scale */}
-                  <div className="space-y-2 max-w-2xl shrink-0 text-center">
-                    <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight uppercase leading-none pt-1">
-                      {dynamicGreeting}
-                    </h1>
-                  </div>
-
-                  {/* High-Precision Living Master Clock Console with Soft Neon Glow */}
-                  <div className="my-2.5 px-5 sm:px-7 py-4 sm:py-5 bg-[#0f0f12] rounded-2xl border border-emerald-500/30 text-center max-w-lg w-full shrink-0 shadow-2xl shadow-black/80 shadow-[0_0_35px_rgba(16,185,129,0.12)] relative overflow-hidden">
-                    {/* Ambient glow behind seconds */}
-                    <div className="absolute top-1/2 right-12 -translate-y-1/2 w-32 h-32 bg-emerald-500/15 rounded-full blur-2xl pointer-events-none" />
-                    
-                    <AnimatedDigitalClock
-                      timeStr={timeStr}
-                      className="text-4xl sm:text-5xl lg:text-6xl font-black font-mono tracking-tight tabular-nums"
-                      variant="emerald"
-                    />
-                  </div>
-
-                  {/* Status Indicator with Smooth Fade-in */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                    className="inline-flex items-center gap-2 bg-amber-500/15 text-amber-300 px-4 py-2 rounded-md border border-amber-500/40 text-xs sm:text-sm font-bold shrink-0 select-none"
-                  >
-                    <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>Mesin Terkunci. Silakan Pindai Kartu pada Jam Operasional</span>
-                  </motion.div>
-
-                  {/* Compact Operational Schedule Strip (Announcement removed per user request) */}
-                  <div className="max-w-md w-full grid grid-cols-2 gap-2.5 text-xs shrink-0 mt-1">
-                    <div className="p-2.5 sm:p-3 bg-[#121214] rounded-lg border border-zinc-800 text-center">
-                      <span className="text-zinc-400 font-semibold block uppercase text-[10px] tracking-wider">Jam Masuk</span>
-                      <strong className="text-emerald-400 font-bold text-xs sm:text-sm font-mono block mt-1 tabular-nums">
-                        {currentSchedule.entryStartTime} - {currentSchedule.entryEndTime || currentSchedule.entryDeadlineTime} WIB
-                      </strong>
-                    </div>
-                    <div className="p-2.5 sm:p-3 bg-[#121214] rounded-lg border border-zinc-800 text-center">
-                      <span className="text-zinc-400 font-semibold block uppercase text-[10px] tracking-wider">Jam Pulang</span>
-                      <strong className="text-zinc-200 font-bold text-xs sm:text-sm font-mono block mt-1 tabular-nums">
-                        {currentSchedule.exitStartTime} - {currentSchedule.exitEndTime || '17:00'} WIB
-                      </strong>
-                    </div>
-                  </div>
-                </motion.div>
-              ) : activeOverlay ? (() => {
+              {activeOverlay ? (() => {
                 const glowStatus = !activeOverlay.success
                   ? (activeOverlay.reason === 'OUTSIDE_HOURS' ? 'warning' : 'error')
                   : (activeOverlay.status === 'TERLAMBAT' ? 'warning' : 'success');
@@ -1875,6 +1822,14 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                         <span className="px-3 py-1.5 bg-slate-100 text-slate-800 rounded-lg text-xs font-bold border border-slate-300 shadow-2xs">
                           {gateTitle}
                         </span>
+
+                        {/* Outside Hours Flexible Teacher Badge */}
+                        {(activeOverlay.userType === 'TEACHER' || activeOverlay.teacher) && (activeOverlay.isOutsideHoursScan || isKioskClosed) && (
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider bg-emerald-950 text-emerald-300 border border-emerald-500/60 shadow-xs">
+                            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                            Presensi Guru Fleksibel Tanpa Batas Jam
+                          </span>
+                        )}
 
                         {/* Arrival Rank Badge */}
                         {activeOverlay.success && activeOverlay.record?.type === 'MASUK' && (
@@ -2161,7 +2116,63 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                   </div>
                 </motion.div>
               );
-            })() : (
+            })() : isKioskClosed ? (
+                /* STANDBY / WELCOME DISPLAY (SWISS/FUNCTIONAL - PRECISION CLOCK & ANNOUNCEMENT) */
+                <motion.div
+                  key="closed-standby-screen"
+                  initial={{ opacity: 0, scale: 0.99 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.99 }}
+                  transition={{ duration: 0.2 }}
+                  className="w-full h-full p-6 lg:p-8 rounded-md border border-zinc-800 bg-[#18181b] text-center flex flex-col items-center justify-center gap-3.5 shadow-sm overflow-y-auto text-white"
+                >
+                  {/* Large Dynamic Greeting Matching Clock Scale */}
+                  <div className="space-y-2 max-w-2xl shrink-0 text-center">
+                    <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight uppercase leading-none pt-1">
+                      {dynamicGreeting}
+                    </h1>
+                  </div>
+
+                  {/* High-Precision Living Master Clock Console with Soft Neon Glow */}
+                  <div className="my-2.5 px-5 sm:px-7 py-4 sm:py-5 bg-[#0f0f12] rounded-2xl border border-emerald-500/30 text-center max-w-lg w-full shrink-0 shadow-2xl shadow-black/80 shadow-[0_0_35px_rgba(16,185,129,0.12)] relative overflow-hidden">
+                    {/* Ambient glow behind seconds */}
+                    <div className="absolute top-1/2 right-12 -translate-y-1/2 w-32 h-32 bg-emerald-500/15 rounded-full blur-2xl pointer-events-none" />
+                    
+                    <AnimatedDigitalClock
+                      timeStr={timeStr}
+                      className="text-4xl sm:text-5xl lg:text-6xl font-black font-mono tracking-tight tabular-nums"
+                      variant="emerald"
+                    />
+                  </div>
+
+                  {/* Status Indicator with Smooth Fade-in */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                    className="inline-flex items-center gap-2 bg-amber-500/15 text-amber-300 px-4 py-2 rounded-md border border-amber-500/40 text-xs sm:text-sm font-bold shrink-0 select-none"
+                  >
+                    <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>Mesin Terkunci. Silakan Pindai Kartu pada Jam Operasional</span>
+                  </motion.div>
+
+                  {/* Compact Operational Schedule Strip (Announcement removed per user request) */}
+                  <div className="max-w-md w-full grid grid-cols-2 gap-2.5 text-xs shrink-0 mt-1">
+                    <div className="p-2.5 sm:p-3 bg-[#121214] rounded-lg border border-zinc-800 text-center">
+                      <span className="text-zinc-400 font-semibold block uppercase text-[10px] tracking-wider">Jam Masuk</span>
+                      <strong className="text-emerald-400 font-bold text-xs sm:text-sm font-mono block mt-1 tabular-nums">
+                        {currentSchedule.entryStartTime} - {currentSchedule.entryEndTime || currentSchedule.entryDeadlineTime} WIB
+                      </strong>
+                    </div>
+                    <div className="p-2.5 sm:p-3 bg-[#121214] rounded-lg border border-zinc-800 text-center">
+                      <span className="text-zinc-400 font-semibold block uppercase text-[10px] tracking-wider">Jam Pulang</span>
+                      <strong className="text-zinc-200 font-bold text-xs sm:text-sm font-mono block mt-1 tabular-nums">
+                        {currentSchedule.exitStartTime} - {currentSchedule.exitEndTime || '17:00'} WIB
+                      </strong>
+                    </div>
+                  </div>
+                </motion.div>
+              ) : (
                 /* STANDBY TAP CARD TARGET BOX (HIGH CONTRAST & DYNAMIC GREETING ON STANDBY) */
                 <motion.div
                   key="standby-target"
