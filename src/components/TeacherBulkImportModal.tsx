@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
-import { Teacher } from '../types';
+import { Teacher, Student } from '../types';
 import { AttendanceStorage } from '../lib/storage';
+import { checkTeacherDuplicate, normalizeCode } from '../lib/duplicateValidator';
 import * as XLSX from 'xlsx';
 import { 
   Upload, 
@@ -39,6 +40,11 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
   const [autoGenerateRfid, setAutoGenerateRfid] = useState<boolean>(true);
   const [autoGenerateNip, setAutoGenerateNip] = useState<boolean>(true);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [importSummary, setImportSummary] = useState<{
+    totalRows: number;
+    successCount: number;
+    skippedRows: { rowNumber: number; name: string; reason: string }[];
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -254,23 +260,53 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
     }
 
     const currentTeachers = AttendanceStorage.getTeachers();
-    const newTeachersList = [...currentTeachers];
+    const currentStudents = AttendanceStorage.getStudents();
+    const accumulatorTeachers = [...currentTeachers];
+    const skippedRows: { rowNumber: number; name: string; reason: string }[] = [];
+    let successCount = 0;
 
     parsedTeachers.forEach((t, idx) => {
-      newTeachersList.push({
+      const cleanNip = normalizeCode(t.nip || (autoGenerateNip ? `19${Math.floor(70000000 + Math.random() * 20000000)}` : ''));
+      const cleanRfid = normalizeCode(t.rfidUid || (autoGenerateRfid ? `000${Math.floor(10000000 + Math.random() * 90000000)}` : ''));
+      const cleanName = (t.name || 'Guru Baru').trim();
+
+      const candidateTeacher: Teacher = {
         id: `tch-bulk-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
-        name: t.name || 'Guru Baru',
-        nip: t.nip || `19${Math.floor(70000000 + Math.random() * 20000000)}`,
-        position: t.position || 'Guru Mata Pelajaran',
-        rfidUid: t.rfidUid || `000${Math.floor(10000000 + Math.random() * 90000000)}`,
+        name: cleanName,
+        nip: cleanNip,
+        position: (t.position || 'Guru Mata Pelajaran').trim(),
+        rfidUid: cleanRfid,
         gender: t.gender || 'L',
-        phone: t.phone || ''
-      });
+        phone: t.phone ? t.phone.trim() : ''
+      };
+
+      const dupCheck = checkTeacherDuplicate(candidateTeacher, accumulatorTeachers, currentStudents);
+      if (dupCheck.blocked) {
+        skippedRows.push({
+          rowNumber: idx + 1,
+          name: candidateTeacher.name,
+          reason: dupCheck.blockingMessage || 'Kode unik (NIP/RFID) sudah terdaftar'
+        });
+      } else {
+        accumulatorTeachers.push(candidateTeacher);
+        successCount++;
+      }
     });
 
-    await AttendanceStorage.saveTeachers(newTeachersList);
-    onSuccess();
-    onClose();
+    if (successCount > 0) {
+      await AttendanceStorage.saveTeachers(accumulatorTeachers);
+    }
+
+    if (skippedRows.length > 0) {
+      setImportSummary({
+        totalRows: parsedTeachers.length,
+        successCount,
+        skippedRows
+      });
+    } else {
+      onSuccess();
+      onClose();
+    }
   };
 
   return (
@@ -536,6 +572,53 @@ Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765
         </div>
 
       </div>
+
+      {/* RINGKASAN IMPOR & BARIS DILEWATI */}
+      {importSummary && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+          <div className="modal-dialog-container max-w-lg w-full p-6 space-y-4 bg-[#18181b] border border-zinc-800 rounded-lg shadow-2xl text-left">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0 text-amber-400">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-white">Ringkasan Hasil Impor Guru</h3>
+                <p className="text-xs text-zinc-300">
+                  Total {importSummary.totalRows} baris diproses: <span className="text-emerald-400 font-bold">{importSummary.successCount} berhasil disimpan</span>, dan <span className="text-rose-400 font-bold">{importSummary.skippedRows.length} dilewati</span> karena duplikasi kode unik.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-zinc-400 block">Daftar Baris yang Dilewati:</label>
+              <div className="max-h-56 overflow-y-auto space-y-2 pr-1 divide-y divide-zinc-800">
+                {importSummary.skippedRows.map((item, i) => (
+                  <div key={i} className="pt-2 text-xs">
+                    <div className="flex items-center justify-between text-zinc-200 font-semibold">
+                      <span>Baris #{item.rowNumber}: {item.name}</span>
+                    </div>
+                    <p className="text-rose-400 text-[11px] mt-0.5">{item.reason}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-3 border-t border-zinc-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setImportSummary(null);
+                  onSuccess();
+                  onClose();
+                }}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-bold cursor-pointer transition-colors shadow-xs"
+              >
+                Selesai & Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

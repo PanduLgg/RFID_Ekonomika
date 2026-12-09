@@ -36,6 +36,7 @@ import { StudentMonthlyMatrixReport } from './StudentMonthlyMatrixReport';
 import { TeacherMonthlyMatrixReport } from './TeacherMonthlyMatrixReport';
 import { TeacherLeaderboard } from './TeacherLeaderboard';
 import { UserAvatar } from './UserAvatar';
+import { checkStudentDuplicate, normalizeCode, normalizeName, DuplicateValidationResult } from '../lib/duplicateValidator';
 import { formatToDDMMYYYY } from '../lib/dateUtils';
 import { 
   HOLIDAY_GREETINGS_PRESETS, 
@@ -397,6 +398,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     gender: 'L',
     avatarUrl: ''
   });
+
+  // Soft warning confirmation modal state for duplicate name with different NIS
+  const [studentNameWarningConfirm, setStudentNameWarningConfirm] = useState<{
+    isOpen: boolean;
+    message: string;
+    action: () => void;
+  } | null>(null);
+
+  // Real-time student duplicate validation
+  const studentValidation: DuplicateValidationResult = useMemo(() => {
+    if (!isStudentModalOpen) return { blocked: false, warning: false, fieldErrors: {} };
+    return checkStudentDuplicate(
+      studentForm,
+      students,
+      teachers,
+      editingStudent?.id
+    );
+  }, [isStudentModalOpen, studentForm, students, teachers, editingStudent]);
 
   // Schedule Form State
   const [scheduleForm, setScheduleForm] = useState<SchoolSchedule>(schedule);
@@ -866,55 +885,79 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setIsStudentModalOpen(true);
   };
 
+  const executeSaveStudent = (cleanName: string, cleanClass: string, cleanNisn: string, cleanNis: string, cleanRfid: string) => {
+    try {
+      if (editingStudent) {
+        const updated: Student = {
+          ...editingStudent,
+          ...studentForm,
+          name: cleanName,
+          class: cleanClass,
+          nisn: cleanNisn,
+          nis: cleanNis || undefined,
+          rfidUid: cleanRfid
+        };
+        AttendanceStorage.updateStudent(updated);
+        setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
+        showToast(`Data siswa "${updated.name}" berhasil diperbarui!`);
+      } else {
+        const newStudent: Student = {
+          id: `std-${Date.now()}`,
+          name: cleanName,
+          class: cleanClass,
+          nisn: cleanNisn,
+          nis: cleanNis || undefined,
+          rfidUid: cleanRfid,
+          gender: studentForm.gender || 'L',
+          avatarUrl: studentForm.avatarUrl || undefined
+        };
+        AttendanceStorage.addStudent(newStudent);
+        setStudents(prev => [newStudent, ...prev]);
+        showToast(`Siswa baru "${newStudent.name}" berhasil ditambahkan!`);
+      }
+
+      setIsStudentModalOpen(false);
+      setStudentNameWarningConfirm(null);
+      refreshAllData();
+    } catch (err: any) {
+      alert(err.message || 'Gagal menyimpan data siswa!');
+    }
+  };
+
   const handleSaveStudent = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = (studentForm.name || '').trim();
     const cleanClass = (studentForm.class || '').trim();
-    const cleanNisn = (studentForm.nisn || '').trim();
-    const cleanNis = (studentForm.nis || '').trim();
-    const cleanRfid = (studentForm.rfidUid || '').trim();
+    const cleanNisn = normalizeCode(studentForm.nisn);
+    const cleanNis = normalizeCode(studentForm.nis);
+    const cleanRfid = normalizeCode(studentForm.rfidUid);
 
     if (!cleanName || !cleanRfid) {
       alert('Nama dan RFID UID wajib diisi!');
       return;
     }
 
-    // Also auto-register class if new
+    if (studentValidation.blocked) {
+      alert(studentValidation.blockingMessage || 'Data memiliki kode unik duplikat!');
+      return;
+    }
+
+    // Auto-register class if new
     if (cleanClass && !classes.some(c => c.trim().toLowerCase() === cleanClass.toLowerCase())) {
       AttendanceStorage.addClass(cleanClass);
     }
 
-    if (editingStudent) {
-      const updated: Student = {
-        ...editingStudent,
-        ...studentForm,
-        name: cleanName,
-        class: cleanClass,
-        nisn: cleanNisn,
-        nis: cleanNis || undefined,
-        rfidUid: cleanRfid
-      };
-      AttendanceStorage.updateStudent(updated);
-      setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
-      showToast(`Data siswa "${updated.name}" berhasil diperbarui!`);
-    } else {
-      const newStudent: Student = {
-        id: `std-${Date.now()}`,
-        name: cleanName,
-        class: cleanClass,
-        nisn: cleanNisn,
-        nis: cleanNis || undefined,
-        rfidUid: cleanRfid,
-        gender: studentForm.gender || 'L',
-        avatarUrl: studentForm.avatarUrl || undefined
-      };
-      AttendanceStorage.addStudent(newStudent);
-      setStudents(prev => [newStudent, ...prev]);
-      showToast(`Siswa baru "${newStudent.name}" berhasil ditambahkan!`);
+    // Soft warning: jika nama terdeteksi sama dengan siswa lain tetapi NIS & NISN berbeda
+    if (studentValidation.warning) {
+      setStudentNameWarningConfirm({
+        isOpen: true,
+        message: studentValidation.warningMessage || `Nama "${cleanName}" sudah terdaftar pada siswa lain di database. Pastikan ini bukan orang yang sama.`,
+        action: () => executeSaveStudent(cleanName, cleanClass, cleanNisn, cleanNis, cleanRfid)
+      });
+      return;
     }
 
-    setIsStudentModalOpen(false);
-    refreshAllData();
+    executeSaveStudent(cleanName, cleanClass, cleanNisn, cleanNis, cleanRfid);
   };
 
   const handleDeleteStudent = (id: string, name: string) => {
@@ -5510,6 +5553,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder="e.g. Ahmad Rizky Pratama"
                   required
                 />
+                {studentValidation.fieldErrors.name && (
+                  <p className="text-amber-400 text-[11px] font-medium mt-1.5 flex items-start gap-1">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{studentValidation.fieldErrors.name}</span>
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -5518,20 +5567,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <input
                     type="text"
                     value={studentForm.nis}
-                    onChange={(e) => setStudentForm({ ...studentForm, nis: e.target.value })}
-                    className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs font-mono font-bold text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
+                    onChange={(e) => setStudentForm({ ...studentForm, nis: normalizeCode(e.target.value) })}
+                    className={`w-full bg-[#121214] border rounded-lg px-3 py-2 text-xs font-mono font-bold text-white placeholder-zinc-500 focus:outline-none ${
+                      studentValidation.fieldErrors.nis 
+                        ? 'border-rose-500 text-rose-300 focus:border-rose-500' 
+                        : 'border-zinc-700 focus:border-zinc-500'
+                    }`}
                     placeholder="e.g. 26270115"
                   />
+                  {studentValidation.fieldErrors.nis && (
+                    <p className="text-rose-400 text-[11px] font-medium mt-1 flex items-start gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{studentValidation.fieldErrors.nis}</span>
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-zinc-300 mb-1">NISN (Nasional)</label>
                   <input
                     type="text"
                     value={studentForm.nisn}
-                    onChange={(e) => setStudentForm({ ...studentForm, nisn: e.target.value })}
-                    className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs font-mono font-bold text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
+                    onChange={(e) => setStudentForm({ ...studentForm, nisn: normalizeCode(e.target.value) })}
+                    className={`w-full bg-[#121214] border rounded-lg px-3 py-2 text-xs font-mono font-bold text-white placeholder-zinc-500 focus:outline-none ${
+                      studentValidation.fieldErrors.nisn 
+                        ? 'border-rose-500 text-rose-300 focus:border-rose-500' 
+                        : 'border-zinc-700 focus:border-zinc-500'
+                    }`}
                     placeholder="e.g. 0068492011"
                   />
+                  {studentValidation.fieldErrors.nisn && (
+                    <p className="text-rose-400 text-[11px] font-medium mt-1 flex items-start gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{studentValidation.fieldErrors.nisn}</span>
+                    </p>
+                  )}
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -5579,11 +5648,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <input
                     type="text"
                     value={studentForm.rfidUid}
-                    onChange={(e) => setStudentForm({ ...studentForm, rfidUid: e.target.value })}
-                    className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-emerald-300 font-mono font-bold focus:outline-none focus:border-zinc-500"
+                    onChange={(e) => setStudentForm({ ...studentForm, rfidUid: normalizeCode(e.target.value) })}
+                    className={`w-full bg-[#121214] border rounded-lg px-3 py-2 text-xs font-mono font-bold focus:outline-none ${
+                      studentValidation.fieldErrors.rfidUid 
+                        ? 'border-rose-500 text-rose-300 focus:border-rose-500' 
+                        : 'border-zinc-700 text-emerald-300 focus:border-zinc-500'
+                    }`}
                     placeholder="e.g. 0008451293 atau A34F221C"
                     required
                   />
+                  {studentValidation.fieldErrors.rfidUid && (
+                    <p className="text-rose-400 text-[11px] font-medium mt-1 flex items-start gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{studentValidation.fieldErrors.rfidUid}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -5679,12 +5758,61 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 
                 <button
                   type="submit"
-                  className="btn-primary-sharp"
+                  disabled={studentValidation.blocked}
+                  className={`btn-primary-sharp ${
+                    studentValidation.blocked 
+                      ? 'opacity-50 cursor-not-allowed bg-zinc-800 text-zinc-500 border border-zinc-700 hover:bg-zinc-800' 
+                      : ''
+                  }`}
                 >
                   Simpan Siswa
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL KONFIRMASI NAMA DUPLIKAT (SOFT WARNING) */}
+      {/* ========================================================================= */}
+      {studentNameWarningConfirm && studentNameWarningConfirm.isOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+          <div className="modal-dialog-container max-w-md w-full p-6 space-y-4 bg-[#18181b] border border-amber-500/40 rounded-lg shadow-2xl text-left">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0 text-amber-400">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-white">Konfirmasi Duplikasi Nama Siswa</h3>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  {studentNameWarningConfirm.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-amber-500/5 border border-amber-500/20 rounded-md text-[11px] text-amber-300/90 leading-normal">
+              Sistem mendeteksi siswa lain memiliki nama yang sama dengan nomor NIS/NISN yang berbeda. Apakah Anda yakin ingin tetap menyimpan siswa ini?
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setStudentNameWarningConfirm(null)}
+                className="px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 rounded text-xs font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  studentNameWarningConfirm.action();
+                }}
+                className="px-4 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded text-xs font-bold shadow-xs cursor-pointer"
+              >
+                Tetap Simpan
+              </button>
+            </div>
           </div>
         </div>
       )}

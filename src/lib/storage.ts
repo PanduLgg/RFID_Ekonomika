@@ -34,6 +34,7 @@ import { db, handleFirestoreError, OperationType, sanitizeForFirestore, isFireba
 import { createNewSession, detectDeviceInfo } from './deviceDetector';
 import { getDefaultPermissionsForRole } from './permissions';
 import { hashPasswordSHA256, verifyPasswordSHA256 } from './crypto';
+import { checkStudentDuplicate, checkTeacherDuplicate, normalizeCode, normalizeName } from './duplicateValidator';
 import { 
   collection, 
   doc, 
@@ -984,28 +985,42 @@ export class AttendanceStorage {
 
   static addStudent(student: Student) {
     const students = this.getStudents();
-    const updated = [student, ...students];
+    const teachers = this.getTeachers();
+
+    const dupCheck = checkStudentDuplicate(student, students, teachers);
+    if (dupCheck.blocked) {
+      throw new Error(dupCheck.blockingMessage || 'Gagal menyimpan siswa: Data memiliki kode unik duplikat!');
+    }
+
+    const cleanStudent: Student = {
+      ...student,
+      nis: student.nis ? normalizeCode(student.nis) : undefined,
+      nisn: normalizeCode(student.nisn),
+      rfidUid: normalizeCode(student.rfidUid)
+    };
+
+    const updated = [cleanStudent, ...students];
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
     this.broadcastSync('STUDENTS_UPDATED');
 
     if (!this.isNetworkOnline()) {
       this.addToSyncQueue({
-        id: student.id,
+        id: cleanStudent.id,
         entity: 'STUDENT',
         action: 'CREATE',
-        payload: student,
+        payload: cleanStudent,
         timestamp: new Date().toISOString(),
         retryCount: 0,
         isOfflineCreated: true
       });
     } else {
-      setDoc(doc(db, 'students', student.id), sanitizeForFirestore(student)).catch(err => {
-        handleFirestoreError(err, OperationType.CREATE, `students/${student.id}`);
+      setDoc(doc(db, 'students', cleanStudent.id), sanitizeForFirestore(cleanStudent)).catch(err => {
+        handleFirestoreError(err, OperationType.CREATE, `students/${cleanStudent.id}`);
         this.addToSyncQueue({
-          id: student.id,
+          id: cleanStudent.id,
           entity: 'STUDENT',
           action: 'CREATE',
-          payload: student,
+          payload: cleanStudent,
           timestamp: new Date().toISOString(),
           retryCount: 0,
           lastError: err instanceof Error ? err.message : String(err),
@@ -1018,11 +1033,21 @@ export class AttendanceStorage {
   }
 
   static updateStudent(student: Student) {
+    const students = this.getStudents();
+    const teachers = this.getTeachers();
+
+    const dupCheck = checkStudentDuplicate(student, students, teachers, student.id);
+    if (dupCheck.blocked) {
+      throw new Error(dupCheck.blockingMessage || 'Gagal memperbarui siswa: Data memiliki kode unik duplikat!');
+    }
+
     const studentWithTimestamp: Student = {
       ...student,
+      nis: student.nis ? normalizeCode(student.nis) : undefined,
+      nisn: normalizeCode(student.nisn),
+      rfidUid: normalizeCode(student.rfidUid),
       updatedAt: new Date().toISOString()
     };
-    const students = this.getStudents();
     const updated = students.map(s => s.id === student.id ? studentWithTimestamp : s);
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
     this.broadcastSync('STUDENTS_UPDATED');
@@ -1238,28 +1263,41 @@ export class AttendanceStorage {
 
   static addTeacher(teacher: Teacher) {
     const teachers = this.getTeachers();
-    const updated = [teacher, ...teachers];
+    const students = this.getStudents();
+
+    const dupCheck = checkTeacherDuplicate(teacher, teachers, students);
+    if (dupCheck.blocked) {
+      throw new Error(dupCheck.blockingMessage || 'Gagal menyimpan guru: Data memiliki kode unik duplikat!');
+    }
+
+    const cleanTeacher: Teacher = {
+      ...teacher,
+      nip: normalizeCode(teacher.nip),
+      rfidUid: normalizeCode(teacher.rfidUid)
+    };
+
+    const updated = [cleanTeacher, ...teachers];
     localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
     this.broadcastSync('TEACHERS_UPDATED');
 
     if (!this.isNetworkOnline()) {
       this.addToSyncQueue({
-        id: teacher.id,
+        id: cleanTeacher.id,
         entity: 'TEACHER',
         action: 'CREATE',
-        payload: teacher,
+        payload: cleanTeacher,
         timestamp: new Date().toISOString(),
         retryCount: 0,
         isOfflineCreated: true
       });
     } else {
-      setDoc(doc(db, 'teachers', teacher.id), sanitizeForFirestore(teacher)).catch(err => {
-        handleFirestoreError(err, OperationType.CREATE, `teachers/${teacher.id}`);
+      setDoc(doc(db, 'teachers', cleanTeacher.id), sanitizeForFirestore(cleanTeacher)).catch(err => {
+        handleFirestoreError(err, OperationType.CREATE, `teachers/${cleanTeacher.id}`);
         this.addToSyncQueue({
-          id: teacher.id,
+          id: cleanTeacher.id,
           entity: 'TEACHER',
           action: 'CREATE',
-          payload: teacher,
+          payload: cleanTeacher,
           timestamp: new Date().toISOString(),
           retryCount: 0,
           lastError: err instanceof Error ? err.message : String(err),
@@ -1272,11 +1310,20 @@ export class AttendanceStorage {
   }
 
   static updateTeacher(teacher: Teacher) {
+    const teachers = this.getTeachers();
+    const students = this.getStudents();
+
+    const dupCheck = checkTeacherDuplicate(teacher, teachers, students, teacher.id);
+    if (dupCheck.blocked) {
+      throw new Error(dupCheck.blockingMessage || 'Gagal memperbarui guru: Data memiliki kode unik duplikat!');
+    }
+
     const teacherWithTimestamp: Teacher = {
       ...teacher,
+      nip: normalizeCode(teacher.nip),
+      rfidUid: normalizeCode(teacher.rfidUid),
       updatedAt: new Date().toISOString()
     };
-    const teachers = this.getTeachers();
     const updated = teachers.map(t => t.id === teacher.id ? teacherWithTimestamp : t);
     localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
     this.broadcastSync('TEACHERS_UPDATED');
@@ -1456,15 +1503,16 @@ export class AttendanceStorage {
     targetType: 'student' | 'teacher',
     excludeId?: string
   ): { taken: boolean; ownerType?: 'TEACHER' | 'STUDENT'; ownerName?: string; reason?: string } {
-    const cleanUid = (uid || '').trim().toUpperCase();
+    const cleanUid = normalizeCode(uid);
     if (!cleanUid) return { taken: false };
 
     const students = this.getStudents();
     const teachers = this.getTeachers();
 
     // Check collision in teachers collection
+    const excludeTeacherId = targetType === 'teacher' ? excludeId : undefined;
     const matchedTeacher = teachers.find(t => 
-      t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid && t.id !== excludeId
+      normalizeCode(t.rfidUid) === cleanUid && t.id !== excludeTeacherId
     );
     if (matchedTeacher) {
       return {
@@ -1476,8 +1524,9 @@ export class AttendanceStorage {
     }
 
     // Check collision in students collection
+    const excludeStudentId = targetType === 'student' ? excludeId : undefined;
     const matchedStudent = students.find(s => 
-      s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid && s.id !== excludeId
+      normalizeCode(s.rfidUid) === cleanUid && s.id !== excludeStudentId
     );
     if (matchedStudent) {
       return {

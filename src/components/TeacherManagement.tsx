@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Teacher, AuthUser } from '../types';
+import { Teacher, Student, AuthUser } from '../types';
 import { AttendanceStorage } from '../lib/storage';
 import { hasPermission } from '../lib/permissions';
+import { checkTeacherDuplicate, normalizeCode, normalizeName, DuplicateValidationResult } from '../lib/duplicateValidator';
 import { TeacherBulkImportModal } from './TeacherBulkImportModal';
 import { MifareScannerModal } from './MifareScannerModal';
 import { 
@@ -37,7 +38,9 @@ import {
   GraduationCap,
   Scan,
   ChevronDown,
-  FileSpreadsheet
+  FileSpreadsheet,
+  AlertCircle,
+  AlertTriangle
 } from 'lucide-react';
 
 interface TeacherManagementProps {
@@ -95,14 +98,35 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     avatarUrl: ''
   });
 
+  const [students, setStudents] = useState<Student[]>(() => AttendanceStorage.getStudents());
+
   const reloadData = () => {
     setTeachers(AttendanceStorage.getTeachers());
+    setStudents(AttendanceStorage.getStudents());
   };
+
+  // Soft warning confirmation modal state for duplicate teacher name
+  const [teacherNameWarningConfirm, setTeacherNameWarningConfirm] = useState<{
+    isOpen: boolean;
+    message: string;
+    action: () => void;
+  } | null>(null);
+
+  // Real-time teacher duplicate validation
+  const teacherValidation: DuplicateValidationResult = useMemo(() => {
+    if (!isTeacherModalOpen) return { blocked: false, warning: false, fieldErrors: {} };
+    return checkTeacherDuplicate(
+      teacherForm,
+      teachers,
+      students,
+      editingTeacher?.id
+    );
+  }, [isTeacherModalOpen, teacherForm, teachers, students, editingTeacher]);
 
   useEffect(() => {
     reloadData();
     const unsub = AttendanceStorage.subscribeToSync((evt) => {
-      if (evt.type === 'TEACHERS_UPDATED' || evt.type === 'BACKUP_RESTORED') {
+      if (evt.type === 'TEACHERS_UPDATED' || evt.type === 'BACKUP_RESTORED' || evt.type === 'STUDENTS_UPDATED') {
         reloadData();
       }
     });
@@ -210,41 +234,70 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     setIsTeacherModalOpen(true);
   };
 
+  const executeSaveTeacher = (cleanName: string, cleanNip: string, cleanPosition: string, cleanRfid: string) => {
+    try {
+      if (editingTeacher) {
+        const updated: Teacher = {
+          ...editingTeacher,
+          ...teacherForm,
+          name: cleanName,
+          nip: cleanNip,
+          position: cleanPosition,
+          rfidUid: cleanRfid
+        };
+        AttendanceStorage.updateTeacher(updated);
+        setTeachers(prev => prev.map(t => t.id === updated.id ? updated : t));
+        showToast(`Data guru "${updated.name}" berhasil diperbarui`);
+      } else {
+        const newTeacher: Teacher = {
+          id: `tch-${Date.now()}`,
+          ...teacherForm,
+          name: cleanName,
+          nip: cleanNip,
+          position: cleanPosition,
+          rfidUid: cleanRfid
+        };
+        AttendanceStorage.addTeacher(newTeacher);
+        setTeachers(prev => [newTeacher, ...prev]);
+        showToast(`Guru baru "${newTeacher.name}" berhasil ditambahkan`);
+      }
+
+      setIsTeacherModalOpen(false);
+      setTeacherNameWarningConfirm(null);
+      reloadData();
+    } catch (err: any) {
+      alert(err.message || 'Gagal menyimpan data guru!');
+    }
+  };
+
   const handleSaveTeacher = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!teacherForm.name || !teacherForm.rfidUid) {
+    const cleanName = (teacherForm.name || '').trim();
+    const cleanNip = normalizeCode(teacherForm.nip);
+    const cleanPosition = (teacherForm.position || '').trim();
+    const cleanRfid = normalizeCode(teacherForm.rfidUid);
+
+    if (!cleanName || !cleanRfid) {
       alert('Nama Guru dan Nomor RFID UID wajib diisi!');
       return;
     }
 
-    if (editingTeacher) {
-      const updated: Teacher = {
-        ...editingTeacher,
-        ...teacherForm,
-        name: (teacherForm.name || '').trim(),
-        nip: (teacherForm.nip || '').trim(),
-        position: (teacherForm.position || '').trim(),
-        rfidUid: (teacherForm.rfidUid || '').trim()
-      };
-      AttendanceStorage.updateTeacher(updated);
-      setTeachers(prev => prev.map(t => t.id === updated.id ? updated : t));
-      showToast(`Data guru "${updated.name}" berhasil diperbarui`);
-    } else {
-      const newTeacher: Teacher = {
-        id: `tch-${Date.now()}`,
-        ...teacherForm,
-        name: (teacherForm.name || '').trim(),
-        nip: (teacherForm.nip || '').trim(),
-        position: (teacherForm.position || '').trim(),
-        rfidUid: (teacherForm.rfidUid || '').trim()
-      };
-      AttendanceStorage.addTeacher(newTeacher);
-      setTeachers(prev => [newTeacher, ...prev]);
-      showToast(`Guru baru "${newTeacher.name}" berhasil ditambahkan`);
+    if (teacherValidation.blocked) {
+      alert(teacherValidation.blockingMessage || 'Data guru memiliki kode unik duplikat!');
+      return;
     }
 
-    setIsTeacherModalOpen(false);
-    reloadData();
+    // Soft warning: jika nama terdeteksi sama dengan guru lain tetapi NIP berbeda
+    if (teacherValidation.warning) {
+      setTeacherNameWarningConfirm({
+        isOpen: true,
+        message: teacherValidation.warningMessage || `Nama guru "${cleanName}" sudah terdaftar di database. Pastikan ini bukan orang yang sama.`,
+        action: () => executeSaveTeacher(cleanName, cleanNip, cleanPosition, cleanRfid)
+      });
+      return;
+    }
+
+    executeSaveTeacher(cleanName, cleanNip, cleanPosition, cleanRfid);
   };
 
   const handleDeleteTeacher = (id: string, name: string) => {
@@ -719,6 +772,12 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                   placeholder="Contoh: Dra. Hj. Siti Aminah, M.Pd"
                   className="input-control-sharp"
                 />
+                {teacherValidation.fieldErrors.name && (
+                  <p className="text-amber-400 text-[11px] font-medium mt-1.5 flex items-start gap-1">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{teacherValidation.fieldErrors.name}</span>
+                  </p>
+                )}
               </div>
 
               {/* NIP & Gender */}
@@ -730,10 +789,20 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                   <input
                     type="text"
                     value={teacherForm.nip}
-                    onChange={(e) => setTeacherForm({ ...teacherForm, nip: e.target.value })}
+                    onChange={(e) => setTeacherForm({ ...teacherForm, nip: normalizeCode(e.target.value) })}
                     placeholder="197405121998022001"
-                    className="input-control-sharp font-mono tabular-nums"
+                    className={`input-control-sharp font-mono tabular-nums ${
+                      teacherValidation.fieldErrors.nip 
+                        ? 'border-rose-500 text-rose-300 focus:border-rose-500' 
+                        : ''
+                    }`}
                   />
+                  {teacherValidation.fieldErrors.nip && (
+                    <p className="text-rose-400 text-[11px] font-medium mt-1 flex items-start gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{teacherValidation.fieldErrors.nip}</span>
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -789,11 +858,21 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                     type="text"
                     required
                     value={teacherForm.rfidUid}
-                    onChange={(e) => setTeacherForm({ ...teacherForm, rfidUid: e.target.value })}
+                    onChange={(e) => setTeacherForm({ ...teacherForm, rfidUid: normalizeCode(e.target.value) })}
                     placeholder="Tempelkan kartu ke reader USB / ketik UID"
-                    className="input-control-sharp pl-9 font-mono tabular-nums text-amber-300 font-semibold focus:border-amber-500"
+                    className={`input-control-sharp pl-9 font-mono tabular-nums font-semibold focus:border-amber-500 ${
+                      teacherValidation.fieldErrors.rfidUid
+                        ? 'border-rose-500 text-rose-300 focus:border-rose-500'
+                        : 'text-amber-300'
+                    }`}
                   />
                 </div>
+                {teacherValidation.fieldErrors.rfidUid && (
+                  <p className="text-rose-400 text-[11px] font-medium mt-1 flex items-start gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{teacherValidation.fieldErrors.rfidUid}</span>
+                  </p>
+                )}
               </div>
 
               {/* WhatsApp / No HP */}
@@ -907,12 +986,61 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="btn-primary-sharp"
+                  disabled={teacherValidation.blocked}
+                  className={`btn-primary-sharp ${
+                    teacherValidation.blocked
+                      ? 'opacity-50 cursor-not-allowed bg-zinc-800 text-zinc-500 border border-zinc-700 hover:bg-zinc-800'
+                      : ''
+                  }`}
                 >
                   {editingTeacher ? 'Simpan Perubahan' : 'Tambah Guru'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL KONFIRMASI NAMA GURU DUPLIKAT (SOFT WARNING) */}
+      {/* ========================================================================= */}
+      {teacherNameWarningConfirm && teacherNameWarningConfirm.isOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+          <div className="modal-dialog-container max-w-md w-full p-6 space-y-4 bg-[#18181b] border border-amber-500/40 rounded-lg shadow-2xl text-left">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0 text-amber-400">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-white">Konfirmasi Duplikasi Nama Guru</h3>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  {teacherNameWarningConfirm.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-amber-500/5 border border-amber-500/20 rounded-md text-[11px] text-amber-300/90 leading-normal">
+              Sistem mendeteksi guru lain memiliki nama yang sama dengan NIP/NUPTK yang berbeda. Apakah Anda yakin ingin tetap menyimpan guru ini?
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setTeacherNameWarningConfirm(null)}
+                className="px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 rounded text-xs font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  teacherNameWarningConfirm.action();
+                }}
+                className="px-4 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded text-xs font-bold shadow-xs cursor-pointer"
+              >
+                Tetap Simpan
+              </button>
+            </div>
           </div>
         </div>
       )}

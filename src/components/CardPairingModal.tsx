@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Student } from '../types';
 import { AttendanceStorage } from '../lib/storage';
-import { CreditCard, X, Check, Wifi } from 'lucide-react';
+import { normalizeCode } from '../lib/duplicateValidator';
+import { CreditCard, X, Check, Wifi, AlertCircle } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 
 interface CardPairingModalProps {
@@ -19,35 +20,44 @@ export const CardPairingModal: React.FC<CardPairingModalProps> = ({
 
   useEffect(() => {
     if (student) {
-      setRfidUid(student.rfidUid);
+      setRfidUid(normalizeCode(student.rfidUid));
     }
   }, [student]);
+
+  const cleanUid = normalizeCode(rfidUid);
+
+  const duplicateCheck = useMemo(() => {
+    if (!student || !cleanUid) return { taken: false };
+    return AttendanceStorage.isRfidUidTaken(cleanUid, 'student', student.id);
+  }, [student, cleanUid]);
 
   if (!student) return null;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rfidUid.trim()) {
+    if (!cleanUid) {
       alert('Masukkan UID Kartu RFID!');
       return;
     }
 
-    const cleanUid = rfidUid.trim().toUpperCase();
-    const duplicateCheck = AttendanceStorage.isRfidUidTaken(cleanUid, 'student', student.id);
     if (duplicateCheck.taken) {
       alert(`UID Kartu [${cleanUid}] tidak dapat digunakan!\nAlasan: ${duplicateCheck.reason}`);
       return;
     }
 
-    const updatedStudent: Student = {
-      ...student,
-      rfidUid: cleanUid
-    };
+    try {
+      const updatedStudent: Student = {
+        ...student,
+        rfidUid: cleanUid
+      };
 
-    AttendanceStorage.updateStudent(updatedStudent);
-    alert(`Berhasil mendaftarkan kartu RFID [${updatedStudent.rfidUid}] untuk ${student.name}!`);
-    onSuccess();
-    onClose();
+      AttendanceStorage.updateStudent(updatedStudent);
+      alert(`Berhasil mendaftarkan kartu RFID [${updatedStudent.rfidUid}] untuk ${student.name}!`);
+      onSuccess();
+      onClose();
+    } catch (err: any) {
+      alert(err.message || 'Gagal menyimpan kartu RFID!');
+    }
   };
 
   return (
@@ -97,14 +107,24 @@ export const CardPairingModal: React.FC<CardPairingModalProps> = ({
               <input
                 type="text"
                 value={rfidUid}
-                onChange={(e) => setRfidUid(e.target.value)}
+                onChange={(e) => setRfidUid(normalizeCode(e.target.value))}
                 placeholder="Tempelkan kartu ke reader (e.g. 0008451293)"
-                className="w-full bg-[#121214] border border-zinc-700 rounded p-2.5 text-xs font-mono text-emerald-300 focus:outline-none focus:border-emerald-500 placeholder-zinc-500"
+                className={`w-full bg-[#121214] border rounded p-2.5 text-xs font-mono text-emerald-300 focus:outline-none placeholder-zinc-500 ${
+                  duplicateCheck.taken 
+                    ? 'border-rose-500 focus:border-rose-500 text-rose-300' 
+                    : 'border-zinc-700 focus:border-emerald-500'
+                }`}
                 autoFocus
                 required
               />
               <Wifi className="w-4 h-4 text-emerald-400 absolute right-3 top-2.5" />
             </div>
+            {duplicateCheck.taken && (
+              <p className="text-rose-400 text-xs font-medium mt-1.5 flex items-start gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{duplicateCheck.reason}</span>
+              </p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -117,7 +137,12 @@ export const CardPairingModal: React.FC<CardPairingModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs rounded shadow-xs flex items-center gap-1.5 cursor-pointer"
+              disabled={duplicateCheck.taken || !cleanUid}
+              className={`px-4 py-1.5 font-semibold text-xs rounded shadow-xs flex items-center gap-1.5 cursor-pointer ${
+                duplicateCheck.taken || !cleanUid
+                  ? 'bg-zinc-800 text-zinc-500 border border-zinc-700 cursor-not-allowed'
+                  : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+              }`}
             >
               <Check className="w-4 h-4" />
               <span>Simpan Kartu RFID</span>
