@@ -14,6 +14,7 @@ import { hasUserPermission } from '../lib/permissions';
 import { DayRolloverModal } from './DayRolloverModal';
 import { WeeklyAttendanceBarChart } from './WeeklyAttendanceBarChart';
 import { StudentMonthlyMatrixReport } from './StudentMonthlyMatrixReport';
+import { TeacherMonthlyMatrixReport } from './TeacherMonthlyMatrixReport';
 import { StudentEarlyLeaderboard } from './StudentEarlyLeaderboard';
 import { StudentLateLeaderboard } from './StudentLateLeaderboard';
 import { TeacherLeaderboard } from './TeacherLeaderboard';
@@ -100,10 +101,11 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
 
-  type GuruPiketTab = 'monitoring' | 'monthly_matrix' | 'leaderboard_early' | 'leaderboard_late' | 'riwayat_guru';
+  type GuruPiketTab = 'monitoring' | 'monthly_matrix' | 'teacher_monthly_matrix' | 'leaderboard_early' | 'leaderboard_late' | 'riwayat_guru';
 
   const mapSidebarTabToGuruTab = (tabId: string): GuruPiketTab => {
     if (tabId === 'monthly_matrix') return 'monthly_matrix';
+    if (tabId === 'teacher_monthly_matrix') return 'teacher_monthly_matrix';
     if (tabId === 'late_reports' || tabId === 'leaderboard_late') return 'leaderboard_late';
     if (tabId === 'leaderboard' || tabId === 'leaderboard_early') return 'leaderboard_early';
     if (tabId === 'teacher_leaderboard' || tabId === 'riwayat_guru') return 'riwayat_guru';
@@ -685,6 +687,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
               <h1 className="text-xl font-bold text-white tracking-tight truncate">
                 {activeMainTab === 'monitoring' && 'Monitoring Presensi Hari Ini'}
                 {activeMainTab === 'monthly_matrix' && 'Rekap Matriks Presensi Bulanan Siswa'}
+                {activeMainTab === 'teacher_monthly_matrix' && 'Matriks Presensi Bulanan Guru & PTK'}
                 {activeMainTab === 'leaderboard_early' && 'Peringkat Siswa Terpagi & Disiplin'}
                 {activeMainTab === 'leaderboard_late' && 'Peringkat Siswa Sering Terlambat'}
                 {activeMainTab === 'riwayat_guru' && 'Riwayat Kehadiran & Jam Kerja Guru'}
@@ -1536,6 +1539,19 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                 students={allStudents}
                 records={allAttendanceRecords}
                 classes={uniqueClasses}
+                schedule={schedule}
+              />
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* TAB 2B: REKAP MATRIKS BULANAN GURU & PTK                                   */}
+          {/* ========================================================================= */}
+          {activeMainTab === 'teacher_monthly_matrix' && (
+            <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-4 sm:p-5 shadow-xs">
+              <TeacherMonthlyMatrixReport
+                teachers={teachers}
+                records={allAttendanceRecords}
                 schedule={schedule}
               />
             </div>

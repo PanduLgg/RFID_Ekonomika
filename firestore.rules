@@ -67,5 +67,11 @@ service cloud.firestore {
       allow read: if true;
       allow create, update, delete: if isValidId(recapId);
     }
+
+    // Teacher Monthly Attendance Matrix Collection (Rekap Matriks Bulanan Guru & PTK)
+    match /teacher_monthly_matrix/{matrixId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(matrixId);
+    }
   }
 }

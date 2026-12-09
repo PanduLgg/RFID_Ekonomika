@@ -33,6 +33,7 @@ import { TablePagination } from './TablePagination';
 import { ErrorBoundary } from './ErrorBoundary';
 import { WeeklyAttendanceBarChart } from './WeeklyAttendanceBarChart';
 import { StudentMonthlyMatrixReport } from './StudentMonthlyMatrixReport';
+import { TeacherMonthlyMatrixReport } from './TeacherMonthlyMatrixReport';
 import { TeacherLeaderboard } from './TeacherLeaderboard';
 import { UserAvatar } from './UserAvatar';
 import { formatToDDMMYYYY } from '../lib/dateUtils';
@@ -181,7 +182,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
 
-  type AdminTab = 'overview' | 'students' | 'teachers' | 'classes' | 'schedule' | 'reports' | 'late_reports' | 'teacher_reports' | 'alumni_archive' | 'leaderboard' | 'announcements' | 'backup' | 'users' | 'monthly_matrix' | 'teacher_leaderboard' | 'rfid_simulator';
+  type AdminTab = 'overview' | 'students' | 'teachers' | 'classes' | 'schedule' | 'reports' | 'late_reports' | 'teacher_reports' | 'teacher_monthly_matrix' | 'alumni_archive' | 'leaderboard' | 'announcements' | 'backup' | 'users' | 'monthly_matrix' | 'teacher_leaderboard' | 'rfid_simulator';
 
   const [activeTab, setActiveTab] = useState<AdminTab>(() => {
     if (typeof window !== 'undefined') {
@@ -608,6 +609,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
     const updatedSchedule: SchoolSchedule = {
       ...scheduleForm,
+      lateToleranceMinutes: 0,
+      entryEndTime: scheduleForm.entryEndTime || '08:30',
       deviceSecretPin: devicePinInput.trim() || scheduleForm.deviceSecretPin || '789012',
       cooldownSeconds: effectiveCooldown,
       antiSpamCooldownSeconds: effectiveCooldown
@@ -1491,65 +1494,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           showToast(`${res.message}`);
         }
       }
-    }
-  };
-
-  const handleApplySchedulePreset = (preset: 'reguler' | 'jumat' | 'ujian' | 'ramadhan' | 'upacara') => {
-    if (preset === 'reguler') {
-      setScheduleForm(prev => ({
-        ...prev,
-        entryStartTime: '06:00',
-        entryDeadlineTime: '07:15',
-        entryEndTime: '08:30',
-        exitStartTime: '14:00',
-        exitEndTime: '17:00',
-        lateToleranceMinutes: 0
-      }));
-      showToast('Preset Jadwal Reguler dimuat! Jangan lupa klik Simpan.');
-    } else if (preset === 'jumat') {
-      setScheduleForm(prev => ({
-        ...prev,
-        entryStartTime: '06:00',
-        entryDeadlineTime: '07:00',
-        entryEndTime: '08:00',
-        exitStartTime: '11:30',
-        exitEndTime: '16:00',
-        lateToleranceMinutes: 0
-      }));
-      showToast('Preset Jadwal Hari Jumat dimuat! Jangan lupa klik Simpan.');
-    } else if (preset === 'ujian') {
-      setScheduleForm(prev => ({
-        ...prev,
-        entryStartTime: '06:30',
-        entryDeadlineTime: '07:30',
-        entryEndTime: '09:00',
-        exitStartTime: '12:30',
-        exitEndTime: '16:00',
-        lateToleranceMinutes: 0
-      }));
-      showToast('Preset Jadwal Pekan Ujian dimuat! Jangan lupa klik Simpan.');
-    } else if (preset === 'ramadhan') {
-      setScheduleForm(prev => ({
-        ...prev,
-        entryStartTime: '06:30',
-        entryDeadlineTime: '07:30',
-        entryEndTime: '08:30',
-        exitStartTime: '12:00',
-        exitEndTime: '15:30',
-        lateToleranceMinutes: 5
-      }));
-      showToast('Preset Jadwal Ramadhan dimuat! Jangan lupa klik Simpan.');
-    } else if (preset === 'upacara') {
-      setScheduleForm(prev => ({
-        ...prev,
-        entryStartTime: '05:45',
-        entryDeadlineTime: '06:45',
-        entryEndTime: '07:30',
-        exitStartTime: '14:30',
-        exitEndTime: '17:00',
-        lateToleranceMinutes: 0
-      }));
-      showToast('Preset Upacara Bendera dimuat! Jangan lupa klik Simpan.');
     }
   };
 
@@ -2737,69 +2681,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
-          {/* QUICK PRESET BUTTONS */}
-          <div className="card-container-compact space-y-2.5 w-full">
-            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-              Muat Preset Jam Sekolah
-            </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 w-full">
-              <button
-                type="button"
-                onClick={() => handleApplySchedulePreset('reguler')}
-                className="px-3.5 py-3 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 hover:border-emerald-500/50 rounded text-xs text-slate-800 dark:text-zinc-200 text-left transition-all cursor-pointer font-medium shadow-xs"
-              >
-                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <span>Reguler Pagi</span>
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5 font-mono">Masuk: 06:00 (Terlambat: 07:15)</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleApplySchedulePreset('jumat')}
-                className="px-3.5 py-3 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 hover:border-emerald-500/50 rounded text-xs text-slate-800 dark:text-zinc-200 text-left transition-all cursor-pointer font-medium shadow-xs"
-              >
-                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <span>Hari Jumat</span>
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5 font-mono">Masuk: 06:00 (Pulang: 11:30)</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleApplySchedulePreset('ujian')}
-                className="px-3.5 py-3 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 hover:border-amber-500/50 rounded text-xs text-slate-800 dark:text-zinc-200 text-left transition-all cursor-pointer font-medium shadow-xs"
-              >
-                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <span>Pekan Ujian</span>
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5 font-mono">Masuk: 06:30 (Terlambat: 07:30)</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleApplySchedulePreset('ramadhan')}
-                className="px-3.5 py-3 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 hover:border-emerald-500/50 rounded text-xs text-slate-800 dark:text-zinc-200 text-left transition-all cursor-pointer font-medium shadow-xs"
-              >
-                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <span>Ramadhan</span>
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5 font-mono">Masuk: 06:30 (Pulang: 12:00)</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleApplySchedulePreset('upacara')}
-                className="px-3.5 py-3 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 hover:border-rose-500/50 rounded text-xs text-slate-800 dark:text-zinc-200 text-left transition-all cursor-pointer font-medium shadow-xs"
-              >
-                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <span>Upacara Senin</span>
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5 font-mono">Masuk: 05:45 (Terlambat: 06:45)</div>
-              </button>
-            </div>
-          </div>
-
           {/* CONTROL BOX: BUKA GERBANG MANUAL (TESTING & DEBUG DILUAR JADWAL) */}
           <div className="card-container-compact p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
             <div className="space-y-1">
@@ -2889,7 +2770,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </span>
               </div>
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 card-container-compact bg-white dark:bg-[#121214] border border-slate-200 dark:border-zinc-800 p-3.5 sm:p-4 rounded-xl w-full items-stretch">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 card-container-compact bg-white dark:bg-[#121214] border border-slate-200 dark:border-zinc-800 p-3.5 sm:p-4 rounded-xl w-full items-stretch">
                 
                 {/* 1. BUKA MASUK */}
                 <div className="card-container-compact bg-white dark:bg-[#18181b] border border-emerald-500/30 hover:border-emerald-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
@@ -2937,7 +2818,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* 2. BATAS TELAT */}
+                {/* 2. TERLAMBAT */}
                 <div className="card-container-compact bg-white dark:bg-[#18181b] border border-amber-500/30 hover:border-amber-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
                     <div className="flex items-center justify-between gap-1 mb-1.5">
@@ -2949,7 +2830,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </span>
                     </div>
                     <label className="text-xs font-bold text-amber-700 dark:text-amber-400 block mb-2 leading-tight">
-                      Batas Terlambat
+                      Terlambat
                     </label>
                     <input
                       type="time"
@@ -2983,110 +2864,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* 3. TOLERANSI TELAT */}
-                <div className="card-container-compact bg-white dark:bg-[#18181b] border border-indigo-500/30 hover:border-indigo-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
-                  <div>
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
-                        SESI 03
-                      </span>
-                      <span className="text-[9px] bg-indigo-500/15 border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
-                        DISPEN
-                      </span>
-                    </div>
-                    <label className="text-xs font-bold text-indigo-700 dark:text-indigo-400 block mb-2 leading-tight">
-                      Toleransi Telat
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min={0}
-                        max={60}
-                        value={scheduleForm.lateToleranceMinutes ?? 0}
-                        onChange={(e) => setScheduleForm({ ...scheduleForm, lateToleranceMinutes: Number(e.target.value) })}
-                        className="h-10 w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-zinc-700 rounded-lg pl-3 pr-11 text-xs text-slate-900 dark:text-indigo-300 focus:outline-none focus:border-indigo-500 font-mono font-bold tabular-nums shadow-xs"
-                      />
-                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-500 dark:text-zinc-500 font-bold pointer-events-none">
-                        Mnt
-                      </span>
-                    </div>
-                    {/* Quick Presets (2x2 Uniform Grid) */}
-                    <div className="grid grid-cols-2 gap-1 mt-2.5">
-                      {[0, 5, 10, 15].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setScheduleForm({ ...scheduleForm, lateToleranceMinutes: preset })}
-                          className={`h-6 text-[10px] px-1 rounded-md font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
-                            (scheduleForm.lateToleranceMinutes ?? 0) === preset
-                              ? 'bg-indigo-600 text-white shadow-xs border border-indigo-600'
-                              : 'session-preset-btn-inactive bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white shadow-xs'
-                          }`}
-                        >
-                          {preset} Menit
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800/80 min-h-[42px] flex items-center">
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
-                      Jeda toleransi sebelum status telat.
-                    </span>
-                  </div>
-                </div>
-
-                {/* 4. TUTUP MASUK */}
-                <div className="card-container-compact bg-white dark:bg-[#18181b] border border-purple-500/30 hover:border-purple-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
-                  <div>
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
-                        SESI 04
-                      </span>
-                      <span className="text-[9px] bg-purple-500/15 border border-purple-500/30 text-purple-700 dark:text-purple-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
-                        CUT OFF
-                      </span>
-                    </div>
-                    <label className="text-xs font-bold text-purple-700 dark:text-purple-400 block mb-2 leading-tight">
-                      Tutup Masuk
-                    </label>
-                    <input
-                      type="time"
-                      value={scheduleForm.entryEndTime || '08:30'}
-                      onChange={(e) => setScheduleForm({ ...scheduleForm, entryEndTime: e.target.value })}
-                      className="h-10 w-full bg-white dark:bg-[#121214] border border-slate-300 dark:border-zinc-700 rounded-lg px-2.5 text-xs text-slate-900 dark:text-purple-300 focus:outline-none focus:border-purple-500 font-mono font-bold tabular-nums shadow-xs"
-                      required
-                    />
-                    {/* Quick Presets (2x2 Uniform Grid) */}
-                    <div className="grid grid-cols-2 gap-1 mt-2.5">
-                      {['07:30', '08:00', '08:30', '09:00'].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setScheduleForm({ ...scheduleForm, entryEndTime: preset })}
-                          className={`h-6 text-[10px] px-1 rounded-md font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
-                            (scheduleForm.entryEndTime || '08:30') === preset
-                              ? 'bg-purple-600 text-white shadow-xs border border-purple-600'
-                              : 'session-preset-btn-inactive bg-white dark:bg-[#121214] text-slate-700 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-white shadow-xs'
-                          }`}
-                        >
-                          {preset}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800/80 min-h-[42px] flex items-center">
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
-                      Sesi kedatangan ditutup masuk KBM.
-                    </span>
-                  </div>
-                </div>
-
-                {/* 5. BUKA PULANG */}
+                {/* 3. BUKA PULANG */}
                 <div className="card-container-compact bg-white dark:bg-[#18181b] border border-blue-500/30 hover:border-blue-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
                     <div className="flex items-center justify-between gap-1 mb-1.5">
                       <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
-                        SESI 05
+                        SESI 03
                       </span>
                       <span className="text-[9px] bg-blue-500/15 border border-blue-500/30 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
                         PULANG
@@ -3127,12 +2910,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* 6. TUTUP KIOSK */}
+                {/* 4. TUTUP KIOSK */}
                 <div className="card-container-compact bg-white dark:bg-[#18181b] border border-rose-500/30 hover:border-rose-500/60 flex flex-col justify-between h-full shadow-xs transition-all">
                   <div>
                     <div className="flex items-center justify-between gap-1 mb-1.5">
                       <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
-                        SESI 06
+                        SESI 04
                       </span>
                       <span className="text-[9px] bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
                         CLOSED
@@ -3204,8 +2987,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 const [deadH, deadM] = (scheduleForm.entryDeadlineTime || '07:15').split(':').map(Number);
                 const deadMinutes = deadH * 60 + deadM;
 
-                const tolerance = scheduleForm.lateToleranceMinutes || 0;
-                const effectiveDeadline = deadMinutes + tolerance;
+                const [entryEndH, entryEndM] = (scheduleForm.entryEndTime || '08:30').split(':').map(Number);
+                const entryEndMinutes = entryEndH * 60 + entryEndM;
 
                 const [exitH, exitM] = (scheduleForm.exitStartTime || '14:00').split(':').map(Number);
                 const exitMinutes = exitH * 60 + exitM;
@@ -3216,24 +2999,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 let simStatus = 'TEPAT_WAKTU';
                 let simBadge = 'HADIR TEPAT WAKTU';
                 let simBoxClass = 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-300';
-                let simDesc = `Siswa tap pada jam ${simulationTapTime} WIB sebelum batas ${scheduleForm.entryDeadlineTime} WIB${tolerance > 0 ? ` (+ toleransi ${tolerance}m)` : ''}.`;
+                let simDesc = `Siswa tap pada jam ${simulationTapTime} WIB sebelum batas Terlambat (${scheduleForm.entryDeadlineTime} WIB).`;
 
                 if (tapMinutes < startMinutes) {
                   simStatus = 'EARLY';
                   simBadge = 'SEBELUM JAM MASUK DIBUKA';
                   simBoxClass = 'bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-300';
                   simDesc = `Kiosk belum mulai membaca kartu kedatangan (baru dibuka pukul ${scheduleForm.entryStartTime} WIB).`;
-                } else if (tapMinutes <= effectiveDeadline) {
+                } else if (tapMinutes <= deadMinutes) {
                   simStatus = 'TEPAT_WAKTU';
                   simBadge = 'HADIR TEPAT WAKTU';
                   simBoxClass = 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-300';
                   simDesc = `Siswa tercatat Tepat Waktu.`;
-                } else if (tapMinutes < exitMinutes) {
+                } else if (tapMinutes <= entryEndMinutes) {
                   const lateMins = tapMinutes - deadMinutes;
                   simStatus = 'TERLAMBAT';
                   simBadge = `HADIR TERLAMBAT (+${lateMins} MENIT)`;
                   simBoxClass = 'bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-500/40 text-amber-900 dark:text-amber-300';
-                  simDesc = `Siswa tap melebihi batas jam ${scheduleForm.entryDeadlineTime} WIB dan tercatat Terlambat ${lateMins} menit.`;
+                  simDesc = `Siswa tap melewati batas jam ${scheduleForm.entryDeadlineTime} WIB dan dicatat Terlambat ${lateMins} menit.`;
+                } else if (tapMinutes < exitMinutes) {
+                  simStatus = 'DITOLAK';
+                  simBadge = 'DITOLAK (DI LUAR JAM OPERASIONAL MASUK)';
+                  simBoxClass = 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/40 text-rose-900 dark:text-rose-300';
+                  simDesc = `Siswa tap setelah batas akhir kedatangan (pukul ${scheduleForm.entryEndTime || '08:30'} WIB) dan akses masuk ditutup.`;
                 } else if (tapMinutes <= exitEndMinutes) {
                   simStatus = 'PULANG';
                   simBadge = 'SESI ABSEN PULANG';
@@ -3260,23 +3048,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               })()}
 
               {/* Visual Flow summary */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs pt-1 w-full">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs pt-1 w-full">
                 <div className="card-container-compact border border-emerald-500/30 p-2.5">
-                  <div className="text-emerald-600 dark:text-emerald-400 font-bold">Sesi Masuk (Tepat Waktu)</div>
+                  <div className="text-emerald-600 dark:text-emerald-400 font-bold">1. Buka Masuk</div>
                   <div className="text-slate-900 dark:text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.entryStartTime} - {scheduleForm.entryDeadlineTime} WIB</div>
                   <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">Dicatat Hadir Tepat Waktu.</div>
                 </div>
 
                 <div className="card-container-compact border border-amber-500/30 p-2.5">
-                  <div className="text-amber-600 dark:text-amber-400 font-bold">Sesi Terlambat</div>
-                  <div className="text-slate-900 dark:text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.entryDeadlineTime} - {scheduleForm.exitStartTime} WIB</div>
-                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">Dicatat Hadir Terlambat (+x menit).</div>
+                  <div className="text-amber-600 dark:text-amber-400 font-bold">2. Terlambat</div>
+                  <div className="text-slate-900 dark:text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.entryDeadlineTime} - {scheduleForm.entryEndTime || '08:30'} WIB</div>
+                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">Dicatat Hadir Terlambat (+menit).</div>
                 </div>
 
-                <div className="card-container-compact border border-slate-200 dark:border-zinc-700/80 p-2.5">
-                  <div className="text-blue-600 dark:text-blue-400 font-bold">Sesi Pulang</div>
+                <div className="card-container-compact border border-blue-500/30 p-2.5">
+                  <div className="text-blue-600 dark:text-blue-400 font-bold">3. Buka Pulang</div>
                   <div className="text-slate-900 dark:text-white font-mono text-xs mt-0.5 tabular-nums">{scheduleForm.exitStartTime} - {scheduleForm.exitEndTime || '17:00'} WIB</div>
-                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">Mencatat waktu kepulangan siswa & guru.</div>
+                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">Sesi kepulangan siswa & guru.</div>
+                </div>
+
+                <div className="card-container-compact border border-rose-500/30 p-2.5">
+                  <div className="text-rose-600 dark:text-rose-400 font-bold">4. Tutup Kiosk</div>
+                  <div className="text-slate-900 dark:text-white font-mono text-xs mt-0.5 tabular-nums">Setelah {scheduleForm.exitEndTime || '17:00'} WIB</div>
+                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">Kiosk standby / di luar jam KBM.</div>
                 </div>
               </div>
             </div>
@@ -5665,6 +5459,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             students={students}
             records={attendanceRecords}
             classes={classes}
+            schedule={schedule}
+          />
+        </ErrorBoundary>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB: REKAP MATRIKS BULANAN GURU & PTK (BLANGKO ABSENSI TANGGAL 1 - 31)   */}
+      {/* ========================================================================= */}
+      {activeTab === 'teacher_monthly_matrix' && (
+        <ErrorBoundary fallbackTitle="Matriks Bulanan Guru Belum Dapat Ditampilkan">
+          <TeacherMonthlyMatrixReport
+            teachers={teachers}
+            records={attendanceRecords}
             schedule={schedule}
           />
         </ErrorBoundary>

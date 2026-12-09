@@ -25,7 +25,9 @@ import {
   OfflineSyncSummary,
   AlumniStudent,
   AcademicYearArchive,
-  TeacherWorkSummary
+  TeacherWorkSummary,
+  TeacherMonthlyMatrixData,
+  TeacherMonthlyAttendanceSummary
 } from '../types';
 import { initialSchedule, initialStudents, initialTeachers, initialSystemUsers, getInitialAttendanceLogs } from '../data/initialData';
 import { db, handleFirestoreError, OperationType, sanitizeForFirestore, isFirebaseConfigured } from './firebase';
@@ -68,6 +70,7 @@ const STORAGE_KEYS = {
   LAST_SYNC_TIME: 'rfid_last_sync_time_v1',
   ALUMNI: 'rfid_app_alumni_students_v1',
   ACADEMIC_ARCHIVES: 'rfid_app_academic_archives_v1',
+  TEACHER_MONTHLY_MATRIX: 'rfid_app_teacher_monthly_matrix_v1',
   THEME: 'rfid_theme_preference_v1',
 };
 
@@ -472,6 +475,28 @@ export class AttendanceStorage {
         handleFirestoreError(err, OperationType.GET, 'settings/academic_archives');
       });
 
+      // 11. Subscribe to Teacher Monthly Attendance Matrix Collection (Rekap Matriks Bulanan Guru & PTK)
+      const teacherMatrixCol = collection(db, 'teacher_monthly_matrix');
+      const unsubTeacherMatrix = onSnapshot(teacherMatrixCol, (snapshot) => {
+        if (!snapshot.empty) {
+          const cloudMatrices: Record<string, TeacherMonthlyMatrixData> = {};
+          try {
+            const raw = safeStorageGet(STORAGE_KEYS.TEACHER_MONTHLY_MATRIX);
+            if (raw) Object.assign(cloudMatrices, JSON.parse(raw));
+          } catch {}
+          snapshot.forEach(docSnap => {
+            const data = docSnap.data() as TeacherMonthlyMatrixData;
+            if (data && data.id) {
+              cloudMatrices[data.id] = data;
+            }
+          });
+          safeStorageSet(STORAGE_KEYS.TEACHER_MONTHLY_MATRIX, JSON.stringify(cloudMatrices));
+          this.broadcastSync('TEACHER_MONTHLY_MATRIX_UPDATED');
+        }
+      }, (err) => {
+        handleFirestoreError(err, OperationType.GET, 'teacher_monthly_matrix');
+      });
+
       unsubscribers = [
         unsubStudents,
         unsubTeachers,
@@ -482,7 +507,8 @@ export class AttendanceStorage {
         unsubFollowUps,
         unsubRecaps,
         unsubAlumni,
-        unsubArchives
+        unsubArchives,
+        unsubTeacherMatrix
       ];
       this.isCloudConnected = true;
 
@@ -684,6 +710,8 @@ export class AttendanceStorage {
             });
           } else if (item.entity === 'DAILY_RECAP') {
             await setDoc(doc(db, 'daily_attendance_recap', item.id), sanitizeForFirestore(item.payload));
+          } else if (item.entity === 'TEACHER_MONTHLY_MATRIX') {
+            await setDoc(doc(db, 'teacher_monthly_matrix', item.id), sanitizeForFirestore(item.payload), { merge: true });
           } else if (item.entity === 'FOLLOWUP') {
             await setDoc(doc(db, 'late_followups', item.id), sanitizeForFirestore(item.payload));
           }
@@ -3323,6 +3351,16 @@ export class AttendanceStorage {
       const updatedRecords = [newRecord, ...records];
       this.saveAttendanceRecords(updatedRecords);
 
+      // Otomatis sinkronkan dan simpan pembaruan matriks bulanan guru ke Cloud Firestore
+      try {
+        const dObj = new Date(todayStr + 'T00:00:00');
+        const syncY = dObj.getFullYear();
+        const syncM = dObj.getMonth() + 1;
+        this.syncTeacherMonthlyMatrix(syncY, syncM).catch(err => {
+          console.warn('Auto-sync teacher monthly matrix error:', err);
+        });
+      } catch {}
+
       const isOffline = !this.isNetworkOnline();
       if (isOffline) {
         this.addToSyncQueue({
@@ -5205,6 +5243,187 @@ export class AttendanceStorage {
         archivedCount: 0
       };
     }
+  }
+
+  // =========================================================================
+  // TEACHER MONTHLY ATTENDANCE MATRIX (BLANGKO MATRIKS BULANAN GURU & PTK)
+  // =========================================================================
+
+  static calculateTeacherMonthlyMatrix(year: number, month: number): TeacherMonthlyMatrixData {
+    const monthNames = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+    const monthName = monthNames[month - 1] || 'Bulan';
+    const totalDays = new Date(year, month, 0).getDate();
+    const teachers = this.getTeachers();
+    const allRecords = this.getAttendanceRecords();
+    const schedule = this.getSchedule();
+    const activeDays = schedule.activeDays && schedule.activeDays.length > 0 
+      ? schedule.activeDays 
+      : ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
+
+    const today = new Date();
+    const currentY = today.getFullYear();
+    const currentM = today.getMonth() + 1;
+    const currentD = today.getDate();
+
+    // Hitung jumlah hari kerja efektif pada bulan terpilih
+    let effectiveWorkDays = 0;
+    for (let d = 1; d <= totalDays; d++) {
+      const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const dayName = getIndonesianDayName(dateStr);
+      if (activeDays.includes(dayName)) {
+        effectiveWorkDays++;
+      }
+    }
+
+    const teacherSummaries: TeacherMonthlyAttendanceSummary[] = teachers.map(teacher => {
+      const cleanUid = (teacher.rfidUid || '').trim().toUpperCase();
+      const teacherRecords = allRecords.filter(r => {
+        const isTch = r.userType === 'TEACHER' || !!r.teacherId;
+        const matchesId = r.teacherId && r.teacherId === teacher.id;
+        const matchesNip = teacher.nip && r.nip && r.nip.trim() === teacher.nip.trim();
+        const matchesUid = cleanUid && r.rfidUid && r.rfidUid.trim().toUpperCase() === cleanUid;
+        const matchesName = r.teacherName && r.teacherName.trim().toLowerCase() === teacher.name.trim().toLowerCase();
+        return isTch && (matchesId || matchesNip || matchesUid || matchesName);
+      });
+
+      const dailyStatus: Record<number, { attended: boolean; status?: AttendanceStatus; checkInTime?: string; checkOutTime?: string; lateMinutes?: number }> = {};
+      let totalPresent = 0;
+      let totalAbsent = 0;
+      let totalLate = 0;
+
+      for (let day = 1; day <= totalDays; day++) {
+        const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dayName = getIndonesianDayName(dateStr);
+        const isSchoolDay = activeDays.includes(dayName);
+
+        const isPastOrToday = (year < currentY) || 
+          (year === currentY && month < currentM) || 
+          (year === currentY && month === currentM && day <= currentD);
+
+        const dayRecords = teacherRecords.filter(r => r.dateFormatted === dateStr);
+        const entryRec = dayRecords.find(r => r.type === 'MASUK') || dayRecords[0];
+        const exitRec = dayRecords.find(r => r.type === 'PULANG');
+
+        const attended = dayRecords.length > 0;
+
+        if (attended) {
+          totalPresent++;
+          const isLate = dayRecords.some(r => r.status === 'TERLAMBAT' || (r.lateMinutes && r.lateMinutes > 0));
+          if (isLate) totalLate++;
+
+          dailyStatus[day] = {
+            attended: true,
+            status: entryRec?.status || 'TEPAT_WAKTU',
+            checkInTime: entryRec?.timeFormatted,
+            checkOutTime: exitRec?.timeFormatted,
+            lateMinutes: entryRec?.lateMinutes
+          };
+        } else {
+          if (isSchoolDay && isPastOrToday) {
+            totalAbsent++;
+          }
+          dailyStatus[day] = {
+            attended: false
+          };
+        }
+      }
+
+      return {
+        teacherId: teacher.id,
+        teacherName: teacher.name,
+        nip: teacher.nip || '-',
+        position: teacher.position || 'Guru',
+        gender: teacher.gender || 'L',
+        phone: teacher.phone,
+        dailyStatus,
+        totalPresent,
+        totalAbsent,
+        totalLate
+      };
+    });
+
+    teacherSummaries.sort((a, b) => (a.teacherName || '').localeCompare(b.teacherName || '', 'id'));
+
+    const docId = `${year}_${String(month).padStart(2, '0')}`;
+    return {
+      id: docId,
+      year,
+      month,
+      monthName,
+      totalTeachers: teachers.length,
+      effectiveWorkDays,
+      teachers: teacherSummaries,
+      lastUpdated: new Date().toISOString()
+    };
+  }
+
+  static getTeacherMonthlyMatrix(year: number, month: number): TeacherMonthlyMatrixData {
+    const docId = `${year}_${String(month).padStart(2, '0')}`;
+    const raw = safeStorageGet(STORAGE_KEYS.TEACHER_MONTHLY_MATRIX);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed[docId]) {
+          return parsed[docId] as TeacherMonthlyMatrixData;
+        }
+      } catch {}
+    }
+    return this.calculateTeacherMonthlyMatrix(year, month);
+  }
+
+  static async saveTeacherMonthlyMatrix(matrixData: TeacherMonthlyMatrixData): Promise<void> {
+    const raw = safeStorageGet(STORAGE_KEYS.TEACHER_MONTHLY_MATRIX);
+    let allMatrices: Record<string, TeacherMonthlyMatrixData> = {};
+    if (raw) {
+      try {
+        allMatrices = JSON.parse(raw) || {};
+      } catch {}
+    }
+    allMatrices[matrixData.id] = matrixData;
+    safeStorageSet(STORAGE_KEYS.TEACHER_MONTHLY_MATRIX, JSON.stringify(allMatrices));
+    this.broadcastSync('TEACHER_MONTHLY_MATRIX_UPDATED', matrixData);
+
+    if (!this.isNetworkOnline() || !isFirebaseConfigured) {
+      this.addToSyncQueue({
+        id: matrixData.id,
+        entity: 'TEACHER_MONTHLY_MATRIX',
+        action: 'UPDATE',
+        payload: matrixData,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        isOfflineCreated: true
+      });
+      return;
+    }
+
+    try {
+      await setDoc(
+        doc(db, 'teacher_monthly_matrix', matrixData.id), 
+        sanitizeForFirestore(matrixData), 
+        { merge: true }
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `teacher_monthly_matrix/${matrixData.id}`);
+      this.addToSyncQueue({
+        id: matrixData.id,
+        entity: 'TEACHER_MONTHLY_MATRIX',
+        action: 'UPDATE',
+        payload: matrixData,
+        timestamp: new Date().toISOString(),
+        retryCount: 0,
+        lastError: err instanceof Error ? err.message : String(err),
+        isOfflineCreated: true
+      });
+    }
+  }
+
+  static async syncTeacherMonthlyMatrix(year: number, month: number): Promise<TeacherMonthlyMatrixData> {
+    const data = this.calculateTeacherMonthlyMatrix(year, month);
+    await this.saveTeacherMonthlyMatrix(data);
+    return data;
   }
 
   // =========================================================================

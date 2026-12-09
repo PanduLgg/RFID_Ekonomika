@@ -7,6 +7,7 @@ import {
   Archive, 
   FileSpreadsheet, 
   Calendar, 
+  CalendarDays,
   Clock, 
   Database, 
   Trophy, 
@@ -143,6 +144,17 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
     allowedRoles: ['admin', 'guru_piket']
   },
   {
+    id: 'teacher_monthly_matrix',
+    label: 'Matriks Bulanan Guru',
+    subtitle: 'Matriks Tanggal 1-31 Guru & PTK',
+    path: '/matriks-guru',
+    icon: CalendarDays,
+    section: 'Laporan & Rekapitulasi',
+    badge: 'PTK',
+    requiredPermission: 'view_teacher_monthly_matrix',
+    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
+  },
+  {
     id: 'backup',
     label: 'Cloud Backup',
     subtitle: 'Database & Restore Cloud',
@@ -237,6 +249,7 @@ export function getTabFromPath(pathname: string, defaultTab: string = 'overview'
   if (clean === '/matriks-bulanan') return 'monthly_matrix';
   if (clean === '/laporan/keterlambatan' || clean === '/peringkat-siswa/terlambat') return 'late_reports';
   if (clean === '/laporan/guru') return 'teacher_reports';
+  if (clean === '/matriks-guru') return 'teacher_monthly_matrix';
   if (clean === '/backup') return 'backup';
   if (clean === '/peringkat-siswa' || clean === '/peringkat-siswa/terpagi') return 'leaderboard';
   if (clean === '/riwayat-guru') return 'teacher_leaderboard';

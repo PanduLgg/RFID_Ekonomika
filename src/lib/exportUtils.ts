@@ -2060,6 +2060,123 @@ export const exportMonthlyMatrixToExcel = (params: {
   XLSX.writeFile(workbook, `Rekap_Matriks_Bulanan_${safeClassName}_${monthName}_${year}.xlsx`);
 };
 
+export const exportTeacherMonthlyMatrixToExcel = (params: {
+  teachers: Teacher[];
+  records: AttendanceRecord[];
+  month: number; // 1-12
+  year: number;
+  schoolSchedule: SchoolSchedule;
+}) => {
+  const { teachers, records, month, year, schoolSchedule } = params;
+  const monthNames = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+  ];
+  const monthName = monthNames[month - 1] || 'Bulan';
+  const totalDays = new Date(year, month, 0).getDate();
+  const today = new Date();
+  const currentY = today.getFullYear();
+  const currentM = today.getMonth() + 1;
+  const currentD = today.getDate();
+
+  // Create date columns header: 1..totalDays
+  const dateHeaders: string[] = [];
+  for (let d = 1; d <= totalDays; d++) {
+    dateHeaders.push(String(d));
+  }
+
+  const tableHeaders = [
+    'NO',
+    'NIP / NUPTK',
+    'NAMA GURU & PEGAWAI',
+    'JABATAN / MAPEL',
+    'L/P',
+    ...dateHeaders,
+    'TOTAL HARI TIDAK MASUK',
+    'TOTAL HADIR'
+  ];
+
+  // Build matrix rows
+  const dataRows: (string | number)[][] = [];
+
+  teachers.forEach((teacher, idx) => {
+    const cleanUid = (teacher.rfidUid || '').trim().toUpperCase();
+    const teacherRecords = records.filter(r => {
+      const isTch = r.userType === 'TEACHER' || !!r.teacherId;
+      const matchesId = r.teacherId && r.teacherId === teacher.id;
+      const matchesNip = teacher.nip && r.nip && r.nip.trim() === teacher.nip.trim();
+      const matchesUid = cleanUid && r.rfidUid && r.rfidUid.trim().toUpperCase() === cleanUid;
+      const matchesName = r.teacherName && r.teacherName.trim().toLowerCase() === teacher.name.trim().toLowerCase();
+      return isTch && (matchesId || matchesNip || matchesUid || matchesName);
+    });
+
+    let absentCount = 0;
+    let presentCount = 0;
+    const rowValues: (string | number)[] = [
+      idx + 1,
+      teacher.nip || '-',
+      teacher.name,
+      teacher.position || 'Guru',
+      teacher.gender || 'L'
+    ];
+
+    for (let day = 1; day <= totalDays; day++) {
+      const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dayOfWeek = new Date(year, month - 1, day).getDay(); // 0 Sun, 6 Sat
+      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+
+      if (isWeekend) {
+        rowValues.push('-');
+      } else {
+        const hasAttended = teacherRecords.some(r => r.dateFormatted === dateStr);
+        const isPastOrToday = (year < currentY) || (year === currentY && month < currentM) || (year === currentY && month === currentM && day <= currentD);
+
+        if (hasAttended) {
+          rowValues.push('✓');
+          presentCount++;
+        } else {
+          rowValues.push('');
+          if (isPastOrToday) {
+            absentCount++;
+          }
+        }
+      }
+    }
+
+    rowValues.push(absentCount);
+    rowValues.push(presentCount);
+    dataRows.push(rowValues);
+  });
+
+  const titleRows = [
+    [`DAFTAR HADIR BULANAN GURU & TENAGA KEPENDIDIKAN (PTK)`],
+    [`SEKOLAH : ${schoolSchedule.schoolName || 'SMK EKONOMIKA'}`],
+    [`BULAN   : ${monthName.toUpperCase()} ${year}`],
+    [`TOTAL PTK : ${teachers.length} Orang`],
+    ['']
+  ];
+
+  const aoa = [...titleRows, tableHeaders, ...dataRows];
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+
+  // Set explicit column widths
+  worksheet['!cols'] = [
+    { wch: 5 },  // NO
+    { wch: 20 }, // NIP
+    { wch: 32 }, // NAMA
+    { wch: 28 }, // JABATAN
+    { wch: 6 },  // L/P
+    ...Array(totalDays).fill({ wch: 4 }), // Days 1..N
+    { wch: 22 }, // TOTAL HARI TIDAK MASUK
+    { wch: 14 }  // TOTAL HADIR
+  ];
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, `Matriks Guru ${monthName.substring(0, 10)}`);
+
+  XLSX.writeFile(workbook, `Rekap_Matriks_Bulanan_Guru_${monthName}_${year}.xlsx`);
+};
+
 export const downloadTeacherExcelTemplate = () => {
   const headers = [
     'No',

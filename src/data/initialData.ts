@@ -20,6 +20,7 @@ export const initialSystemUsers: SystemUser[] = [
       'manage_alumni',
       'view_reports',
       'view_monthly_matrix',
+      'view_teacher_monthly_matrix',
       'view_late_reports',
       'view_teacher_reports',
       'manage_schedule',
@@ -41,6 +42,7 @@ export const initialSystemUsers: SystemUser[] = [
       'manage_alumni',
       'view_reports',
       'view_monthly_matrix',
+      'view_teacher_monthly_matrix',
       'view_late_reports',
       'view_teacher_reports',
       'manage_schedule',
@@ -69,6 +71,7 @@ export const initialSystemUsers: SystemUser[] = [
       'access_kiosk',
       'view_reports',
       'view_monthly_matrix',
+      'view_teacher_monthly_matrix',
       'view_late_reports',
       'view_teacher_reports'
     ],
@@ -80,6 +83,7 @@ export const initialSystemUsers: SystemUser[] = [
       'access_kiosk',
       'view_reports',
       'view_monthly_matrix',
+      'view_teacher_monthly_matrix',
       'view_late_reports',
       'view_teacher_reports'
     ],
@@ -104,6 +108,7 @@ export const initialSystemUsers: SystemUser[] = [
       'manage_students',
       'view_reports',
       'view_monthly_matrix',
+      'view_teacher_monthly_matrix',
       'view_late_reports'
     ],
     allowedFeatures: [
@@ -115,6 +120,7 @@ export const initialSystemUsers: SystemUser[] = [
       'manage_students',
       'view_reports',
       'view_monthly_matrix',
+      'view_teacher_monthly_matrix',
       'view_late_reports'
     ],
     phone: "081234567891",

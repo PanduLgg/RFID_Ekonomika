@@ -99,6 +99,12 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
     description: 'Melihat rekap kehadiran dan total akumulasi jam kerja guru & tenaga kependidikan.',
     category: 'Laporan & Rekap'
   },
+  {
+    id: 'view_teacher_monthly_matrix',
+    label: 'Matriks Bulanan Guru (1-31)',
+    description: 'Melihat matriks tabel absensi guru dan tenaga kependidikan tanggal 1 sampai 31.',
+    category: 'Laporan & Rekap'
+  },
 
   // 4. Pengaturan & Keamanan
   {
@@ -150,6 +156,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<'admin' | 'guru_piket' | 'kesiswaa
     'manage_alumni',
     'view_reports',
     'view_monthly_matrix',
+    'view_teacher_monthly_matrix',
     'view_late_reports',
     'view_teacher_reports',
     'manage_schedule',
@@ -166,6 +173,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<'admin' | 'guru_piket' | 'kesiswaa
     'access_kiosk',
     'view_reports',
     'view_monthly_matrix',
+    'view_teacher_monthly_matrix',
     'view_late_reports',
     'view_teacher_reports'
   ],
@@ -178,6 +186,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<'admin' | 'guru_piket' | 'kesiswaa
     'manage_students',
     'view_reports',
     'view_monthly_matrix',
+    'view_teacher_monthly_matrix',
     'view_late_reports'
   ]
 };
@@ -271,6 +280,7 @@ export const ROUTE_PERMISSION_MAP: Record<string, PermissionKey> = {
   '/laporan/keterlambatan': 'view_late_reports',
   '/laporan/guru': 'view_teacher_reports',
   '/matriks-bulanan': 'view_monthly_matrix',
+  '/matriks-guru': 'view_teacher_monthly_matrix',
   '/peringkat-siswa': 'view_leaderboard',
   '/peringkat-siswa/terlambat': 'view_late_reports',
   '/riwayat-guru': 'view_teacher_leaderboard',
@@ -293,6 +303,7 @@ export const TAB_PERMISSION_MAP: Record<string, PermissionKey> = {
   alumni_archive: 'manage_alumni',
   reports: 'view_reports',
   monthly_matrix: 'view_monthly_matrix',
+  teacher_monthly_matrix: 'view_teacher_monthly_matrix',
   late_reports: 'view_late_reports',
   teacher_reports: 'view_teacher_reports',
   leaderboard: 'view_leaderboard',

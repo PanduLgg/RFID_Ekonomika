@@ -394,6 +394,7 @@ export default function App() {
                 '/laporan',
                 '/laporan/*',
                 '/matriks-bulanan',
+                '/matriks-guru',
                 '/peringkat-siswa',
                 '/peringkat-siswa/*',
                 '/siswa',

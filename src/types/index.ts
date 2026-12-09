@@ -7,6 +7,7 @@ export type PermissionKey =
   | 'manage_classes'
   | 'view_reports'
   | 'view_monthly_matrix'
+  | 'view_teacher_monthly_matrix'
   | 'view_late_reports'
   | 'view_teacher_reports'
   | 'manage_alumni'
@@ -412,7 +413,7 @@ export type OfflineSyncStatus = 'online_synced' | 'offline_auto_save' | 'syncing
 
 export interface OfflineSyncQueueItem {
   id: string;
-  entity: 'ATTENDANCE_RECORD' | 'STUDENT' | 'TEACHER' | 'SCHEDULE' | 'DAILY_RECAP' | 'FOLLOWUP' | 'CLASS' | 'SYSTEM_USER' | 'ALUMNI' | 'KIOSK_PIN';
+  entity: 'ATTENDANCE_RECORD' | 'STUDENT' | 'TEACHER' | 'SCHEDULE' | 'DAILY_RECAP' | 'TEACHER_MONTHLY_MATRIX' | 'FOLLOWUP' | 'CLASS' | 'SYSTEM_USER' | 'ALUMNI' | 'KIOSK_PIN';
   action: 'CREATE' | 'UPDATE' | 'DELETE';
   payload: any;
   timestamp: string;
@@ -487,4 +488,34 @@ export interface TeacherPeriodSummary {
   summaryStatus: string;
 }
 
+export interface TeacherDailyAttendanceStatus {
+  attended: boolean;
+  status?: AttendanceStatus;
+  checkInTime?: string;
+  checkOutTime?: string;
+  lateMinutes?: number;
+}
 
+export interface TeacherMonthlyAttendanceSummary {
+  teacherId: string;
+  teacherName: string;
+  nip: string;
+  position: string;
+  gender?: 'L' | 'P';
+  phone?: string;
+  dailyStatus: Record<number, TeacherDailyAttendanceStatus>;
+  totalPresent: number;
+  totalAbsent: number;
+  totalLate: number;
+}
+
+export interface TeacherMonthlyMatrixData {
+  id: string; // e.g. "2026_08"
+  year: number;
+  month: number;
+  monthName: string;
+  totalTeachers: number;
+  effectiveWorkDays: number;
+  teachers: TeacherMonthlyAttendanceSummary[];
+  lastUpdated: string;
+}
