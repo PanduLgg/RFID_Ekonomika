@@ -28,7 +28,7 @@ import {
   TeacherWorkSummary
 } from '../types';
 import { initialSchedule, initialStudents, initialTeachers, initialSystemUsers, getInitialAttendanceLogs } from '../data/initialData';
-import { db, handleFirestoreError, OperationType, sanitizeForFirestore } from './firebase';
+import { db, handleFirestoreError, OperationType, sanitizeForFirestore, isFirebaseConfigured } from './firebase';
 import { createNewSession, detectDeviceInfo } from './deviceDetector';
 import { getDefaultPermissionsForRole } from './permissions';
 import { 
@@ -152,12 +152,20 @@ export interface DatabaseBackup {
 }
 
 export class AttendanceStorage {
-  private static isCloudConnected = true;
+  private static isCloudConnected = isFirebaseConfigured;
 
   // --- INITIALIZE CLOUD SYNC WITH FIRESTORE (MULTI-DEVICE REAL-TIME PERSISTENCE) ---
   static initCloudSync(onSyncChange?: (status: 'connected' | 'offline' | 'synced') => void) {
     if (typeof window === 'undefined' || isFirestoreInitialized) return;
     isFirestoreInitialized = true;
+
+    // Jika Firebase belum dikonfigurasi di environment variables, berjalan dalam mode lokal murni
+    if (!isFirebaseConfigured) {
+      this.isCloudConnected = false;
+      this.checkAndProcessDayRollover();
+      if (onSyncChange) onSyncChange('offline');
+      return;
+    }
 
     try {
       // 1. Subscribe to Students Collection
@@ -525,6 +533,7 @@ export class AttendanceStorage {
   }
 
   static addToSyncQueue(item: OfflineSyncQueueItem): void {
+    if (!isFirebaseConfigured) return;
     const queue = this.getPendingSyncQueue();
     const existingIdx = queue.findIndex(q => q.id === item.id && q.entity === item.entity);
     if (existingIdx >= 0) {
@@ -568,6 +577,7 @@ export class AttendanceStorage {
   }
 
   static isNetworkOnline(): boolean {
+    if (!isFirebaseConfigured) return false;
     if (typeof window === 'undefined') return true;
     if (this.getSimulateOffline()) return false;
     const navOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
@@ -780,6 +790,7 @@ export class AttendanceStorage {
 
   // Helper cloud seeders
   private static async seedSystemUsersToCloud(users: SystemUser[]) {
+    if (!isFirebaseConfigured) return;
     try {
       const batch = writeBatch(db);
       for (const u of users) {
@@ -793,6 +804,7 @@ export class AttendanceStorage {
   }
 
   private static async seedStudentsToCloud(students: Student[]) {
+    if (!isFirebaseConfigured) return;
     try {
       const batch = writeBatch(db);
       for (const s of students) {
@@ -806,6 +818,7 @@ export class AttendanceStorage {
   }
 
   private static async seedTeachersToCloud(teachers: Teacher[]) {
+    if (!isFirebaseConfigured) return;
     try {
       const batch = writeBatch(db);
       for (const t of teachers) {
@@ -819,6 +832,7 @@ export class AttendanceStorage {
   }
 
   private static async seedClassesToCloud(classes: string[]) {
+    if (!isFirebaseConfigured) return;
     try {
       const snap = await getDocs(collection(db, 'classes'));
       const batch = writeBatch(db);
@@ -845,6 +859,7 @@ export class AttendanceStorage {
   }
 
   private static async seedAttendanceToCloud(records: AttendanceRecord[]) {
+    if (!isFirebaseConfigured) return;
     try {
       const batch = writeBatch(db);
       const slice = records.slice(0, 400);
@@ -4845,6 +4860,8 @@ export class AttendanceStorage {
     if (typeof window === 'undefined') return;
     localStorage.setItem(STORAGE_KEYS.ACADEMIC_ARCHIVES, JSON.stringify(archives));
     this.broadcastSync('ACADEMIC_ARCHIVES_UPDATED');
+
+    if (!this.isNetworkOnline()) return;
 
     // Sync in background to Cloud Firestore settings/academic_archives
     try {

@@ -12,7 +12,6 @@ import {
   writeBatch,
   Unsubscribe
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
 
 export enum OperationType {
   CREATE = 'create',
@@ -40,12 +39,55 @@ export interface FirestoreErrorInfo {
   };
 }
 
+// Konfigurasi Firebase dari Environment Variables
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+};
+
+// Cek apakah konfigurasi environment telah diisi
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey &&
+  firebaseConfig.projectId
+);
+
+if (!isFirebaseConfigured) {
+  console.warn(
+    '[Firebase] Variabel konfigurasi Firebase (VITE_FIREBASE_*) belum terisi di file environment. ' +
+    'Aplikasi tetap berjalan normal menggunakan mode penyimpanan lokal (offline/localStorage).'
+  );
+}
+
+// Fallback dummy config agar initializeApp & getFirestore tidak crash saat env vars belum disetel
+const activeConfig = isFirebaseConfigured
+  ? firebaseConfig
+  : {
+      apiKey: 'dummy-api-key-for-local-mode',
+      authDomain: 'local-app.firebaseapp.com',
+      projectId: 'local-app',
+      storageBucket: 'local-app.appspot.com',
+      messagingSenderId: '000000000000',
+      appId: '1:000000000000:web:000000000000',
+    };
+
 // Initialize Firebase App
-const app = initializeApp(firebaseConfig);
+const app = initializeApp(activeConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app);
 
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  if (!isFirebaseConfigured) {
+    return {
+      error: 'Firebase is not configured in environment variables (VITE_FIREBASE_*)',
+      operationType,
+      path,
+      authInfo: { userId: null, email: null, emailVerified: null, isAnonymous: null, tenantId: null, providerInfo: [] }
+    };
+  }
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -84,6 +126,9 @@ export function sanitizeForFirestore<T extends Record<string, any>>(obj: T): Rec
 
 // Test Connection Helper
 export async function testFirestoreConnection(): Promise<boolean> {
+  if (!isFirebaseConfigured) {
+    return false;
+  }
   try {
     await getDocFromServer(doc(db, 'settings', 'connection-test'));
     return true;
