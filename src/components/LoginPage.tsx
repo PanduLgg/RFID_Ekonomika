@@ -37,13 +37,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     return () => unsub();
   }, []);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
     setIsLoading(true);
 
     try {
-      const authResult = AttendanceStorage.authenticateUser(username, password);
+      const authResult = await AttendanceStorage.authenticateUser(username, password);
 
       if (authResult.success && authResult.user) {
         AttendanceStorage.recordUserLogin(authResult.user.id);

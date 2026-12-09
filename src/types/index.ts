@@ -47,7 +47,8 @@ export interface UserSession {
 export interface SystemUser {
   id: string;
   username: string; // Unique username in lowercase
-  password: string; // Password (can be changed by admin)
+  password?: string; // Legacy plain password (deleted via deleteField() on migration/update)
+  passwordHash?: string; // Secure SHA-256 password hash in hex
   name: string; // Display name / full name
   role: 'admin' | 'guru_piket' | 'kesiswaan';
   permissions: string[]; // Explicit permissions list stored in Firestore

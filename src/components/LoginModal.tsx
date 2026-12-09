@@ -33,13 +33,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
     setIsLoading(true);
 
     try {
-      const authResult = AttendanceStorage.authenticateUser(username, password);
+      const authResult = await AttendanceStorage.authenticateUser(username, password);
 
       if (authResult.success && authResult.user) {
         // Record login time in storage & cloud

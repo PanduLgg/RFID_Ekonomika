@@ -41,6 +41,8 @@ import {
   Clock,
   Activity
 } from 'lucide-react';
+import { db, isFirebaseConfigured } from '../lib/firebase';
+import { collection, onSnapshot } from 'firebase/firestore';
 import { TablePagination } from './TablePagination';
 
 interface UserManagementProps {
@@ -62,6 +64,17 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const [editingUser, setEditingUser] = useState<SystemUser | null>(null);
   const [deleteConfirmUser, setDeleteConfirmUser] = useState<SystemUser | null>(null);
   const [selectedUserForSessions, setSelectedUserForSessions] = useState<SystemUser | null>(null);
+
+  // Reset Password Modal States
+  const [resetModalUser, setResetModalUser] = useState<SystemUser | null>(null);
+  const [adminVerifyPassword, setAdminVerifyPassword] = useState<string>('');
+  const [newPassword, setNewPassword] = useState<string>('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState<string>('');
+  const [showAdminPassword, setShowAdminPassword] = useState<boolean>(false);
+  const [showNewPassword, setShowNewPassword] = useState<boolean>(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
+  const [resetError, setResetError] = useState<string>('');
+  const [isSubmittingReset, setIsSubmittingReset] = useState<boolean>(false);
 
   // Form States
   const [formName, setFormName] = useState<string>('');
@@ -116,14 +129,99 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   };
 
   useEffect(() => {
+    reloadData();
+
+    let unsubFirestore: (() => void) | undefined;
+    if (isFirebaseConfigured) {
+      try {
+        unsubFirestore = onSnapshot(collection(db, 'system_users'), (snapshot) => {
+          if (!snapshot.empty) {
+            const list: SystemUser[] = [];
+            snapshot.forEach(docSnap => {
+              const u = docSnap.data() as SystemUser;
+              list.push({ ...u, id: docSnap.id });
+            });
+            setUsers(list);
+            localStorage.setItem('rfid_app_system_users_v1', JSON.stringify(list));
+          }
+        }, (err) => {
+          console.warn('UserManagement onSnapshot note:', err);
+        });
+      } catch (e) {
+        console.warn('UserManagement Firestore subscription note:', e);
+      }
+    }
+
     const handleStorageSync = (e: StorageEvent) => {
       if (e.key === 'rfid_app_system_users_v1') {
         reloadData();
       }
     };
     window.addEventListener('storage', handleStorageSync);
-    return () => window.removeEventListener('storage', handleStorageSync);
+
+    const unsubBroadcast = AttendanceStorage.onSyncEvent((event) => {
+      if (event === 'USERS_UPDATED') {
+        reloadData();
+      }
+    });
+
+    return () => {
+      if (unsubFirestore) unsubFirestore();
+      window.removeEventListener('storage', handleStorageSync);
+      if (unsubBroadcast) unsubBroadcast();
+    };
   }, []);
+
+  const openResetPasswordModal = (user: SystemUser) => {
+    setResetModalUser(user);
+    setAdminVerifyPassword('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setResetError('');
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError('');
+    if (!resetModalUser) return;
+
+    if (!adminVerifyPassword.trim()) {
+      setResetError('Kata sandi Administrator Anda wajib diisi untuk verifikasi!');
+      return;
+    }
+    if (!newPassword.trim() || newPassword.trim().length < 4) {
+      setResetError('Kata sandi baru minimal 4 karakter!');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setResetError('Konfirmasi kata sandi baru tidak cocok!');
+      return;
+    }
+
+    setIsSubmittingReset(true);
+    try {
+      const adminUser = currentUsername || 'admin';
+      const res = await AttendanceStorage.resetUserPasswordWithAdminCheck({
+        targetUserId: resetModalUser.id,
+        adminUsername: adminUser,
+        adminPasswordPlain: adminVerifyPassword.trim(),
+        newPasswordPlain: newPassword.trim()
+      });
+
+      if (res.success) {
+        showToast(res.message);
+        setResetModalUser(null);
+        reloadData();
+      } else {
+        setResetError(res.message);
+      }
+    } catch (err) {
+      console.error('Reset password error:', err);
+      setResetError('Terjadi kendala saat memperbarui kata sandi.');
+    } finally {
+      setIsSubmittingReset(false);
+    }
+  };
 
   // Filtered users
   const filteredUsers = useMemo(() => {
@@ -239,7 +337,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   };
 
   // Handle Save Form
-  const handleSaveForm = (e: React.FormEvent) => {
+  const handleSaveForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
 
@@ -266,9 +364,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         return;
       }
 
-      const res = AttendanceStorage.addSystemUser({
+      const res = await AttendanceStorage.addSystemUser({
         username: cleanUsername,
-        password: formPassword.trim(),
+        plainPassword: formPassword.trim(),
         name: formName.trim(),
         role: formRole,
         permissions: finalAllowedFeatures,
@@ -287,8 +385,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       setIsAddModalOpen(false);
       reloadData();
     } else {
-      // Update existing user
-      const updatedUser: SystemUser = {
+      // Update existing user (preserves document ID, hashes password if provided, removes plaintext password via deleteField)
+      const res = await AttendanceStorage.updateSystemUser({
         ...editingUser,
         username: cleanUsername,
         name: formName.trim(),
@@ -297,11 +395,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         allowedFeatures: finalAllowedFeatures,
         phone: formPhone.trim() || undefined,
         email: formEmail.trim() || undefined,
-        isActive: formIsActive,
-        password: formPassword.trim() ? formPassword.trim() : editingUser.password
-      };
+        isActive: formIsActive
+      }, formPassword.trim() || undefined);
 
-      const res = AttendanceStorage.updateSystemUser(updatedUser);
       if (!res.success) {
         setFormError(res.message);
         return;
@@ -546,6 +642,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 <th className="py-3.5 px-4">Pengguna & Akun</th>
                 <th className="py-3.5 px-4">Peran (Role)</th>
                 <th className="py-3.5 px-4">Hak Akses Fitur</th>
+                <th className="py-3.5 px-4">Kata Sandi</th>
                 <th className="py-3.5 px-4">Perangkat Aktif (Maks 2)</th>
                 <th className="py-3.5 px-4">Kontak</th>
                 <th className="py-3.5 px-4">Status Akun</th>
@@ -556,7 +653,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             <tbody className="divide-y divide-zinc-800/80">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
                     <div className="flex flex-col items-center justify-center space-y-2">
                       <User className="w-8 h-8 text-slate-600" />
                       <p className="font-bold text-slate-300">Tidak ada akun pengguna yang cocok</p>
@@ -610,7 +707,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       {/* Role Badge */}
                       <td className="py-3.5 px-4">
                         {isAdmin ? (
-                          <span className="badge-sharp bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
+                           <span className="badge-sharp bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
                             <ShieldCheck className="w-3.5 h-3.5 mr-1" />
                             <span>Administrator</span>
                           </span>
@@ -654,6 +751,24 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                               )}
                             </>
                           )}
+                        </div>
+                      </td>
+
+                      {/* Password Hash Masked & Reset Button */}
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1 px-2 py-0.5 bg-zinc-900 border border-zinc-800 rounded font-mono text-[11px] text-emerald-400" title="Kata sandi terenkripsi aman">
+                            <Lock className="w-3 h-3 text-emerald-400" />
+                            <span className="tracking-widest">••••••••</span>
+                          </div>
+                          <button
+                            onClick={() => openResetPasswordModal(user)}
+                            className="px-2 py-0.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded border border-zinc-700 text-[10px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                            title="Ubah / Reset Kata Sandi Akun Ini"
+                          >
+                            <KeyRound className="w-3 h-3 text-amber-400" />
+                            <span>Reset</span>
+                          </button>
                         </div>
                       </td>
 
@@ -1226,6 +1341,160 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 Tutup
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Ubah / Reset Password dengan Verifikasi Admin */}
+      {resetModalUser && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-[#121214] border border-zinc-700 w-full max-w-md rounded-xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded-lg text-amber-400">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Ubah / Reset Kata Sandi</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Akun: <span className="text-white font-semibold">{resetModalUser.name}</span> (@{resetModalUser.username})
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setResetModalUser(null)}
+                className="text-zinc-400 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {resetError && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg text-rose-300 text-xs flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <span>{resetError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleResetPasswordSubmit} className="space-y-3.5">
+              {/* Verifikasi Kata Sandi Admin */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  Kata Sandi Administrator Aktif <span className="text-rose-400">*</span>
+                </label>
+                <div className="relative">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 absolute left-3 top-2.5" />
+                  <input
+                    type={showAdminPassword ? 'text' : 'password'}
+                    placeholder="Ketik kata sandi akun Admin Anda saat ini..."
+                    value={adminVerifyPassword}
+                    onChange={(e) => setAdminVerifyPassword(e.target.value)}
+                    required
+                    className="w-full bg-[#18181b] border border-zinc-700 rounded-lg pl-9 pr-10 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPassword(!showAdminPassword)}
+                    className="absolute right-3 top-2.5 text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="text-[10px] text-zinc-500 mt-1">
+                  Wajib memverifikasi kata sandi admin Anda sebelum mereset sandi pengguna lain.
+                </p>
+              </div>
+
+              {/* Kata Sandi Baru */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  Kata Sandi Baru <span className="text-rose-400">*</span>
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    placeholder="Masukkan kata sandi baru (minimal 4 karakter)..."
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                    minLength={4}
+                    className="w-full bg-[#18181b] border border-zinc-700 rounded-lg pl-9 pr-10 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                    className="absolute right-3 top-2.5 text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Konfirmasi Kata Sandi Baru */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  Ulangi Kata Sandi Baru <span className="text-rose-400">*</span>
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    placeholder="Ulangi kata sandi baru..."
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    required
+                    minLength={4}
+                    className="w-full bg-[#18181b] border border-zinc-700 rounded-lg pl-9 pr-10 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="absolute right-3 top-2.5 text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-2.5 bg-zinc-900 border border-zinc-800 rounded-lg text-[11px] text-zinc-400 space-y-1">
+                <div className="flex items-center gap-1.5 text-emerald-400 font-semibold">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Enkripsi Hash SHA-256 Otomatis</span>
+                </div>
+                <p>
+                  Kata sandi baru akan di-hash secara aman dan field teks polos lama di Firestore akan langsung dihapus permanen via deleteField().
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setResetModalUser(null)}
+                  disabled={isSubmittingReset}
+                  className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded text-xs font-medium cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingReset}
+                  className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingReset ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Menyimpan...</span>
+                    </>
+                  ) : (
+                    <>
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Simpan & Enkripsi Sandi</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

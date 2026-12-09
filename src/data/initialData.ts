@@ -4,7 +4,7 @@ export const initialSystemUsers: SystemUser[] = [
   {
     id: "usr-admin-1",
     username: "admin",
-    password: "admin123",
+    passwordHash: "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
     name: "Super Administrator",
     role: "admin",
     permissions: [
@@ -58,7 +58,7 @@ export const initialSystemUsers: SystemUser[] = [
   {
     id: "usr-piket-1",
     username: "gurupiket",
-    password: "piket123",
+    passwordHash: "73a28f589b034f7b600aeeab9d1fb91e34571694e50cea4958a0648dc8e9ee7e",
     name: "Petugas Guru Piket",
     role: "guru_piket",
     permissions: [
@@ -92,7 +92,7 @@ export const initialSystemUsers: SystemUser[] = [
   {
     id: "usr-kesiswaan-1",
     username: "kesiswaan",
-    password: "kesiswaan123",
+    passwordHash: "6fbf59d2480301231b5555ff8d3b51cc1aaad2d0a391829c04fd274a440f026e",
     name: "Tim Kesiswaan & Bimbingan Konseling (BK)",
     role: "kesiswaan",
     permissions: [

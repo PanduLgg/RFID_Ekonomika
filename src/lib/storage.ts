@@ -31,10 +31,13 @@ import { initialSchedule, initialStudents, initialTeachers, initialSystemUsers, 
 import { db, handleFirestoreError, OperationType, sanitizeForFirestore, isFirebaseConfigured } from './firebase';
 import { createNewSession, detectDeviceInfo } from './deviceDetector';
 import { getDefaultPermissionsForRole } from './permissions';
+import { hashPasswordSHA256, verifyPasswordSHA256 } from './crypto';
 import { 
   collection, 
   doc, 
   setDoc, 
+  updateDoc,
+  deleteField,
   getDocs, 
   deleteDoc, 
   onSnapshot, 
@@ -789,13 +792,19 @@ export class AttendanceStorage {
   }
 
   // Helper cloud seeders
-  private static async seedSystemUsersToCloud(users: SystemUser[]) {
+  private static async seedSystemUsersToCloud(users?: SystemUser[]) {
     if (!isFirebaseConfigured) return;
     try {
+      // Requirement 1: Proses seeding akun awal (usr-admin-1, usr-piket-1) hanya boleh berjalan jika koleksi system_users memiliki 0 dokumen
+      const snap = await getDocs(collection(db, 'system_users'));
+      if (!snap.empty && snap.size > 0) {
+        return;
+      }
       const batch = writeBatch(db);
-      for (const u of users) {
+      for (const u of initialSystemUsers.slice(0, 2)) {
         const ref = doc(db, 'system_users', u.id);
-        batch.set(ref, sanitizeForFirestore(u));
+        const { password, ...cleanUser } = u;
+        batch.set(ref, sanitizeForFirestore(cleanUser));
       }
       await batch.commit();
     } catch (err) {
@@ -1854,12 +1863,13 @@ export class AttendanceStorage {
     }
   }
 
-  static addSystemUser(userData: Omit<SystemUser, 'id' | 'createdAt' | 'updatedAt'>): { success: boolean; message: string; user?: SystemUser } {
+  static async addSystemUser(userData: Omit<SystemUser, 'id' | 'createdAt' | 'updatedAt'> & { plainPassword?: string }): Promise<{ success: boolean; message: string; user?: SystemUser }> {
     const cleanUsername = userData.username.trim().toLowerCase();
     if (!cleanUsername) {
       return { success: false, message: 'Username tidak boleh kosong!' };
     }
-    if (!userData.password || userData.password.trim().length < 4) {
+    const rawPass = (userData.plainPassword || userData.password || '').trim();
+    if (!rawPass || rawPass.length < 4) {
       return { success: false, message: 'Password minimal 4 karakter!' };
     }
     if (!userData.name || userData.name.trim().length === 0) {
@@ -1878,10 +1888,12 @@ export class AttendanceStorage {
           : getDefaultPermissionsForRole(userData.role));
 
     const now = new Date().toISOString();
+    const passwordHash = await hashPasswordSHA256(rawPass);
+
     const newUser: SystemUser = {
       id: `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       username: cleanUsername,
-      password: userData.password.trim(),
+      passwordHash,
       name: userData.name.trim(),
       role: userData.role,
       permissions: effectivePerms,
@@ -1897,36 +1909,17 @@ export class AttendanceStorage {
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     this.broadcastSync('USERS_UPDATED');
 
-    if (!this.isNetworkOnline()) {
-      this.addToSyncQueue({
-        id: newUser.id,
-        entity: 'SYSTEM_USER',
-        action: 'CREATE',
-        payload: newUser,
-        timestamp: new Date().toISOString(),
-        retryCount: 0,
-        isOfflineCreated: true
-      });
-    } else {
-      setDoc(doc(db, 'system_users', newUser.id), sanitizeForFirestore(newUser)).catch(err => {
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      const { password, ...cleanData } = newUser;
+      setDoc(doc(db, 'system_users', newUser.id), sanitizeForFirestore(cleanData)).catch(err => {
         handleFirestoreError(err, OperationType.CREATE, `system_users/${newUser.id}`);
-        this.addToSyncQueue({
-          id: newUser.id,
-          entity: 'SYSTEM_USER',
-          action: 'CREATE',
-          payload: newUser,
-          timestamp: new Date().toISOString(),
-          retryCount: 0,
-          lastError: err instanceof Error ? err.message : String(err),
-          isOfflineCreated: true
-        });
       });
     }
 
     return { success: true, message: `Akun "${newUser.name}" (@${newUser.username}) berhasil ditambahkan!`, user: newUser };
   }
 
-  static updateSystemUser(user: SystemUser): { success: boolean; message: string } {
+  static async updateSystemUser(user: SystemUser, newPlainPassword?: string): Promise<{ success: boolean; message: string }> {
     const cleanUsername = user.username.trim().toLowerCase();
     if (!cleanUsername) {
       return { success: false, message: 'Username tidak boleh kosong!' };
@@ -1948,48 +1941,120 @@ export class AttendanceStorage {
           : getDefaultPermissionsForRole(user.role));
 
     const now = new Date().toISOString();
+    let newPasswordHash = user.passwordHash;
+    if (newPlainPassword && newPlainPassword.trim().length > 0) {
+      if (newPlainPassword.trim().length < 4) {
+        return { success: false, message: 'Kata sandi minimal 4 karakter!' };
+      }
+      newPasswordHash = await hashPasswordSHA256(newPlainPassword.trim());
+    }
+
     const updatedUser: SystemUser = {
       ...user,
+      id: user.id, // Preserves exact document ID, e.g. usr-admin-1
       username: cleanUsername,
       name: user.name.trim(),
+      passwordHash: newPasswordHash,
       permissions: effectivePerms,
       allowedFeatures: effectivePerms,
       phone: user.phone?.trim() || undefined,
       email: user.email?.trim() || undefined,
       updatedAt: now
     };
+    delete updatedUser.password;
 
     const updatedList = currentUsers.map(u => u.id === user.id ? updatedUser : u);
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     this.broadcastSync('USERS_UPDATED');
 
-    if (!this.isNetworkOnline()) {
-      this.addToSyncQueue({
-        id: user.id,
-        entity: 'SYSTEM_USER',
-        action: 'UPDATE',
-        payload: updatedUser,
-        timestamp: new Date().toISOString(),
-        retryCount: 0,
-        isOfflineCreated: true
-      });
-    } else {
-      setDoc(doc(db, 'system_users', user.id), sanitizeForFirestore(updatedUser)).catch(err => {
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      try {
+        const updatePayload: Record<string, any> = {
+          username: cleanUsername,
+          name: updatedUser.name,
+          role: updatedUser.role,
+          permissions: effectivePerms,
+          allowedFeatures: effectivePerms,
+          isActive: updatedUser.isActive,
+          updatedAt: now,
+          // CRITICAL: delete legacy plaintext password field
+          password: deleteField()
+        };
+        if (updatedUser.phone !== undefined) updatePayload.phone = updatedUser.phone;
+        if (updatedUser.email !== undefined) updatePayload.email = updatedUser.email;
+        if (newPasswordHash) updatePayload.passwordHash = newPasswordHash;
+
+        await updateDoc(doc(db, 'system_users', user.id), updatePayload);
+      } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `system_users/${user.id}`);
-        this.addToSyncQueue({
-          id: user.id,
-          entity: 'SYSTEM_USER',
-          action: 'UPDATE',
-          payload: updatedUser,
-          timestamp: new Date().toISOString(),
-          retryCount: 0,
-          lastError: err instanceof Error ? err.message : String(err),
-          isOfflineCreated: true
-        });
-      });
+      }
     }
 
     return { success: true, message: `Data akun "${updatedUser.name}" berhasil diperbarui!` };
+  }
+
+  static async resetUserPasswordWithAdminCheck(params: {
+    targetUserId: string;
+    adminUsername: string;
+    adminPasswordPlain: string;
+    newPasswordPlain: string;
+  }): Promise<{ success: boolean; message: string }> {
+    const { targetUserId, adminUsername, adminPasswordPlain, newPasswordPlain } = params;
+    
+    if (!adminPasswordPlain || !newPasswordPlain) {
+      return { success: false, message: 'Kata sandi Admin dan kata sandi baru wajib diisi!' };
+    }
+    if (newPasswordPlain.trim().length < 4) {
+      return { success: false, message: 'Kata sandi baru minimal 4 karakter!' };
+    }
+
+    // 1. Verify admin password
+    const adminCheck = await this.authenticateUser(adminUsername, adminPasswordPlain);
+    if (!adminCheck.success || !adminCheck.user || adminCheck.user.role !== 'admin') {
+      return { success: false, message: 'Verifikasi kata sandi Admin gagal! Kata sandi salah atau akun bukan Administrator.' };
+    }
+
+    // 2. Find target user
+    const users = this.getSystemUsers();
+    const target = users.find(u => u.id === targetUserId);
+    if (!target) {
+      return { success: false, message: 'Akun target tidak ditemukan!' };
+    }
+
+    // 3. Hash new password
+    const newHash = await hashPasswordSHA256(newPasswordPlain.trim());
+    const now = new Date().toISOString();
+
+    // 4. Update in Firestore via updateDoc and deleteField
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      try {
+        await updateDoc(doc(db, 'system_users', targetUserId), {
+          passwordHash: newHash,
+          password: deleteField(),
+          updatedAt: now
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `system_users/${targetUserId}`);
+        return { success: false, message: 'Gagal memperbarui kata sandi di cloud database.' };
+      }
+    }
+
+    // 5. Update local cache
+    const updatedUser: SystemUser = {
+      ...target,
+      passwordHash: newHash,
+      updatedAt: now
+    };
+    delete updatedUser.password;
+
+    const updatedList = users.map(u => u.id === targetUserId ? updatedUser : u);
+    localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
+    this.broadcastSync('USERS_UPDATED');
+
+    return { 
+      success: true, 
+      message: `Kata sandi akun "${target.name}" (@${target.username}) berhasil diperbarui dan dienkripsi!` 
+    };
   }
 
   static deleteSystemUser(userId: string, currentLoggedInUsername?: string): { success: boolean; message: string } {
@@ -2104,13 +2169,13 @@ export class AttendanceStorage {
   }
 
   // --- DEVICE & SESSION MANAGEMENT (MAX 2 DEVICES PER ACCOUNT & 1-HOUR EXPIRY) ---
-  static authenticateUser(username: string, password: string): { 
+  static async authenticateUser(username: string, password: string): Promise<{ 
     success: boolean; 
     user?: SystemUser; 
     session?: UserSession; 
     message: string;
     displacedSessionName?: string;
-  } {
+  }> {
     const cleanUser = username.trim().toLowerCase();
     const cleanPass = password.trim();
 
@@ -2118,37 +2183,70 @@ export class AttendanceStorage {
       return { success: false, message: 'Username dan kata sandi wajib diisi!' };
     }
 
-    const users = this.getSystemUsers();
-    let found = users.find(u => u.username.toLowerCase() === cleanUser);
-
-    if (!found) {
-      // Fallback for default hardcoded credentials if database has not seeded yet
-      if (cleanUser === 'admin' && cleanPass === 'admin123') {
-        found = initialSystemUsers[0];
-      } else if ((cleanUser === 'gurupiket' || cleanUser === 'guru') && cleanPass === 'piket123') {
-        found = initialSystemUsers[1];
-      } else if ((cleanUser === 'kesiswaan' || cleanUser === 'bk') && cleanPass === 'kesiswaan123') {
-        found = initialSystemUsers[2] || {
-          id: "usr-kesiswaan-1",
-          username: "kesiswaan",
-          password: "kesiswaan123",
-          name: "Tim Kesiswaan & Bimbingan Konseling (BK)",
-          role: "kesiswaan",
-          permissions: getDefaultPermissionsForRole('kesiswaan'),
-          allowedFeatures: getDefaultPermissionsForRole('kesiswaan'),
-          phone: "081234567891",
-          email: "kesiswaan@sekolah.sch.id",
-          isActive: true,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-      } else {
-        return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
+    // 1. Single Source of Truth: query Firestore system_users
+    let found: SystemUser | null = null;
+    if (isFirebaseConfigured) {
+      try {
+        const snap = await getDocs(collection(db, 'system_users'));
+        if (!snap.empty) {
+          snap.forEach(docSnap => {
+            const data = docSnap.data() as SystemUser;
+            if (data.username && data.username.toLowerCase() === cleanUser) {
+              found = { ...data, id: docSnap.id };
+            }
+          });
+        }
+      } catch (err) {
+        console.warn('Firestore user fetch note:', err);
       }
     }
 
-    if (found.password !== cleanPass) {
+    // Fallback to local snapshot cache ONLY if offline/network failure, but NEVER to hardcoded defaults
+    if (!found) {
+      const localUsers = this.getSystemUsers();
+      const localFound = localUsers.find(u => u.username && u.username.toLowerCase() === cleanUser);
+      if (localFound) {
+        found = localFound;
+      }
+    }
+
+    if (!found) {
       return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
+    }
+
+    // 2. Check Password: Hash comparison or legacy plaintext with auto-migration
+    const inputHash = await hashPasswordSHA256(cleanPass);
+    let isPasswordValid = false;
+    let needsMigration = false;
+
+    if (found.passwordHash) {
+      isPasswordValid = found.passwordHash.toLowerCase() === inputHash.toLowerCase();
+    } else if (found.password) {
+      isPasswordValid = found.password === cleanPass;
+      if (isPasswordValid) {
+        needsMigration = true;
+      }
+    }
+
+    if (!isPasswordValid) {
+      return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
+    }
+
+    // 3. Auto-migration: hash and remove legacy plaintext password via deleteField()
+    if (needsMigration) {
+      found.passwordHash = inputHash;
+      delete found.password;
+      if (isFirebaseConfigured && this.isNetworkOnline()) {
+        try {
+          await updateDoc(doc(db, 'system_users', found.id), {
+            passwordHash: inputHash,
+            password: deleteField(),
+            updatedAt: new Date().toISOString()
+          });
+        } catch (mErr) {
+          console.warn('Password auto-migration note:', mErr);
+        }
+      }
     }
 
     if (!found.isActive) {
@@ -2198,12 +2296,13 @@ export class AttendanceStorage {
       updatedAt: now,
       activeSessions: updatedSessions
     };
+    delete updatedUser.password;
 
     // Save updated user with activeSessions to storage & Firestore
     const currentUsers = this.getSystemUsers();
-    const isUserInList = currentUsers.some(u => u.id === found.id);
+    const isUserInList = currentUsers.some(u => u.id === found!.id);
     const updatedList = isUserInList 
-      ? currentUsers.map(u => u.id === found.id ? updatedUser : u)
+      ? currentUsers.map(u => u.id === found!.id ? updatedUser : u)
       : [...currentUsers, updatedUser];
 
     safeStorageSet(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
@@ -2211,9 +2310,16 @@ export class AttendanceStorage {
     safeStorageSet(STORAGE_KEYS.CURRENT_USER_ID, found.id);
     this.broadcastSync('USERS_UPDATED');
 
-    setDoc(doc(db, 'system_users', found.id), sanitizeForFirestore(updatedUser)).catch(err => {
-      handleFirestoreError(err, OperationType.UPDATE, `system_users/${found.id}`);
-    });
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      updateDoc(doc(db, 'system_users', found.id), {
+        lastLogin: now,
+        updatedAt: now,
+        activeSessions: updatedSessions,
+        password: deleteField()
+      }).catch(err => {
+        handleFirestoreError(err, OperationType.UPDATE, `system_users/${found!.id}`);
+      });
+    }
 
     return {
       success: true,
@@ -3090,6 +3196,12 @@ export class AttendanceStorage {
         window.removeEventListener('storage', storageHandler);
       }
     };
+  }
+
+  static onSyncEvent(callback: (type: string, payload?: unknown) => void): () => void {
+    return this.subscribeToSync((evt) => {
+      callback(evt.type, evt.payload);
+    });
   }
 
   // Helper to determine gender-based teacher salutation ('Bapak' / 'Ibu' / direct name)
