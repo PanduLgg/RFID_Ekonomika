@@ -293,7 +293,8 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
         refreshData();
       }
       if (evt.type === 'SCHEDULE_UPDATED' || evt.type === 'BACKUP_RESTORED') {
-        setCurrentSchedule(AttendanceStorage.getSchedule());
+        const sch = (evt.payload as SchoolSchedule) || AttendanceStorage.getSchedule();
+        setCurrentSchedule(sch);
       }
     });
 

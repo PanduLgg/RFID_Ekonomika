@@ -419,10 +419,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {onLogout && (
               <button
                 type="button"
-                onClick={() => {
-                  AttendanceStorage.logoutCurrentUser();
-                  onLogout();
-                }}
+                onClick={onLogout}
                 className="p-1.5 text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer shrink-0"
                 title="Keluar dari Akun (Logout)"
                 aria-label="Keluar dari Akun"

@@ -160,6 +160,22 @@
         "totalAttendanceRecords": { "type": "number", "description": "Total attendance records frozen" }
       },
       "required": ["id", "academicYear", "archivedAt"]
+    },
+    "TeacherMonthlyMatrix": {
+      "title": "TeacherMonthlyMatrix",
+      "description": "Monthly attendance matrix and breakdown for teachers and staff",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique matrix identifier (e.g. 2026_12)" },
+        "year": { "type": "number", "description": "Year of the matrix" },
+        "month": { "type": "number", "description": "Month number (1-12)" },
+        "monthName": { "type": "string", "description": "Month display name" },
+        "totalTeachers": { "type": "number", "description": "Total registered teachers in matrix" },
+        "effectiveWorkDays": { "type": "number", "description": "Calculated effective school work days in month" },
+        "teachers": { "type": "array", "description": "Detailed attendance summary per teacher" },
+        "lastUpdated": { "type": "string", "description": "ISO timestamp of last calculation" }
+      },
+      "required": ["id", "year", "month", "teachers"]
     }
   },
   "firestore": {
@@ -190,6 +206,10 @@
     "/daily_attendance_recap/{recapId}": {
       "schema": "DailyAttendanceRecap",
       "description": "Historical snapshots of daily attendance summaries"
+    },
+    "/teacher_monthly_matrix/{matrixId}": {
+      "schema": "TeacherMonthlyMatrix",
+      "description": "Monthly attendance matrix and breakdown for teachers and staff"
     }
   }
 }

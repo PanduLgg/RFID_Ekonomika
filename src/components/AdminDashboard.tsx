@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Student, Teacher, SchoolSchedule, AttendanceRecord, GateLocation, PairedDailyAttendance, SystemUser, Role, DailyAttendanceRecap } from '../types';
+import { Student, Teacher, SchoolSchedule, AttendanceRecord, GateLocation, PairedDailyAttendance, SystemUser, Role, DailyAttendanceRecap, KioskClockAccent } from '../types';
 import { AttendanceStorage, safeStorageGet, safeStorageSet } from '../lib/storage';
 import { 
   exportAttendanceToExcel, 
@@ -39,10 +39,7 @@ import { UserAvatar } from './UserAvatar';
 import { checkStudentDuplicate, normalizeCode, normalizeName, DuplicateValidationResult } from '../lib/duplicateValidator';
 import { formatToDDMMYYYY } from '../lib/dateUtils';
 import { 
-  HOLIDAY_GREETINGS_PRESETS, 
-  HOLIDAY_CATEGORIES, 
-  MARQUEE_THEMES_CONFIG, 
-  HolidayPreset 
+  MARQUEE_THEMES_CONFIG 
 } from '../data/holidayGreetings';
 import { 
   ShieldCheck, 
@@ -510,9 +507,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     reportViewFormat
   ]);
 
-  // Running Text & Holiday Presets State
-  const [selectedHolidayCategory, setSelectedHolidayCategory] = useState<string>('all');
-  const [holidaySearchQuery, setHolidaySearchQuery] = useState<string>('');
+  // Running Text Preview & Edit Tab State
   const [simulationTapTime, setSimulationTapTime] = useState<string>('07:10');
   const [marqueePreviewSession, setMarqueePreviewSession] = useState<'entry' | 'exit'>('entry');
   const [marqueeActiveEditTab, setMarqueeActiveEditTab] = useState<'entry' | 'exit' | 'all'>('entry');
@@ -534,22 +529,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }, 3500);
   };
 
-  const handleApplyHolidayPreset = (preset: HolidayPreset) => {
-    setScheduleForm(prev => ({
-      ...prev,
-      announcementText: preset.mainText,
-      announcementTextEntry: preset.mainText,
-      announcementTextExit: preset.mainText,
-      marqueeTheme: preset.theme,
-      marqueeDisplayMode: preset.displayMode,
-      marqueeSpeed: preset.speed,
-      marqueeFontSize: preset.fontSize,
-      marqueeBadgeText: preset.badgeText,
-      marqueeBadgeIcon: preset.badgeIcon,
-      marqueeSubText: preset.subText || ''
-    }));
-    showToast(`Preset "${preset.title}" diterapkan! Klik tombol Simpan untuk menyiarkan ke monitor.`);
-  };
 
   const refreshAllData = () => {
     setStudents(AttendanceStorage.getStudents());
@@ -579,7 +558,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
     const unsubscribe = AttendanceStorage.subscribeToSync((evt) => {
       if (evt.type === 'SCHEDULE_UPDATED' || evt.type === 'BACKUP_RESTORED') {
-        const sch = AttendanceStorage.getSchedule();
+        const sch = (evt.payload as SchoolSchedule) || AttendanceStorage.getSchedule();
         setScheduleForm(sch);
         setSchedule(sch);
       } else {
@@ -4298,23 +4277,59 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="p-2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded">
-                  <Megaphone className="w-5 h-5" />
+                  <Palette className="w-5 h-5" />
                 </span>
                 <h2 className="text-xl font-bold text-white">
-                  Kelola Running Text & Pesan Hari Raya Monitor
+                  Kustomisasi Tampilan Kiosk & Running Text
                 </h2>
               </div>
               <p className="text-xs text-slate-400 mt-1.5 max-w-3xl leading-relaxed">
-                Atur pengumuman siaran langsung pada monitor kiosk Pintu Depan & Pintu Belakang. Mendukung posisi <strong>Tengah (Center)</strong>, scrolling marquee berkecepatan dinamis, tema warna khusus hari raya, dan variasi ucapan instan.
+                Atur identitas sekolah, logo instansi, warna aksen jam digital standby, tema warna banner footer, dan kalimat running text yang terhubung langsung ke layar monitor Kiosk secara waktu nyata (real-time sync).
               </p>
             </div>
-            <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-sm text-emerald-300 text-xs font-bold shrink-0 font-mono">
-              <span className="w-1.5 h-1.5 rounded-xs bg-emerald-400" />
-              <span>SINKRONISASI 2 ARAH</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => window.open('/kiosk', '_blank')}
+                className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+                title="Buka monitor Kiosk di tab baru untuk melihat perubahan langsung"
+              >
+                <Monitor className="w-4 h-4 text-emerald-400" />
+                <span>Buka Layar Kiosk</span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm('Kembalikan pengaturan tampilan Kiosk ke standar Daylight Anti-Silau?')) {
+                    setScheduleForm(prev => ({
+                      ...prev,
+                      kioskClockAccent: 'emerald',
+                      marqueeTheme: 'emerald',
+                      marqueeDisplayMode: 'marquee_scroll',
+                      marqueeSpeed: 'normal',
+                      marqueeFontSize: 'base',
+                      marqueeBadgeIcon: 'PENGUMUMAN',
+                      marqueeBadgeText: 'PENGUMUMAN',
+                      schoolSubtitle: 'SMART SYSTEM RFID ATTENDANCE'
+                    }));
+                    showToast('Pengaturan tampilan dikembalikan ke standar Daylight! Klik Simpan untuk menyiarkan.');
+                  }
+                }}
+                className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                title="Kembalikan warna jam dan banner ke preset hijau zamrud daylight"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                <span>Reset Daylight</span>
+              </button>
+              <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-sm text-emerald-300 text-xs font-bold shrink-0 font-mono">
+                <span className="w-1.5 h-1.5 rounded-xs bg-emerald-400" />
+                <span>SINKRONISASI 2 ARAH</span>
+              </div>
             </div>
           </div>
 
-          {/* 1. REALTIME MONITOR BANNER PREVIEW (SIMULASI LIVE KIOSK) */}
+          {/* 1. REALTIME KIOSK MINI PREVIEW SIMULATOR (HEADER + CLOCK + FOOTER BANNER) */}
           {(() => {
             const currentTheme = scheduleForm.marqueeTheme || 'emerald';
             const themeConfig = MARQUEE_THEMES_CONFIG[currentTheme] || MARQUEE_THEMES_CONFIG.emerald;
@@ -4346,11 +4361,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               : (scheduleForm.announcementTextEntry || scheduleForm.announcementText || `Selamat Datang di ${scheduleForm.schoolName || 'Sistem Presensi Sekolah'}! Harap selalu melakukan Tap Kartu RFID.`);
 
             return (
-              <div className="card-container space-y-3">
+              <div className="card-container space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
-                      Pratinjau Live Banner Monitor Kiosk:
+                    <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <Monitor className="w-3.5 h-3.5" />
+                      <span>Simulator Tampilan Layar Kiosk (Live WYSIWYG):</span>
                     </span>
                     {/* Preview Session Switcher */}
                     <div className="flex items-center gap-1 bg-[#121214] p-0.5 rounded-lg border border-zinc-700 text-[11px]">
@@ -4363,7 +4379,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        Sesi Masuk
+                        Sesi Masuk (Pagi)
                       </button>
                       <button
                         type="button"
@@ -4374,193 +4390,255 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             : 'text-zinc-400 hover:text-white'
                         }`}
                       >
-                        Sesi Pulang
+                        Sesi Pulang (Sore)
                       </button>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-400">
-                    <span className="px-2 py-0.5 bg-zinc-800 rounded border border-zinc-700">Tema: <strong className="text-white capitalize">{themeConfig.name}</strong></span>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-zinc-400">
+                    <span className="px-2 py-0.5 bg-zinc-800 rounded border border-zinc-700">Tema Banner: <strong className="text-white capitalize">{themeConfig.name}</strong></span>
                     <span className="px-2 py-0.5 bg-zinc-800 rounded border border-zinc-700">Mode: <strong className="text-white">{isCentered ? (isPulsing ? 'Center Pulse' : 'Center Static') : 'Marquee Scroll'}</strong></span>
                   </div>
                 </div>
 
-                {/* Banner Simulator Canvas */}
-                <div className={`${themeConfig.bgClass} border-2 ${themeConfig.borderClass} ${themeConfig.accentGlowClass} rounded-md h-14 sm:h-16 flex items-center px-4 overflow-hidden shadow-sm w-full relative transition-all duration-300`}>
-                  
-                  {/* Badge */}
-                  <div className={`flex items-center gap-1.5 ${themeConfig.badgeBgClass} px-3.5 py-1.5 rounded text-xs font-black shrink-0 shadow-sm z-10 mr-3 select-none`}>
-                    {badgeIcon && <span className="text-sm leading-none">{badgeIcon}</span>}
-                    <span className={`uppercase tracking-wider text-[11px] sm:text-xs ${themeConfig.badgeTextClass} font-black`}>
-                      {badgeText}
-                    </span>
+                {/* Kiosk Monitor Miniature Canvas (High-Contrast Daylight Background) */}
+                <div className="bg-slate-200/90 border-2 border-slate-300 rounded-xl p-3 sm:p-4 space-y-2.5 shadow-inner">
+                  {/* Mini Kiosk Header */}
+                  <div className="bg-white border border-slate-300 rounded-lg px-3 py-2 flex items-center justify-between gap-3 shadow-xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 bg-white p-1 rounded-lg border border-slate-300 shadow-2xs shrink-0 flex items-center justify-center overflow-hidden">
+                        <SchoolLogo size="xs" customUrl={scheduleForm.schoolLogo} className="w-full h-full max-w-full max-h-full" />
+                      </div>
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-xs sm:text-sm font-black text-slate-900 uppercase tracking-tight truncate">
+                          {scheduleForm.schoolName || 'SMK EKONOMIKA DEPOK'}
+                        </span>
+                        <span className="text-[9px] sm:text-[10px] font-bold text-emerald-700 uppercase tracking-wider truncate">
+                          {scheduleForm.schoolSubtitle || 'SMART SYSTEM RFID ATTENDANCE'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="hidden md:flex items-center text-center">
+                      <span className="text-xs font-black text-slate-800 uppercase tracking-wide">
+                        Rabu, 9 Desember 2026
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded text-[10px] font-bold text-emerald-800">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                        <span>ONLINE LIVE</span>
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Mode Content */}
-                  {isCentered ? (
-                    <div className="flex-1 flex items-center justify-center text-center overflow-hidden px-2">
-                      <div className={`flex items-center justify-center gap-2 max-w-full ${isPulsing ? 'animate-pulse-glow' : ''}`}>
-                        <span className={`${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide truncate block`}>
-                          {mainText}
-                        </span>
-                      </div>
+                  {/* Mini Kiosk Standby Clock Center */}
+                  <div className="bg-gradient-to-b from-white via-slate-50 to-slate-100 rounded-xl border border-slate-300 py-3 px-4 text-center flex flex-col items-center justify-center shadow-xs">
+                    <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                      JAM DIGITAL STANDBY KIOSK
                     </div>
-                  ) : (
-                    <div className="overflow-hidden whitespace-nowrap flex-1 flex items-center">
-                      <div className={`${speedClass} gap-12 flex items-center`}>
-                        <span className={`shrink-0 ${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide`}>
-                          {mainText} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                        </span>
-                        <span className={`shrink-0 ${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide`}>
-                          {mainText} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                        </span>
+                    {/* Segmented Clock Digits in Daylight High-Contrast */}
+                    <div className="inline-flex items-center justify-center gap-1.5 font-mono font-black tabular-nums">
+                      <div className="bg-white border-2 border-emerald-600/35 rounded-lg px-2.5 py-1 shadow-xs">
+                        <span className="text-xl sm:text-2xl font-black text-emerald-700">07</span>
                       </div>
+                      <span className="text-lg font-black animate-pulse text-emerald-600/80">:</span>
+                      <div className="bg-white border-2 border-emerald-600/35 rounded-lg px-2.5 py-1 shadow-xs">
+                        <span className="text-xl sm:text-2xl font-black text-emerald-700">15</span>
+                      </div>
+                      <span className="text-lg font-black animate-pulse text-emerald-600/80">:</span>
+                      <div className="bg-emerald-50 border-2 border-emerald-600/40 rounded-lg px-2 py-1 shadow-xs">
+                        <span className="text-lg sm:text-xl font-black text-emerald-800">28</span>
+                      </div>
+                      <span className="text-[11px] font-black text-slate-600 ml-1">WIB</span>
                     </div>
-                  )}
+                    <div className="mt-1.5 flex items-center gap-2 text-[10px] font-bold text-slate-600">
+                      <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded border border-emerald-300">OPERASIONAL BUKA</span>
+                      <span>SENIN - JUMAT | SESI MASUK AKTIF</span>
+                    </div>
+                  </div>
 
-                  {/* Live Status Indicator */}
-                  <div className="hidden sm:flex items-center gap-1.5 ml-3 shrink-0 z-10">
-                    <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400" />
-                    <span className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider">LIVE</span>
+                  {/* Banner Simulator Canvas (Footer Running Text) */}
+                  <div className={`${themeConfig.bgClass} border-2 ${themeConfig.borderClass} ${themeConfig.accentGlowClass} rounded-lg h-12 sm:h-13 flex items-center px-3 sm:px-4 overflow-hidden shadow-xs w-full relative transition-all duration-300`}>
+                    {/* Badge */}
+                    <div className={`flex items-center gap-1.5 ${themeConfig.badgeBgClass} px-2.5 py-1 rounded text-xs font-black shrink-0 shadow-xs z-10 mr-2.5 select-none`}>
+                      {badgeIcon && <span className="text-xs leading-none">{badgeIcon}</span>}
+                      <span className={`uppercase tracking-wider text-[10px] sm:text-xs ${themeConfig.badgeTextClass} font-black`}>
+                        {badgeText}
+                      </span>
+                    </div>
+
+                    {/* Mode Content */}
+                    {isCentered ? (
+                      <div className="flex-1 flex items-center justify-center text-center overflow-hidden px-2">
+                        <div className={`flex items-center justify-center gap-2 max-w-full ${isPulsing ? 'animate-pulse-glow' : ''}`}>
+                          <span className={`${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide truncate block`}>
+                            {mainText}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="overflow-hidden whitespace-nowrap flex-1 flex items-center">
+                        <div className={`${speedClass} gap-12 flex items-center`}>
+                          <span className={`shrink-0 ${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide`}>
+                            {mainText} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                          </span>
+                          <span className={`shrink-0 ${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide`}>
+                            {mainText} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Live Status Indicator */}
+                    <div className="hidden sm:flex items-center gap-1.5 ml-3 shrink-0 z-10">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      <span className="text-[9px] font-mono font-bold uppercase text-slate-400 tracking-wider">LIVE</span>
+                    </div>
                   </div>
                 </div>
               </div>
             );
           })()}
 
-          {/* 2. KOLEKSI VARIASI KATA-KATA HARI RAYA & HARI SPESIAL (1-CLICK PRESET) */}
-          <div className="card-container space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span>Koleksi Kata-Kata Hari Raya & Acara Spesial Sekolah</span>
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Pilih salah satu ucapan di bawah ini untuk langsung memuat teks, ikon, mode posisi, dan tema warna yang serasi.
-                </p>
-              </div>
-
-              {/* Search Presets */}
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Cari hari raya / momen..."
-                  value={holidaySearchQuery}
-                  onChange={(e) => setHolidaySearchQuery(e.target.value)}
-                  className="w-full bg-[#121214] border border-zinc-700 rounded pl-9 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-            </div>
-
-            {/* Category Filter Pills */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {HOLIDAY_CATEGORIES.map(cat => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedHolidayCategory(cat.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    selectedHolidayCategory === cat.id
-                      ? 'bg-emerald-600 text-white shadow-xs border border-emerald-500'
-                      : 'bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700/80 shadow-xs'
-                  }`}
-                >
-                  <span>{cat.label}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Preset Cards Grid */}
-            {(() => {
-              const filteredPresets = HOLIDAY_GREETINGS_PRESETS.filter(p => {
-                const matchesCat = selectedHolidayCategory === 'all' || p.category === selectedHolidayCategory;
-                const query = holidaySearchQuery.toLowerCase().trim();
-                const matchesSearch = !query || 
-                  p.title.toLowerCase().includes(query) ||
-                  p.mainText.toLowerCase().includes(query) ||
-                  p.categoryLabel.toLowerCase().includes(query) ||
-                  p.description.toLowerCase().includes(query);
-                return matchesCat && matchesSearch;
-              });
-
-              if (filteredPresets.length === 0) {
-                return (
-                  <div className="card-container-compact p-8 text-center text-slate-400 text-xs">
-                    Tidak ditemukan ucapan untuk kata kunci "{holidaySearchQuery}".
-                  </div>
-                );
-              }
-
-              return (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 max-h-[500px] overflow-y-auto pr-1 no-scrollbar w-full">
-                  {filteredPresets.map(preset => {
-                    const theme = MARQUEE_THEMES_CONFIG[preset.theme] || MARQUEE_THEMES_CONFIG.gold;
-                    const isCenterMode = preset.displayMode === 'center_pulse' || preset.displayMode === 'center_static';
-                    
-                    return (
-                      <div
-                        key={preset.id}
-                        className="card-container-compact hover:border-emerald-500/60 p-4 flex flex-col justify-between gap-3 transition-all group min-w-0 overflow-hidden"
-                      >
-                        <div className="space-y-2 min-w-0">
-                          <div className="flex items-center justify-between gap-2 min-w-0">
-                            <div className="flex items-center gap-1.5 font-bold text-white text-xs min-w-0 flex-1">
-                              <span className="truncate">{preset.title}</span>
-                            </div>
-                            <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase shrink-0 whitespace-nowrap ${theme.badgeBgClass} ${theme.badgeTextClass}`}>
-                              {theme.shortName || theme.name}
-                            </span>
-                          </div>
-
-                          <p className="text-[11px] text-zinc-300 font-sans leading-relaxed line-clamp-3 bg-[#121214] p-2.5 rounded-lg border border-zinc-800 break-words">
-                            "{preset.mainText}"
-                          </p>
-
-                          <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
-                            <span className="px-2 py-0.5 bg-zinc-800 text-zinc-200 rounded border border-zinc-700 truncate max-w-full font-medium">
-                              {isCenterMode ? 'Teks Tengah' : 'Marquee Meluncur'}
-                            </span>
-                            <span className="px-2 py-0.5 bg-zinc-800 text-zinc-200 rounded border border-zinc-700 truncate max-w-full font-medium">
-                              Badge: {preset.badgeText}
-                            </span>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleApplyHolidayPreset(preset)}
-                          className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg border border-emerald-500 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs mt-1"
-                        >
-                          <Check className="w-3.5 h-3.5 shrink-0 text-white" />
-                          <span>Terapkan Ucapan Ini</span>
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* 3. PENGATURAN KUSTOMISASI DETAIL (STYLE, POSISI, SPEED & FONT) */}
+          {/* PENGATURAN KUSTOMISASI DETAIL (STYLE, POSISI, SPEED & FONT) */}
           <div className="card-container space-y-6">
             <div>
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-emerald-400" />
-                <span>Kustomisasi Gaya Tampilan, Posisi & Format Running Text</span>
+                <span>Pengaturan Kustomisasi Komponen Kiosk Terpadu</span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Sesuaikan posisi teks (tengah / berjalan), palet tema warna, kecepatan gerak, dan badge info.
+                Sesuaikan identitas sekolah, logo, palet tema running text, posisi animasi, kecepatan gerak, dan badge info yang terhubung langsung ke monitor.
               </p>
             </div>
 
             <form onSubmit={handleSaveSchedule} className="space-y-6">
               
-              {/* OPSI 1: MODE TAMPILAN POSISI */}
+              {/* OPSI 1: IDENTITAS SEKOLAH & LOGO KIOSK */}
+              <div className="space-y-3 pb-5 border-b border-zinc-800">
+                <label className="block text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>1. Identitas Sekolah & Logo Kiosk</span>
+                </label>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Nama Sekolah */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      Nama Instansi / Sekolah (Tampil di Navbar & Kiosk)
+                    </label>
+                    <input
+                      type="text"
+                      value={scheduleForm.schoolName}
+                      onChange={(e) => setScheduleForm({ ...scheduleForm, schoolName: e.target.value })}
+                      className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 font-bold uppercase"
+                      placeholder="Contoh: SMK EKONOMIKA DEPOK"
+                      required
+                    />
+                    <span className="text-[10px] text-slate-400 mt-0.5 block">
+                      Nama utama yang terbaca oleh siswa/guru saat tap kartu di monitor.
+                    </span>
+                  </div>
+
+                  {/* Sub-judul / Slogan */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      Sub-Judul / Jenjang Sekolah (Keterangan di Bawah Nama)
+                    </label>
+                    <input
+                      type="text"
+                      value={scheduleForm.schoolSubtitle || ''}
+                      onChange={(e) => setScheduleForm({ ...scheduleForm, schoolSubtitle: e.target.value })}
+                      className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 font-medium"
+                      placeholder="Contoh: SMART SYSTEM RFID ATTENDANCE / Sistem Presensi Terpadu"
+                    />
+                    <span className="text-[10px] text-slate-400 mt-0.5 block">
+                      Sub-teks penjelas di bawah nama sekolah pada header monitor Kiosk.
+                    </span>
+                  </div>
+                </div>
+
+                {/* Logo Sekolah */}
+                <div className="card-container-compact space-y-3 mt-2 bg-[#121214]/60 border border-zinc-800 rounded-lg p-3.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-16 h-16 rounded-xl bg-white p-1.5 border border-slate-300 shadow-xs flex items-center justify-center shrink-0 overflow-hidden relative">
+                        <SchoolLogo size="xs" customUrl={scheduleForm.schoolLogo} className="w-full h-full max-w-full max-h-full" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                          <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Logo Identitas Kiosk</span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {scheduleForm.schoolLogo?.trim() 
+                            ? 'Logo kustom aktif (tersimpan di cloud).'
+                            : 'Menggunakan logo default aplikasi.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <label className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold cursor-pointer transition-all flex items-center gap-1.5 shadow-xs">
+                        <UploadCloud className="w-3.5 h-3.5" />
+                        <span>Unggah Logo (PNG/JPG)</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              try {
+                                const compressedBase64 = await processAndCompressImage(file, 256, 256, 0.88);
+                                setScheduleForm(prev => ({ ...prev, schoolLogo: compressedBase64 }));
+                                showToast('Logo sekolah berhasil diunggah! Klik Simpan untuk menyiarkan ke Kiosk.');
+                              } catch (err: any) {
+                                alert(err.message || 'Gagal memproses gambar logo');
+                              }
+                            }
+                          }}
+                        />
+                      </label>
+
+                      {scheduleForm.schoolLogo && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setScheduleForm(prev => ({ ...prev, schoolLogo: '' }));
+                            showToast('Logo kustom dihapus, kembali ke logo default.');
+                          }}
+                          className="px-2.5 py-1.5 bg-zinc-800 hover:bg-rose-950/60 hover:text-rose-400 text-zinc-300 border border-zinc-700 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                          title="Hapus logo kustom & kembali ke logo default"
+                        >
+                          Reset Logo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Optional Direct URL Input */}
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                      Atau Masukkan URL Logo Eksternal (Opsional):
+                    </label>
+                    <input
+                      type="url"
+                      value={scheduleForm.schoolLogo || ''}
+                      onChange={(e) => setScheduleForm({ ...scheduleForm, schoolLogo: e.target.value })}
+                      placeholder="https://contoh-sekolah.sch.id/logo.png"
+                      className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 font-mono text-[11px]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* OPSI 2: MODE TAMPILAN POSISI */}
               <div className="space-y-2">
                 <label className="block text-xs font-bold text-slate-200 uppercase tracking-wider">
-                  1. Mode Posisi & Animasi Teks
+                  2. Mode Posisi & Animasi Teks
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   
@@ -4621,11 +4699,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              {/* OPSI 2: PILIHAN TEMA WARNA (12 TEMA SOLID EKSKLUSIF) */}
+              {/* OPSI 3: PILIHAN TEMA WARNA (12 TEMA SOLID EKSKLUSIF) */}
               <div className="space-y-2">
                 <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
                   <Palette className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>2. Pilihan Palet Tema Warna Banner ({Object.keys(MARQUEE_THEMES_CONFIG).length} Tema Solid)</span>
+                  <span>3. Pilihan Palet Tema Warna Banner ({Object.keys(MARQUEE_THEMES_CONFIG).length} Tema Solid)</span>
                 </label>
                 
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
@@ -4659,7 +4737,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              {/* OPSI 3: KECEPATAN MARQUEE & UKURAN HURUF */}
+              {/* OPSI 4: KECEPATAN MARQUEE & UKURAN HURUF */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 
                 {/* Kecepatan */}
@@ -4728,7 +4806,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               </div>
 
-              {/* OPSI 4: BADGE ICON & BADGE TEXT */}
+              {/* OPSI 5: BADGE ICON & BADGE TEXT */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 
                 {/* Badge Icon / Tag */}
@@ -4782,12 +4860,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               </div>
 
-              {/* OPSI 5: EDIT ISI TEKS BERJALAN SESI MASUK & SESI PULANG */}
+              {/* OPSI 6: EDIT ISI TEKS BERJALAN SESI MASUK & SESI PULANG */}
               <div className="space-y-4 pt-2">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800 pb-3">
                   <div>
                     <label className="block text-xs font-bold text-zinc-200 uppercase tracking-wider">
-                      5. Isi Kalimat Running Text (Sesi Masuk & Sesi Pulang)
+                      6. Isi Kalimat Running Text (Sesi Masuk & Sesi Pulang)
                     </label>
                     <p className="text-[11px] text-zinc-400">
                       Tentukan pesan yang tampil di layar saat jam kedatangan pagi vs saat jam kepulangan siang/sore.
@@ -4927,14 +5005,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 )}
               </div>
 
-              {/* SAVE BUTTON */}
-              <div className="pt-2">
+              {/* SAVE BUTTON & ACTION BAR */}
+              <div className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                 <button
                   type="submit"
-                  className="btn-primary-sharp px-8 py-3.5 text-xs sm:text-sm flex items-center justify-center gap-2.5 w-full sm:w-auto"
+                  className="btn-primary-sharp px-8 py-3.5 text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-md"
                 >
                   <Save className="w-4 h-4" />
                   <span>Simpan & Siarkan Waktu Nyata Ke Semua Layar Monitor</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => window.open('/kiosk', '_blank')}
+                  className="px-5 py-3.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
+                >
+                  <Monitor className="w-4 h-4 text-emerald-400" />
+                  <span>Buka Monitor Kiosk</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>
               </div>
             </form>

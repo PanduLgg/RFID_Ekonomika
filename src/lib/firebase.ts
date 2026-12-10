@@ -108,13 +108,32 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   return errInfo;
 }
 
-// Helper to sanitize objects before sending to Firestore (removes undefined fields)
-export function sanitizeForFirestore<T extends Record<string, any>>(obj: T): Record<string, any> {
-  if (!obj || typeof obj !== 'object') return obj;
+// Helper to recursively sanitize objects and arrays before sending to Firestore (removes undefined fields)
+export function sanitizeForFirestore<T = any>(input: T): any {
+  if (input === undefined) {
+    return null;
+  }
+  if (input === null || typeof input !== 'object') {
+    return input;
+  }
+  if (input instanceof Date) {
+    return input;
+  }
+  if (Array.isArray(input)) {
+    return input
+      .filter((item) => item !== undefined)
+      .map((item) => {
+        if (item !== null && typeof item === 'object' && !(item instanceof Date)) {
+          return sanitizeForFirestore(item);
+        }
+        return item ?? null;
+      });
+  }
+
   const result: Record<string, any> = {};
-  for (const [key, value] of Object.entries(obj)) {
+  for (const [key, value] of Object.entries(input)) {
     if (value !== undefined) {
-      if (value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date)) {
+      if (value !== null && typeof value === 'object' && !(value instanceof Date)) {
         result[key] = sanitizeForFirestore(value);
       } else {
         result[key] = value;

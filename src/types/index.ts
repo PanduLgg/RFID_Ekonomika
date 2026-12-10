@@ -185,6 +185,7 @@ export interface TeacherWorkSummary {
 
 export type MarqueeDisplayMode = 'marquee_scroll' | 'center_pulse' | 'center_static';
 export type MarqueeTheme = 
+  | 'auto'
   | 'gold' 
   | 'emerald' 
   | 'merah_putih' 
@@ -199,6 +200,7 @@ export type MarqueeTheme =
   | 'cyan_presisi';
 export type MarqueeSpeed = 'slow' | 'normal' | 'fast' | 'ultra_fast';
 export type MarqueeFontSize = 'sm' | 'base' | 'lg' | 'xl';
+export type KioskClockAccent = 'emerald' | 'sapphire' | 'amber' | 'ruby' | 'cyan' | 'violet' | 'slate';
 
 export interface SchoolSchedule {
   entryStartTime: string; // "06:00"
@@ -211,6 +213,8 @@ export interface SchoolSchedule {
   activeDays: string[]; // ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"]
   schoolName: string;
   schoolAddress: string;
+  schoolSubtitle?: string; // Sub-judul instansi (e.g. "Sistem Presensi RFID Terpadu")
+  schoolLogo?: string; // URL / Base64 logo instansi untuk Kiosk
   announcementText: string;
   announcementTextEntry?: string; // Teks Berjalan khusus Sesi Masuk Pagi
   announcementTextExit?: string; // Teks Berjalan khusus Sesi Pulang Siang/Sore
@@ -223,6 +227,7 @@ export interface SchoolSchedule {
   marqueeBadgeText?: string;
   marqueeBadgeIcon?: string;
   marqueeSubText?: string;
+  kioskClockAccent?: KioskClockAccent; // Warna aksen jam digital Kiosk
   lateToleranceMinutes?: number; // Toleransi keterlambatan (menit)
   kioskPin?: string; // PIN Keamanan Kiosk Screen (Default: 1234)
   deviceSecretPin?: string; // PIN Rahasia Otorisasi Perangkat 6-Digit (Default: 789012)

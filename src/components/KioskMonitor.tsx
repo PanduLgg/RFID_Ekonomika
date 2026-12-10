@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { GateLocation, SchoolSchedule, AttendanceAttemptResult, AttendanceRecord, AttendanceStats, Role, Student, Teacher } from '../types';
+import { GateLocation, SchoolSchedule, AttendanceAttemptResult, AttendanceRecord, AttendanceStats, Role, Student, Teacher, KioskClockAccent } from '../types';
 import { AttendanceStorage, formatTeacherNameWithTitle } from '../lib/storage';
 import { soundEngine } from '../lib/audio';
 import { SchoolLogo } from './SchoolLogo';
-import { MARQUEE_THEMES_CONFIG } from '../data/holidayGreetings';
+import { MARQUEE_THEMES_CONFIG, KIOSK_CLOCK_ACCENTS_CONFIG } from '../data/holidayGreetings';
+import { db, isFirebaseConfigured } from '../lib/firebase';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { 
   Clock, 
   MapPin, 
@@ -101,38 +103,46 @@ interface AnimatedDigitalClockProps {
   timeStr: string;
   className?: string;
   wibClassName?: string;
-  variant?: 'emerald' | 'slate';
+  variant?: 'emerald' | 'slate' | 'open' | 'closed';
+  accentTheme?: KioskClockAccent;
 }
 
-// Precision Master Clock with multi-chamber display and live telemetry
+// Precision Master Clock with multi-chamber display and daylight high-contrast styling
 const AnimatedDigitalClock: React.FC<AnimatedDigitalClockProps> = React.memo(({
   timeStr,
   className = '',
   wibClassName = '',
-  variant = 'emerald'
+  variant = 'open',
+  accentTheme = 'emerald'
 }) => {
   const { hours, minutes, seconds } = useMemo(() => parseClockParts(timeStr), [timeStr]);
 
-  const isEmerald = variant === 'emerald';
-  const textColor = isEmerald 
-    ? 'text-emerald-400 drop-shadow-[0_0_10px_rgba(52,211,153,0.55)] drop-shadow-[0_0_20px_rgba(16,185,129,0.25)]' 
-    : 'text-slate-900 drop-shadow-[0_1px_2px_rgba(0,0,0,0.08)]';
+  const isClosed = variant === 'closed';
+  const effectiveAccent = accentTheme || 'emerald';
+  const accentConfig = KIOSK_CLOCK_ACCENTS_CONFIG[effectiveAccent] || KIOSK_CLOCK_ACCENTS_CONFIG.emerald;
 
-  const secTextColor = isEmerald
-    ? 'text-emerald-300 drop-shadow-[0_0_12px_rgba(52,211,153,0.7)] drop-shadow-[0_0_24px_rgba(16,185,129,0.35)]'
-    : 'text-emerald-700 drop-shadow-[0_1px_2px_rgba(0,0,0,0.06)]';
+  // High-contrast daylight tokens:
+  // Operational open: dynamic accentConfig (emerald, sapphire, amber, ruby, cyan, violet, slate)
+  // Operational closed: bg-white with border-2 border-slate-300 and text-slate-900 (#0F172A)
+  const textColor = isClosed 
+    ? 'text-slate-900 font-black' 
+    : accentConfig.textColor;
 
-  const colonColor = isEmerald
-    ? 'text-emerald-400/90 drop-shadow-[0_0_8px_rgba(52,211,153,0.5)]'
-    : 'text-slate-400';
+  const secTextColor = isClosed
+    ? 'text-amber-700 font-black'
+    : accentConfig.secTextColor;
 
-  const chamberClass = isEmerald
-    ? 'bg-[#0f1412] border border-emerald-500/25 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-[0_0_12px_rgba(16,185,129,0.08)] shadow-[inset_0_1px_1px_rgba(255,255,255,0.06)]'
-    : 'bg-white border border-slate-200/90 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs';
+  const colonColor = isClosed
+    ? 'text-slate-400 font-black'
+    : accentConfig.colonColor;
 
-  const secChamberClass = isEmerald
-    ? 'bg-emerald-950/30 border border-emerald-500/50 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-[0_0_22px_rgba(16,185,129,0.22)] shadow-[inset_0_1px_1px_rgba(52,211,153,0.15)]'
-    : 'bg-emerald-50/70 border border-emerald-300/80 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs';
+  const chamberClass = isClosed
+    ? 'bg-white border-2 border-slate-300 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs'
+    : accentConfig.chamberClass;
+
+  const secChamberClass = isClosed
+    ? 'bg-amber-50/80 border-2 border-amber-400/70 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs'
+    : accentConfig.secChamberClass;
 
   return (
     <div className="flex flex-col items-center justify-center select-none w-full max-w-md mx-auto">
@@ -221,7 +231,6 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const [currentSchedule, setCurrentSchedule] = useState<SchoolSchedule>(schedule);
   const [recentLogs, setRecentLogs] = useState<AttendanceRecord[]>([]);
   const [allTodayLogs, setAllTodayLogs] = useState<AttendanceRecord[]>([]);
-  const [arrivalFeedTab, setArrivalFeedTab] = useState<'all' | 'students' | 'teachers'>('all');
 
   // Kiosk Lock Screen & Security PIN state
   const [isKioskLocked, setIsKioskLocked] = useState<boolean>(() => AttendanceStorage.isKioskLocked());
@@ -629,6 +638,33 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     updateConnHealth();
     window.addEventListener('online', updateConnHealth);
     window.addEventListener('offline', updateConnHealth);
+
+    // Direct Firestore real-time listener for instant settings/school_schedule synchronization
+    let unsubFirestoreSettings: (() => void) | null = null;
+    if (isFirebaseConfigured && db) {
+      try {
+        const settingsDocRef = doc(db, 'settings', 'school_schedule');
+        unsubFirestoreSettings = onSnapshot(settingsDocRef, (snap) => {
+          if (snap.exists()) {
+            const cloudSchedule = snap.data() as SchoolSchedule;
+            if (cloudSchedule) {
+              setCurrentSchedule(prev => ({
+                ...prev,
+                ...cloudSchedule,
+                marqueeTheme: cloudSchedule.marqueeTheme || 'emerald',
+                marqueeDisplayMode: cloudSchedule.marqueeDisplayMode || 'marquee_scroll',
+                marqueeSpeed: cloudSchedule.marqueeSpeed || 'normal',
+                marqueeFontSize: cloudSchedule.marqueeFontSize || 'base'
+              }));
+            }
+          }
+        }, (err) => {
+          console.warn('Realtime settings sync error in Kiosk:', err);
+        });
+      } catch (err) {
+        console.warn('Could not setup settings onSnapshot in Kiosk:', err);
+      }
+    }
     
     // Subscribe to realtime changes from other windows/tabs
     const unsubscribe = AttendanceStorage.subscribeToSync((evt) => {
@@ -642,7 +678,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         evt.type === 'DAILY_RECAP_SAVED'
       ) {
         refreshLogsAndStats();
-        setCurrentSchedule(AttendanceStorage.getSchedule());
+        const sched = (evt.payload as SchoolSchedule) || AttendanceStorage.getSchedule();
+        setCurrentSchedule(sched);
       }
       if (evt.type === 'KIOSK_LOCK_CHANGED') {
         setIsKioskLocked(AttendanceStorage.isKioskLocked());
@@ -662,6 +699,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       window.removeEventListener('online', updateConnHealth);
       window.removeEventListener('offline', updateConnHealth);
       unsubscribe();
+      if (unsubFirestoreSettings) unsubFirestoreSettings();
     };
   }, []);
 
@@ -978,7 +1016,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const gateTitle = gateLocation === 'pintu_depan' ? 'PINTU DEPAN' : 'PINTU BELAKANG';
 
   return (
-    <div className="h-full w-full max-w-full overflow-hidden bg-[#f8fafc] text-slate-800 flex flex-col justify-between p-2 sm:p-3.5 font-sans select-none relative">
+    <div className="h-full w-full max-w-full overflow-hidden bg-slate-200/80 text-slate-900 flex flex-col justify-between p-2 sm:p-3.5 font-sans select-none relative">
       
       {/* SCREEN AMBIENT RADIAL FLASH / BORDER GLOW ON TAP */}
       <AnimatePresence>
@@ -992,11 +1030,11 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             className={`fixed inset-0 pointer-events-none z-40 border-[8px] sm:border-[12px] ${
               activeOverlay.success
                 ? activeOverlay.status === 'TERLAMBAT'
-                  ? 'border-amber-500 shadow-[inset_0_0_80px_rgba(245,158,11,0.35)]'
+                  ? 'border-amber-500 shadow-[inset_0_0_80px_rgba(245,158,11,0.25)]'
                   : activeOverlay.record?.type === 'PULANG'
-                  ? 'border-slate-500 shadow-[inset_0_0_80px_rgba(100,116,139,0.3)]'
-                  : 'border-emerald-500 shadow-[inset_0_0_80px_rgba(16,185,129,0.35)]'
-                : 'border-rose-500 shadow-[inset_0_0_80px_rgba(244,63,94,0.35)]'
+                  ? 'border-emerald-600 shadow-[inset_0_0_80px_rgba(16,185,129,0.25)]'
+                  : 'border-emerald-600 shadow-[inset_0_0_80px_rgba(16,185,129,0.25)]'
+                : 'border-rose-600 shadow-[inset_0_0_80px_rgba(244,63,94,0.25)]'
             }`}
           />
         )}
@@ -1011,30 +1049,30 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             animate={{ opacity: 1, height: 'auto', y: 0 }}
             exit={{ opacity: 0, height: 0, y: -20 }}
             transition={{ duration: 0.25, ease: 'easeInOut' }}
-            className="bg-white border border-slate-200/90 rounded-lg p-2 sm:p-2.5 px-3 sm:px-4 shadow-sm shrink-0 w-full max-w-full text-slate-900"
+            className="bg-white border border-slate-300 rounded-lg p-2 sm:p-2.5 px-3 sm:px-4 shadow-sm shrink-0 w-full max-w-full text-slate-900"
           >
             
             {/* DESKTOP HEADER (LARGE SCREENS: MATHEMATICALLY CENTERED CLOCK & LARGER TYPOGRAPHY) */}
             <div className="hidden lg:grid grid-cols-[1fr_auto_1fr] items-center gap-2 xl:gap-4 w-full min-w-0">
               {/* Left: School Logo & Brand Title matching requested design */}
               <div className="justify-self-start flex items-center gap-2.5 xl:gap-3.5 shrink-0">
-                <div className="bg-white p-1 xl:p-1.5 rounded-lg border border-slate-200 shadow-xs flex items-center justify-center shrink-0">
-                  <SchoolLogo size="sm" variant="full" />
+                <div className="bg-white p-1 xl:p-1.5 rounded-lg border border-slate-300 shadow-xs flex items-center justify-center shrink-0">
+                  <SchoolLogo size="sm" variant="full" customUrl={currentSchedule.schoolLogo} />
                 </div>
                 
                 <div className="flex flex-col justify-center min-w-0">
                   <span className="font-black text-sm sm:text-base xl:text-lg text-slate-900 tracking-tight uppercase leading-tight select-none truncate">
                     {currentSchedule.schoolName || 'Sistem Presensi Sekolah'}
                   </span>
-                  <span className="text-[9px] sm:text-[10px] xl:text-[11px] font-black text-emerald-600 tracking-wider uppercase leading-tight select-none mt-0.5">
-                    SMART SYSTEM RFID ATTENDANCE
+                  <span className="text-[9px] sm:text-[10px] xl:text-[11px] font-black text-emerald-700 tracking-wider uppercase leading-tight select-none mt-0.5">
+                    {currentSchedule.schoolSubtitle || 'SMART SYSTEM RFID ATTENDANCE'}
                   </span>
                 </div>
               </div>
 
               {/* Center: Date Display Clearly Displayed */}
               <div className="justify-self-center flex items-center justify-center text-center min-w-0">
-                <span className="text-sm sm:text-base xl:text-lg font-black text-slate-800 uppercase tracking-wide block">
+                <span className="text-sm sm:text-base xl:text-lg font-black text-slate-900 uppercase tracking-wide block">
                   {dateStr}
                 </span>
               </div>
@@ -1045,17 +1083,17 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                   onClick={() => setIsActionMenuOpen(prev => !prev)}
                   className={`relative flex items-center justify-center w-9 h-9 rounded-lg border transition-all cursor-pointer shadow-xs ${
                     isActionMenuOpen 
-                      ? 'bg-zinc-700 text-white border-zinc-500 shadow-md ring-2 ring-zinc-500/30' 
-                      : 'bg-[#18181b] hover:bg-zinc-800 text-zinc-200 border-zinc-700 hover:border-zinc-600'
+                      ? 'bg-slate-800 text-white border-slate-700 shadow-md ring-2 ring-slate-400/30' 
+                      : 'bg-slate-900 hover:bg-slate-800 text-white border-slate-800'
                   }`}
                   title="Menu Kontrol Kiosk"
                   aria-label="Menu Kontrol Kiosk"
                   aria-expanded={isActionMenuOpen}
                 >
                   {isActionMenuOpen ? (
-                    <X className="w-4 h-4 text-zinc-200" />
+                    <X className="w-4 h-4 text-white" />
                   ) : (
-                    <SlidersHorizontal className="w-4 h-4 text-zinc-200" />
+                    <SlidersHorizontal className="w-4 h-4 text-white" />
                   )}
 
                   {/* Ambient Status Dot: Indicates system status at a glance without text clutter */}
@@ -1319,22 +1357,22 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             <div className="flex lg:hidden items-center justify-between gap-2 w-full">
               {/* Left: Compact Logo & School Title */}
               <div className="flex items-center gap-2 min-w-0 shrink">
-                <div className="bg-white p-1 rounded-lg border border-slate-200 shadow-xs flex items-center justify-center shrink-0">
-                  <SchoolLogo size="xs" variant="full" />
+                <div className="bg-white p-1 rounded-lg border border-slate-300 shadow-xs flex items-center justify-center shrink-0">
+                  <SchoolLogo size="xs" variant="full" customUrl={currentSchedule.schoolLogo} />
                 </div>
                 <div className="min-w-0 flex flex-col justify-center">
                   <span className="text-xs sm:text-sm font-black text-slate-900 uppercase leading-tight truncate">
                     {currentSchedule.schoolName || 'Sistem Presensi Sekolah'}
                   </span>
-                  <span className="text-[9px] font-black text-emerald-600 uppercase tracking-wide truncate">
-                    SMART SYSTEM RFID ATTENDANCE
+                  <span className="text-[9px] font-black text-emerald-700 uppercase tracking-wide truncate">
+                    {currentSchedule.schoolSubtitle || 'SMART SYSTEM RFID ATTENDANCE'}
                   </span>
                 </div>
               </div>
 
               {/* Center: Clear Date Display on Mobile */}
               <div className="text-center min-w-0 shrink px-1">
-                <span className="text-[11px] sm:text-xs font-black text-slate-800 uppercase tracking-wider block truncate">
+                <span className="text-[11px] sm:text-xs font-black text-slate-900 uppercase tracking-wider block truncate">
                   {dateStr}
                 </span>
               </div>
@@ -1343,11 +1381,11 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   onClick={() => setIsMobileKioskMenuOpen(true)}
-                  className="relative flex items-center justify-center w-8 h-8 rounded-lg border border-zinc-700 bg-[#18181b] hover:bg-zinc-800 text-zinc-200 transition-all shrink-0 cursor-pointer shadow-xs"
+                  className="relative flex items-center justify-center w-8 h-8 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 text-white transition-all shrink-0 cursor-pointer shadow-xs"
                   title="Menu Kontrol Kiosk"
                   aria-label="Buka Menu Kiosk"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-zinc-200" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-white" />
                   <span 
                     className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ring-1 ring-[#18181b] ${
                       !isOnline || pendingOfflineCount > 0
@@ -1543,7 +1581,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       <div className="flex-1 min-h-0 flex flex-col gap-2 sm:gap-2.5 my-1.5 overflow-hidden">
         
         {/* TOP MAIN BOX: KOLOM TAP KARTU RFID (12 COLS FULL WIDTH WITH INLINE TAP RESULT) */}
-        <div className="bg-white border border-slate-200/90 rounded-lg p-3 sm:p-4 flex flex-col justify-between gap-2.5 relative shadow-sm overflow-hidden flex-1 min-h-0 text-slate-900">
+        <div className="bg-white border border-slate-300 rounded-lg p-3 sm:p-4 flex flex-col justify-between gap-2.5 relative shadow-sm overflow-hidden flex-1 min-h-0 text-slate-900">
           
           {/* HIGH-CONTRAST SESSION HEADER & PROMINENT SCHEDULE HIGHLIGHT (HIDES ON TAP FOR EXPANDED HOVER VIEW) */}
           <AnimatePresence>
@@ -1560,60 +1598,49 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                   {/* Clean Session Title Badge */}
                   <span className={`px-3 py-1 rounded text-xs sm:text-sm font-black uppercase tracking-wider shadow-xs ${
                     isKioskClosed
-                      ? 'bg-zinc-800 text-white border border-zinc-700'
+                      ? 'bg-slate-800 text-white border border-slate-700'
                       : isCheckoutSession
-                      ? 'bg-zinc-700 text-white border border-zinc-500'
-                      : 'bg-emerald-600 text-white border border-emerald-500'
+                      ? 'bg-sky-800 text-white border border-sky-900'
+                      : 'bg-emerald-700 text-white border border-emerald-800'
                   }`}>
                     {isKioskClosed ? 'OPERASIONAL TUTUP' : isCheckoutSession ? 'SESI PULANG' : 'SESI MASUK'}
                   </span>
 
-                  {/* HIGH-CONTRAST HIGHLIGHTED TIME SCHEDULES */}
-                  {isKioskClosed ? (
-                    <div className="flex items-center gap-2 bg-slate-100 border border-slate-300 px-3 py-1 rounded text-xs">
-                      <span className="text-slate-600 font-bold uppercase">Status Gerbang:</span>
-                      <strong className="font-mono text-xs sm:text-sm font-black text-amber-700">
-                        {currentMins < entryStartMins
-                          ? `Terkunci • Sesi Masuk Dibuka ${currentSchedule.entryStartTime} WIB`
-                          : currentMins < exitStartMins
-                          ? `Terkunci • Sesi Pulang Dibuka ${currentSchedule.exitStartTime} WIB`
-                          : `Selesai • Sesi Masuk Besok ${currentSchedule.entryStartTime} WIB`}
-                      </strong>
-                    </div>
-                  ) : isCheckoutSession ? (
-                    <div className="flex items-center gap-2 bg-white border border-slate-200/90 shadow-2xs px-3 py-1 rounded-md text-xs">
+                  {/* HIGH-CONTRAST HIGHLIGHTED TIME SCHEDULES (ACTIVE SESSIONS) */}
+                  {!isKioskClosed && (isCheckoutSession ? (
+                    <div className="flex items-center gap-2 bg-white border border-slate-300 shadow-2xs px-3 py-1 rounded-md text-xs">
                       <span className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Jam Pulang:</span>
-                      <strong className="font-mono text-xs sm:text-sm font-bold text-slate-800">
+                      <strong className="font-mono text-xs sm:text-sm font-bold text-slate-900">
                         {currentSchedule.exitStartTime} - {currentSchedule.exitEndTime || '17:00'} WIB
                       </strong>
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <div className="flex items-center gap-2 bg-white border border-slate-200/90 shadow-2xs px-3 py-1 rounded-md">
+                      <div className="flex items-center gap-2 bg-white border border-slate-300 shadow-2xs px-3 py-1 rounded-md">
                         <span className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Jam Masuk:</span>
-                        <strong className="font-mono text-xs sm:text-sm font-bold text-slate-800">
+                        <strong className="font-mono text-xs sm:text-sm font-bold text-emerald-700">
                           {currentSchedule.entryStartTime} - {currentSchedule.entryEndTime || currentSchedule.entryDeadlineTime} WIB
                         </strong>
                       </div>
-                      <div className="flex items-center gap-2 bg-white border border-slate-200/90 shadow-2xs px-3 py-1 rounded-md">
+                      <div className="flex items-center gap-2 bg-white border border-slate-300 shadow-2xs px-3 py-1 rounded-md">
                         <span className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Batas Tepat Waktu:</span>
-                        <strong className="font-mono text-xs sm:text-sm font-bold text-slate-800">
+                        <strong className="font-mono text-xs sm:text-sm font-bold text-amber-700">
                           {currentSchedule.entryDeadlineTime} WIB
                         </strong>
                       </div>
-                      <div className="hidden lg:flex items-center gap-2 bg-white border border-slate-200/90 shadow-2xs px-3 py-1 rounded-md">
+                      <div className="hidden lg:flex items-center gap-2 bg-white border border-slate-300 shadow-2xs px-3 py-1 rounded-md">
                         <span className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Jam Pulang:</span>
-                        <strong className="font-mono text-xs sm:text-sm font-bold text-slate-800">
+                        <strong className="font-mono text-xs sm:text-sm font-bold text-slate-900">
                           {currentSchedule.exitStartTime} WIB
                         </strong>
                       </div>
                     </div>
-                  )}
+                  ))}
                 </div>
 
                 {/* Clean Unified Gate Switcher Below Navbar */}
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs shrink-0 shadow-inner">
+                  <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-300 text-xs shrink-0 shadow-inner">
                     <button
                       type="button"
                       onClick={() => {
@@ -1623,8 +1650,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                       }}
                       className={`px-3 py-1 rounded font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                         gateLocation === 'pintu_depan'
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
+                          ? 'bg-emerald-700 text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-600 border border-slate-300 hover:text-slate-900 hover:bg-slate-200'
                       }`}
                     >
                       <MapPin className="w-3.5 h-3.5" />
@@ -1639,8 +1666,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                       }}
                       className={`px-3 py-1 rounded font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                         gateLocation === 'pintu_belakang'
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
+                          ? 'bg-emerald-700 text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-600 border border-slate-300 hover:text-slate-900 hover:bg-slate-200'
                       }`}
                     >
                       <MapPin className="w-3.5 h-3.5" />
@@ -1653,80 +1680,45 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
           </AnimatePresence>
 
           {/* MAIN INLINE TAP CARD CONTAINER (STANDBY WELCOME SCREEN OR ENLARGED INLINE RESULT OR ACTIVE TAP TARGET) */}
-          <div className="flex-1 min-h-0 flex flex-col justify-center items-center w-full relative overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col justify-center items-center w-full relative overflow-hidden bg-slate-100 rounded-xl p-1.5 sm:p-2">
             <AnimatePresence mode="popLayout">
               {activeOverlay ? (() => {
-                const glowStatus = !activeOverlay.success
-                  ? (activeOverlay.reason === 'OUTSIDE_HOURS' ? 'warning' : 'error')
-                  : (activeOverlay.status === 'TERLAMBAT' ? 'warning' : 'success');
+                const isFailed = !activeOverlay.success && activeOverlay.reason === 'UNREGISTERED_CARD';
+                const isLockedOrCooldown = !activeOverlay.success && (
+                  activeOverlay.reason === 'OUTSIDE_HOURS' ||
+                  activeOverlay.reason === 'ALREADY_CHECKED_IN' ||
+                  activeOverlay.reason === 'ALREADY_CHECKED_OUT' ||
+                  activeOverlay.reason === 'ALREADY_COMPLETED_TODAY' ||
+                  activeOverlay.reason === 'COOLDOWN_ACTIVE'
+                );
+                const isLate = activeOverlay.success && activeOverlay.status === 'TERLAMBAT';
 
-                const glowBoxShadows = glowStatus === 'success'
-                  ? [
-                      '0 0 25px rgba(16,185,129,0.25), 0 20px 45px -12px rgba(0,0,0,0.2)',
-                      '0 0 65px rgba(16,185,129,0.65), 0 25px 55px -12px rgba(0,0,0,0.28)',
-                      '0 0 25px rgba(16,185,129,0.25), 0 20px 45px -12px rgba(0,0,0,0.2)'
-                    ]
-                  : glowStatus === 'warning'
-                  ? [
-                      '0 0 25px rgba(245,158,11,0.25), 0 20px 45px -12px rgba(0,0,0,0.2)',
-                      '0 0 65px rgba(245,158,11,0.7), 0 25px 55px -12px rgba(0,0,0,0.28)',
-                      '0 0 25px rgba(245,158,11,0.25), 0 20px 45px -12px rgba(0,0,0,0.2)'
-                    ]
-                  : [
-                      '0 0 25px rgba(244,63,94,0.3), 0 20px 45px -12px rgba(0,0,0,0.2)',
-                      '0 0 70px rgba(244,63,94,0.75), 0 25px 55px -12px rgba(0,0,0,0.28)',
-                      '0 0 25px rgba(244,63,94,0.3), 0 20px 45px -12px rgba(0,0,0,0.2)'
-                    ];
-
-                const borderClasses = glowStatus === 'success'
-                  ? 'border-emerald-500 ring-emerald-400/35'
-                  : glowStatus === 'warning'
-                  ? 'border-amber-500 ring-amber-400/35'
-                  : 'border-rose-500 ring-rose-500/40';
+                const cardBorderClasses = isLate
+                  ? 'border-amber-500 ring-4 ring-amber-500/15'
+                  : isLockedOrCooldown
+                  ? 'border-amber-600 ring-4 ring-amber-600/15'
+                  : isFailed
+                  ? 'border-rose-600 ring-4 ring-rose-600/15'
+                  : 'border-emerald-600 ring-4 ring-emerald-600/15';
 
                 return (
-                  /* ENLARGED TAP RESULT CARD WITH DYNAMIC STATUS-BASED SOFT-GLOW PULSE */
+                  /* ENLARGED TAP RESULT CARD WITH HIGH-CONTRAST DAYLIGHT THEME */
                   <motion.div
                     key={`inline-result-${activeOverlay.teacher?.id || activeOverlay.student?.id || activeOverlay.rfidUid}-${activeOverlay.scanTime}`}
                     initial={{ opacity: 0, scale: 0.95, y: 14 }}
                     animate={{
                       opacity: 1,
                       scale: 1,
-                      y: 0,
-                      boxShadow: glowBoxShadows
+                      y: 0
                     }}
                     exit={{ opacity: 0, scale: 0.96, y: -10 }}
                     transition={{
                       opacity: { duration: 0.2 },
                       scale: { type: "spring", stiffness: 300, damping: 30 },
-                      y: { type: "spring", stiffness: 300, damping: 30 },
-                      boxShadow: {
-                        duration: 1.6,
-                        repeat: Infinity,
-                        ease: "easeInOut"
-                      }
+                      y: { type: "spring", stiffness: 300, damping: 30 }
                     }}
-                    className={`w-full h-full p-4 sm:p-6 lg:p-8 rounded-2xl border-2 text-center flex flex-col items-center justify-between relative overflow-hidden transition-all bg-white text-slate-900 ring-4 ${borderClasses}`}
+                    className={`w-full h-full p-4 sm:p-6 lg:p-8 rounded-2xl border-2 text-center flex flex-col items-center justify-between relative overflow-hidden transition-all bg-white text-slate-900 shadow-md ${cardBorderClasses}`}
                   >
-                    {/* Status-Adaptive Inner Soft-Glow Breathing Aura Rim */}
-                    <motion.div
-                      aria-hidden="true"
-                      animate={{
-                        opacity: [0.35, 0.8, 0.35]
-                      }}
-                      transition={{
-                        duration: 1.6,
-                        repeat: Infinity,
-                        ease: "easeInOut"
-                      }}
-                      className={`absolute inset-0 rounded-2xl pointer-events-none ring-2 ${
-                        glowStatus === 'success'
-                          ? 'ring-emerald-400/40 shadow-[inset_0_0_35px_rgba(16,185,129,0.18)]'
-                          : glowStatus === 'warning'
-                          ? 'ring-amber-400/40 shadow-[inset_0_0_35px_rgba(245,158,11,0.2)]'
-                          : 'ring-rose-400/40 shadow-[inset_0_0_35px_rgba(244,63,94,0.22)]'
-                      }`}
-                    />
                   {/* Official School Header - Centered with Logo */}
                   <div className="w-full relative flex flex-col items-center justify-center pb-3 border-b border-slate-200/80 mb-2">
                     {/* Manual Close / Dismiss Button */}
@@ -1752,26 +1744,24 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                       className="relative shrink-0 cursor-default"
                     >
                       {activeOverlay.reason === 'UNREGISTERED_CARD' ? (
-                        <div className="w-40 sm:w-52 lg:w-56 aspect-[3/4] rounded-xl border-2 border-rose-300 bg-rose-50/90 text-rose-700 flex flex-col items-center justify-center p-4 text-center shadow-[0_4px_20px_rgba(244,63,94,0.2)] ring-4 ring-rose-500/15">
-                          <AlertTriangle className="w-14 h-14 text-rose-600 mb-3 drop-shadow-sm" />
-                          <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-rose-800">KARTU BELUM TERDAFTAR</span>
-                          <span className="text-xs sm:text-sm font-mono text-rose-700 mt-1 font-bold">UID: {activeOverlay.rfidUid || '-'}</span>
+                        <div className="w-40 sm:w-52 lg:w-56 aspect-[3/4] rounded-xl border-2 border-rose-300 bg-rose-50 text-rose-900 flex flex-col items-center justify-center p-4 text-center ring-4 ring-rose-500/10 shadow-sm">
+                          <AlertTriangle className="w-14 h-14 text-rose-700 mb-3 drop-shadow-sm" />
+                          <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-rose-900">KARTU BELUM TERDAFTAR</span>
+                          <span className="text-xs sm:text-sm font-mono text-rose-800 mt-1 font-bold">UID: {activeOverlay.rfidUid || '-'}</span>
                         </div>
                       ) : activeOverlay.reason === 'OUTSIDE_HOURS' ? (
-                        <div className="w-40 sm:w-52 lg:w-56 aspect-[3/4] rounded-xl border-2 border-amber-300 bg-amber-50/90 text-amber-800 flex flex-col items-center justify-center p-4 text-center shadow-[0_4px_20px_rgba(245,158,11,0.2)] ring-4 ring-amber-500/15">
-                          <Lock className="w-14 h-14 text-amber-600 mb-3 drop-shadow-sm" />
+                        <div className="w-40 sm:w-52 lg:w-56 aspect-[3/4] rounded-xl border-2 border-amber-400 bg-amber-50 text-amber-900 flex flex-col items-center justify-center p-4 text-center ring-4 ring-amber-500/10 shadow-sm">
+                          <Lock className="w-14 h-14 text-amber-700 mb-3 drop-shadow-sm" />
                           <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-900">MESIN TERKUNCI</span>
                           <span className="text-xs sm:text-sm font-mono text-amber-800 mt-1 font-bold">Di Luar Jam Operasional</span>
                         </div>
                       ) : (
-                        <div className={`relative w-40 sm:w-52 lg:w-56 aspect-[3/4] rounded-xl overflow-hidden bg-slate-100 border-2 transition-all flex items-center justify-center shadow-md ${
+                        <div className={`relative w-40 sm:w-52 lg:w-56 aspect-[3/4] rounded-xl overflow-hidden bg-slate-50 border-2 transition-all flex items-center justify-center shadow-sm ${
                           activeOverlay.success 
                             ? activeOverlay.status === 'TERLAMBAT' 
-                              ? 'border-amber-500 ring-4 ring-amber-500/20 shadow-[0_4px_20px_rgba(245,158,11,0.2)]' 
-                              : activeOverlay.record?.type === 'PULANG'
-                              ? 'border-slate-500 ring-4 ring-slate-400/20 shadow-[0_4px_20px_rgba(100,116,139,0.2)]'
-                              : 'border-emerald-500 ring-4 ring-emerald-500/20 shadow-[0_4px_20px_rgba(16,185,129,0.2)]' 
-                            : 'border-rose-500 ring-4 ring-rose-500/20 shadow-[0_4px_20px_rgba(244,63,94,0.2)]'
+                              ? 'border-amber-500 ring-4 ring-amber-500/15' 
+                              : 'border-emerald-600 ring-4 ring-emerald-600/15' 
+                            : 'border-rose-600 ring-4 ring-rose-600/15'
                         }`}>
                           {activeOverlay.teacher?.avatarUrl || activeOverlay.student?.avatarUrl ? (
                             <img
@@ -1780,8 +1770,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                               className="w-full h-full object-cover object-top"
                             />
                           ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center bg-slate-100 text-slate-800">
-                              <span className="text-3xl sm:text-4xl font-black text-slate-800 font-mono tracking-wider">
+                            <div className="w-full h-full flex flex-col items-center justify-center bg-slate-100 text-slate-900">
+                              <span className="text-3xl sm:text-4xl font-black text-slate-900 font-mono tracking-wider">
                                 {(activeOverlay.teacher?.name || activeOverlay.student?.name || 'ID').slice(0, 2).toUpperCase()}
                               </span>
                               <span className="text-xs text-slate-600 mt-2 uppercase tracking-widest font-mono font-bold">
@@ -1820,16 +1810,20 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                           activeOverlay.success
                             ? activeOverlay.userType === 'TEACHER' || activeOverlay.teacher
                               ? activeOverlay.record?.type === 'PULANG' || activeOverlay.type === 'PULANG'
-                                ? 'bg-teal-700 text-white border border-teal-800'
-                                : 'bg-emerald-600 text-white border border-emerald-700'
+                                ? 'bg-emerald-700 text-white border border-emerald-800'
+                                : 'bg-emerald-700 text-white border border-emerald-800'
                               : activeOverlay.status === 'TERLAMBAT'
-                              ? 'bg-amber-500 text-slate-950 border border-amber-600'
+                              ? 'bg-amber-600 text-white border border-amber-700'
                               : activeOverlay.record?.type === 'PULANG'
-                              ? 'bg-slate-800 text-white border border-slate-700'
-                              : 'bg-emerald-600 text-white border border-emerald-700'
-                            : activeOverlay.reason === 'OUTSIDE_HOURS'
-                            ? 'bg-amber-600 text-white border border-amber-700'
-                            : 'bg-rose-600 text-white border border-rose-700'
+                              ? 'bg-emerald-700 text-white border border-emerald-800'
+                              : 'bg-emerald-700 text-white border border-emerald-800'
+                            : activeOverlay.reason === 'OUTSIDE_HOURS' ||
+                              activeOverlay.reason === 'COOLDOWN_ACTIVE' ||
+                              activeOverlay.reason === 'ALREADY_CHECKED_IN' ||
+                              activeOverlay.reason === 'ALREADY_CHECKED_OUT' ||
+                              activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
+                            ? 'bg-amber-700 text-white border border-amber-800'
+                            : 'bg-rose-700 text-white border border-rose-800'
                         }`}>
                           {activeOverlay.success
                             ? activeOverlay.userType === 'TEACHER' || activeOverlay.teacher
@@ -1863,8 +1857,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
                         {/* Outside Hours Flexible Teacher Badge */}
                         {(activeOverlay.userType === 'TEACHER' || activeOverlay.teacher) && (activeOverlay.isOutsideHoursScan || isKioskClosed) && (
-                          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider bg-emerald-950 text-emerald-300 border border-emerald-500/60 shadow-xs">
-                            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider bg-emerald-50 text-emerald-900 border border-emerald-400 shadow-xs">
+                            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
                             Presensi Guru Fleksibel Tanpa Batas Jam
                           </span>
                         )}
@@ -1920,78 +1914,70 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                         </div>
                       )}
 
-                      {/* Clean 2-Column Responsive Info Grid with High Outdoor Contrast, Glow & Scale-105 Hover */}
+                      {/* Clean 2-Column Responsive Info Grid with Uniform Slate-50 Background & Sharp Neutral Border-Slate-300 */}
                       {(() => {
-                        const cardGlowClass = activeOverlay.success
-                          ? activeOverlay.status === 'TERLAMBAT'
-                            ? 'border-slate-300 hover:border-amber-500 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_0_12px_rgba(245,158,11,0.12)] hover:shadow-[0_0_22px_rgba(245,158,11,0.35)]'
-                            : activeOverlay.record?.type === 'PULANG'
-                            ? 'border-slate-300 hover:border-slate-500 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_0_12px_rgba(100,116,139,0.12)] hover:shadow-[0_0_22px_rgba(100,116,139,0.35)]'
-                            : 'border-slate-300 hover:border-emerald-500 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_0_12px_rgba(16,185,129,0.12)] hover:shadow-[0_0_22px_rgba(16,185,129,0.35)]'
-                          : activeOverlay.reason === 'OUTSIDE_HOURS'
-                          ? 'border-amber-300 hover:border-amber-500 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_0_12px_rgba(245,158,11,0.15)] hover:shadow-[0_0_22px_rgba(245,158,11,0.4)]'
-                          : 'border-rose-200 hover:border-rose-500 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_0_12px_rgba(244,63,94,0.15)] hover:shadow-[0_0_22px_rgba(244,63,94,0.4)]';
+                        const infoBoxClass = "bg-slate-50 border border-slate-300 p-3.5 sm:p-4 rounded-xl transition-all cursor-default shadow-xs";
 
                         if (activeOverlay.teacher || activeOverlay.userType === 'TEACHER') {
                           return (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 pt-1 text-xs">
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">JABATAN / MATA PELAJARAN</span>
-                                <strong className="text-slate-950 text-sm sm:text-base font-bold break-words block mt-1">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">JABATAN / MATA PELAJARAN</span>
+                                <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
                                   {activeOverlay.teacher?.position || '-'}
                                 </strong>
                               </motion.div>
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">NIP / NUPTK</span>
-                                <strong className="text-slate-950 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">NIP / NUPTK</span>
+                                <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
                                   {activeOverlay.teacher?.nip || '-'}
                                 </strong>
                               </motion.div>
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">NOMOR KARTU RFID</span>
-                                <strong className="text-emerald-700 font-mono text-sm sm:text-base font-bold break-words block mt-1">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">NOMOR KARTU RFID</span>
+                                <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1">
                                   {activeOverlay.teacher?.rfidUid || activeOverlay.rfidUid || '-'}
                                 </strong>
                               </motion.div>
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">JENIS KELAMIN</span>
-                                <strong className="text-slate-950 text-sm sm:text-base font-bold break-words block mt-1">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">JENIS KELAMIN</span>
+                                <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
                                   {activeOverlay.teacher?.gender === 'P' ? 'Perempuan (P)' : activeOverlay.teacher?.gender === 'L' ? 'Laki-laki (L)' : '-'}
                                 </strong>
                               </motion.div>
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
-                                <strong className="text-emerald-700 text-sm sm:text-base font-bold break-words block mt-1">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
+                                <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
                                   {activeOverlay.record?.gateName || gateTitle}
                                 </strong>
                               </motion.div>
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
-                                <strong className="text-slate-950 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
+                                <strong className="text-slate-900 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
                                   {activeOverlay.record?.timeFormatted 
                                     ? `${activeOverlay.record.timeFormatted} WIB` 
                                     : activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
@@ -2001,12 +1987,12 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                               {/* Work Duration Card if Checked Out */}
                               {(activeOverlay.workDurationMinutes || activeOverlay.record?.workDurationMinutes) ? (
                                 <motion.div
-                                  whileHover={{ scale: 1.05 }}
+                                  whileHover={{ scale: 1.02 }}
                                   transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                  className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default col-span-1 sm:col-span-2 ${cardGlowClass}`}
+                                  className={`${infoBoxClass} col-span-1 sm:col-span-2`}
                                 >
-                                  <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">DURASI KERJA HARI INI</span>
-                                  <strong className="text-teal-700 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
+                                  <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">DURASI KERJA HARI INI</span>
+                                  <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
                                     {Math.floor(((activeOverlay.workDurationMinutes || activeOverlay.record?.workDurationMinutes) ?? 0) / 60)} Jam {((activeOverlay.workDurationMinutes || activeOverlay.record?.workDurationMinutes) ?? 0) % 60} Menit
                                   </strong>
                                 </motion.div>
@@ -2019,62 +2005,62 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                           return (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 pt-1 text-xs">
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">KELAS</span>
-                                <strong className="text-slate-950 text-sm sm:text-base font-bold break-words block mt-1">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">KELAS</span>
+                                <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
                                   {activeOverlay.student.class || '-'}
                                 </strong>
                               </motion.div>
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">NISN</span>
-                                <strong className="text-slate-950 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">NISN</span>
+                                <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
                                   {activeOverlay.student.nisn || '-'}
                                 </strong>
                               </motion.div>
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">NOMOR KARTU RFID</span>
-                                <strong className="text-emerald-700 font-mono text-sm sm:text-base font-bold break-words block mt-1">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">NOMOR KARTU RFID</span>
+                                <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1">
                                   {activeOverlay.student.rfidUid || activeOverlay.rfidUid || '-'}
                                 </strong>
                               </motion.div>
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">JENIS KELAMIN</span>
-                                <strong className="text-slate-950 text-sm sm:text-base font-bold break-words block mt-1">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">JENIS KELAMIN</span>
+                                <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
                                   {activeOverlay.student.gender === 'P' ? 'Perempuan (P)' : activeOverlay.student.gender === 'L' ? 'Laki-laki (L)' : '-'}
                                 </strong>
                               </motion.div>
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
-                                <strong className="text-emerald-700 text-sm sm:text-base font-bold break-words block mt-1">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
+                                <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
                                   {activeOverlay.record?.gateName || gateTitle}
                                 </strong>
                               </motion.div>
                               <motion.div
-                                whileHover={{ scale: 1.05 }}
+                                whileHover={{ scale: 1.02 }}
                                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                                className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                                className={infoBoxClass}
                               >
-                                <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
-                                <strong className="text-slate-950 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
+                                <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
+                                <strong className="text-slate-900 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
                                   {activeOverlay.record?.timeFormatted 
                                     ? `${activeOverlay.record.timeFormatted} WIB` 
                                     : activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
@@ -2087,9 +2073,9 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                         return (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 pt-1 text-xs">
                             <motion.div
-                              whileHover={{ scale: 1.05 }}
+                              whileHover={{ scale: 1.02 }}
                               transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                              className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              className={activeOverlay.reason === 'OUTSIDE_HOURS' ? 'bg-amber-50 border border-amber-300 p-3.5 sm:p-4 rounded-xl transition-all cursor-default shadow-xs' : 'bg-rose-50 border border-rose-300 p-3.5 sm:p-4 rounded-xl transition-all cursor-default shadow-xs'}
                             >
                               <span className={`${activeOverlay.reason === 'OUTSIDE_HOURS' ? 'text-amber-800' : 'text-rose-800'} text-xs font-bold block uppercase tracking-wider`}>
                                 {activeOverlay.reason === 'OUTSIDE_HOURS' ? 'STATUS MESIN' : 'STATUS KARTU'}
@@ -2099,32 +2085,32 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                               </strong>
                             </motion.div>
                             <motion.div
-                              whileHover={{ scale: 1.05 }}
+                              whileHover={{ scale: 1.02 }}
                               transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                              className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              className={infoBoxClass}
                             >
-                              <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">UID RFID TERBACA</span>
-                              <strong className="text-slate-950 font-mono text-sm sm:text-base font-bold break-words block mt-1">
+                              <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">UID RFID TERBACA</span>
+                              <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1">
                                 {activeOverlay.rfidUid || '-'}
                               </strong>
                             </motion.div>
                             <motion.div
-                              whileHover={{ scale: 1.05 }}
+                              whileHover={{ scale: 1.02 }}
                               transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                              className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              className={infoBoxClass}
                             >
-                              <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
-                              <strong className="text-emerald-700 text-sm sm:text-base font-bold break-words block mt-1">
+                              <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
+                              <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
                                 {gateTitle}
                               </strong>
                             </motion.div>
                             <motion.div
-                              whileHover={{ scale: 1.05 }}
+                              whileHover={{ scale: 1.02 }}
                               transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                              className={`bg-white/95 border-2 p-3.5 sm:p-4 rounded-xl transition-all cursor-default ${cardGlowClass}`}
+                              className={infoBoxClass}
                             >
-                              <span className="text-slate-600 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
-                              <strong className="text-slate-950 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
+                              <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
+                              <strong className="text-slate-900 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
                                 {activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
                               </strong>
                             </motion.div>
@@ -2144,10 +2130,14 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                         className={`h-full rounded-full shadow-xs ${
                           activeOverlay.success
                             ? activeOverlay.status === 'TERLAMBAT'
-                              ? 'bg-amber-500'
-                              : activeOverlay.record?.type === 'PULANG'
-                              ? 'bg-slate-700'
+                              ? 'bg-amber-600'
                               : 'bg-emerald-600'
+                            : activeOverlay.reason === 'OUTSIDE_HOURS' ||
+                              activeOverlay.reason === 'COOLDOWN_ACTIVE' ||
+                              activeOverlay.reason === 'ALREADY_CHECKED_IN' ||
+                              activeOverlay.reason === 'ALREADY_CHECKED_OUT' ||
+                              activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
+                            ? 'bg-amber-600'
                             : 'bg-rose-600'
                         }`}
                       />
@@ -2160,56 +2150,54 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                 </motion.div>
               );
             })() : isKioskClosed ? (
-                /* STANDBY / WELCOME DISPLAY (SWISS/FUNCTIONAL - PRECISION CLOCK & ANNOUNCEMENT) */
+                /* STANDBY / WELCOME DISPLAY (HIGH-CONTRAST DAYLIGHT - PRECISION CLOCK & SCHEDULE) */
                 <motion.div
                   key="closed-standby-screen"
                   initial={{ opacity: 0, scale: 0.99 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.99 }}
                   transition={{ duration: 0.2 }}
-                  className="w-full h-full p-6 lg:p-8 rounded-md border border-zinc-800 bg-[#18181b] text-center flex flex-col items-center justify-center gap-3.5 shadow-sm overflow-y-auto text-white"
+                  className="w-full h-full p-6 lg:p-8 rounded-2xl border border-slate-300 bg-white text-center flex flex-col items-center justify-center gap-3.5 shadow-sm overflow-y-auto text-slate-900"
                 >
                   {/* Large Dynamic Greeting Matching Clock Scale */}
                   <div className="space-y-2 max-w-2xl shrink-0 text-center">
-                    <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight uppercase leading-none pt-1">
+                    <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-900 tracking-tight uppercase leading-none pt-1">
                       {dynamicGreeting}
                     </h1>
                   </div>
 
-                  {/* High-Precision Living Master Clock Console with Soft Neon Glow */}
-                  <div className="my-2.5 px-5 sm:px-7 py-4 sm:py-5 bg-[#0f0f12] rounded-2xl border border-emerald-500/30 text-center max-w-lg w-full shrink-0 shadow-2xl shadow-black/80 shadow-[0_0_35px_rgba(16,185,129,0.12)] relative overflow-hidden">
-                    {/* Ambient glow behind seconds */}
-                    <div className="absolute top-1/2 right-12 -translate-y-1/2 w-32 h-32 bg-emerald-500/15 rounded-full blur-2xl pointer-events-none" />
-                    
+                  {/* High-Precision Living Master Clock Console in Daylight Gradient */}
+                  <div className="my-2.5 px-5 sm:px-7 py-4 sm:py-5 bg-gradient-to-b from-white via-slate-50 to-slate-100 rounded-2xl border border-slate-300 text-center max-w-lg w-full shrink-0 shadow-sm relative overflow-hidden">
                     <AnimatedDigitalClock
                       timeStr={timeStr}
                       className="text-4xl sm:text-5xl lg:text-6xl font-black font-mono tracking-tight tabular-nums"
-                      variant="emerald"
+                      variant="closed"
+                      accentTheme={currentSchedule.kioskClockAccent || 'emerald'}
                     />
                   </div>
 
-                  {/* Status Indicator with Smooth Fade-in */}
+                  {/* Status Indicator with High-Contrast Amber Banner */}
                   <motion.div
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                    className="inline-flex items-center gap-2 bg-amber-500/15 text-amber-300 px-4 py-2 rounded-md border border-amber-500/40 text-xs sm:text-sm font-bold shrink-0 select-none"
+                    className="inline-flex items-center gap-2 bg-amber-50 text-amber-900 px-4 py-2 rounded-lg border border-amber-400 text-xs sm:text-sm font-bold shrink-0 select-none shadow-2xs"
                   >
-                    <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                    <Lock className="w-4 h-4 text-amber-700 shrink-0" />
                     <span>Mesin Terkunci. Silakan Pindai Kartu pada Jam Operasional</span>
                   </motion.div>
 
-                  {/* Compact Operational Schedule Strip (Announcement removed per user request) */}
+                  {/* Compact Operational Schedule Strip with High-Contrast White Cards */}
                   <div className="max-w-md w-full grid grid-cols-2 gap-2.5 text-xs shrink-0 mt-1">
-                    <div className="p-2.5 sm:p-3 bg-[#121214] rounded-lg border border-zinc-800 text-center">
-                      <span className="text-zinc-400 font-semibold block uppercase text-[10px] tracking-wider">Jam Masuk</span>
-                      <strong className="text-emerald-400 font-bold text-xs sm:text-sm font-mono block mt-1 tabular-nums">
+                    <div className="p-2.5 sm:p-3 bg-white rounded-lg border border-slate-300 text-center shadow-2xs">
+                      <span className="text-slate-500 font-semibold block uppercase text-[10px] tracking-wider">Jam Masuk</span>
+                      <strong className="text-emerald-700 font-bold text-xs sm:text-sm font-mono block mt-1 tabular-nums">
                         {currentSchedule.entryStartTime} - {currentSchedule.entryEndTime || currentSchedule.entryDeadlineTime} WIB
                       </strong>
                     </div>
-                    <div className="p-2.5 sm:p-3 bg-[#121214] rounded-lg border border-zinc-800 text-center">
-                      <span className="text-zinc-400 font-semibold block uppercase text-[10px] tracking-wider">Jam Pulang</span>
-                      <strong className="text-zinc-200 font-bold text-xs sm:text-sm font-mono block mt-1 tabular-nums">
+                    <div className="p-2.5 sm:p-3 bg-white rounded-lg border border-slate-300 text-center shadow-2xs">
+                      <span className="text-slate-500 font-semibold block uppercase text-[10px] tracking-wider">Jam Pulang</span>
+                      <strong className="text-slate-900 font-bold text-xs sm:text-sm font-mono block mt-1 tabular-nums">
                         {currentSchedule.exitStartTime} - {currentSchedule.exitEndTime || '17:00'} WIB
                       </strong>
                     </div>
@@ -2223,7 +2211,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.98 }}
                   transition={{ duration: 0.2 }}
-                  className="w-full h-full p-4 sm:p-6 lg:p-8 rounded-2xl border border-slate-200/90 text-center flex flex-col items-center justify-center gap-3.5 transition-all bg-white/80 shadow-2xs"
+                  className="w-full h-full p-4 sm:p-6 lg:p-8 rounded-2xl border border-slate-300 text-center flex flex-col items-center justify-center gap-3.5 transition-all bg-white shadow-sm"
                 >
                   {/* Dynamic Greeting Title Placed Above Clock (Matching Closed Standby Spacing & Hierarchy) */}
                   <div className="space-y-2 max-w-2xl shrink-0 text-center">
@@ -2232,23 +2220,24 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                     </h2>
                   </div>
 
-                  {/* Realtime Big Digital Clock with Dynamic Smooth Rolling Seconds */}
-                  <div className="my-2.5 flex items-center justify-center select-none w-full max-w-lg">
+                  {/* Realtime Big Digital Clock Console in Daylight Gradient */}
+                  <div className="my-2.5 px-5 sm:px-7 py-4 sm:py-5 bg-gradient-to-b from-white via-slate-50 to-slate-100 rounded-2xl border border-slate-300 text-center max-w-lg w-full shrink-0 shadow-sm relative overflow-hidden">
                     <AnimatedDigitalClock
                       timeStr={timeStr}
-                      className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-black font-mono tracking-tight text-slate-900 tabular-nums leading-none"
-                      variant="slate"
+                      className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-black font-mono tracking-tight tabular-nums leading-none"
+                      variant="open"
+                      accentTheme={currentSchedule.kioskClockAccent || 'emerald'}
                     />
                   </div>
 
-                  <p className="text-slate-600 font-normal text-xs sm:text-sm max-w-xl mx-auto leading-relaxed shrink-0">
+                  <p className="text-slate-600 font-medium text-xs sm:text-sm max-w-xl mx-auto leading-relaxed shrink-0">
                     {isCheckoutSession
                       ? 'Tempelkan Kartu Pelajar RFID Anda ke alat pembaca sebelum keluar area sekolah'
                       : 'Tempelkan Kartu Pelajar RFID Anda ke alat pembaca di gerbang untuk verifikasi kehadiran'}
                   </p>
 
                   <div className="flex flex-wrap items-center justify-center gap-2.5 shrink-0">
-                    {/* Active Reader Status with Smooth Fade-in & Micro Slide-up */}
+                    {/* Active Reader Status with Daylight High-Contrast Styling */}
                     <AnimatePresence mode="wait">
                       <motion.div
                         key={`${gateLocation}-${isCheckoutSession}-${keystrokeBuffer.length > 0 ? 'reading' : 'ready'}`}
@@ -2256,12 +2245,12 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}
                         transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                        className="inline-flex items-center gap-2 bg-[#121214] border border-emerald-500/50 text-emerald-300 px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold shadow-xs select-none"
+                        className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-400/80 text-emerald-900 px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold shadow-xs select-none"
                       >
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                         <span>MESIN RFID SIAP ({gateTitle})</span>
                         {keystrokeBuffer.length > 0 && (
-                          <span className="bg-zinc-700 text-white px-2 py-0.5 rounded text-[10px] font-bold font-mono ml-1.5 animate-pulse">
+                          <span className="bg-emerald-700 text-white px-2 py-0.5 rounded text-[10px] font-bold font-mono ml-1.5 animate-pulse">
                             Memindai Kartu RFID...
                           </span>
                         )}
@@ -2287,61 +2276,61 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                 {isKioskClosed ? (
                   /* LUAR JAM OPERASIONAL: TOTAL SISWA, HADIR HARI INI, SUDAH PULANG, TIDAK HADIR */
                   <>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TOTAL SISWA</span>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">TOTAL SISWA</span>
                       <strong className="text-slate-900 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalStudents}</strong>
                     </div>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">HADIR HARI INI</span>
-                      <strong className="text-emerald-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalPresentToday}</strong>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">HADIR HARI INI</span>
+                      <strong className="text-emerald-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalPresentToday}</strong>
                     </div>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">SUDAH PULANG</span>
-                      <strong className="text-slate-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalCheckoutsToday}</strong>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">SUDAH PULANG</span>
+                      <strong className="text-sky-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalCheckoutsToday}</strong>
                     </div>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TIDAK HADIR</span>
-                      <strong className="text-rose-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalAlpha}</strong>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">TIDAK HADIR</span>
+                      <strong className="text-slate-500 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalAlpha}</strong>
                     </div>
                   </>
                 ) : isCheckoutSession ? (
                   /* SESI PULANG: TOTAL SISWA, SISWA MASUK, SUDAH PULANG, BELUM PULANG */
                   <>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TOTAL SISWA</span>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">TOTAL SISWA</span>
                       <strong className="text-slate-900 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalStudents}</strong>
                     </div>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">SISWA MASUK</span>
-                      <strong className="text-emerald-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalPresentToday}</strong>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">SISWA MASUK</span>
+                      <strong className="text-emerald-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalPresentToday}</strong>
                     </div>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">SUDAH PULANG</span>
-                      <strong className="text-slate-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalCheckoutsToday}</strong>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">SUDAH PULANG</span>
+                      <strong className="text-sky-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalCheckoutsToday}</strong>
                     </div>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">BELUM PULANG</span>
-                      <strong className="text-amber-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{Math.max(0, stats.totalPresentToday - stats.totalCheckoutsToday)}</strong>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">BELUM PULANG</span>
+                      <strong className="text-amber-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{Math.max(0, stats.totalPresentToday - stats.totalCheckoutsToday)}</strong>
                     </div>
                   </>
                 ) : (
                   /* SESI MASUK: TOTAL SISWA, TEPAT WAKTU, TERLAMBAT, TIDAK MASUK */
                   <>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TOTAL SISWA</span>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">TOTAL SISWA</span>
                       <strong className="text-slate-900 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalStudents}</strong>
                     </div>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TEPAT WAKTU</span>
-                      <strong className="text-emerald-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalOnTime}</strong>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">TEPAT WAKTU</span>
+                      <strong className="text-emerald-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalOnTime}</strong>
                     </div>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TERLAMBAT</span>
-                      <strong className="text-amber-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalLate}</strong>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">TERLAMBAT</span>
+                      <strong className="text-amber-700 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalLate}</strong>
                     </div>
-                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-200/90 shadow-2xs">
-                      <span className="text-slate-500 text-[9px] sm:text-[10px] block font-semibold uppercase tracking-wider truncate">TIDAK MASUK</span>
-                      <strong className="text-rose-600 text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums">{stats.totalAlpha}</strong>
+                    <div className="bg-white p-1.5 sm:p-2 rounded-lg border border-slate-300 shadow-sm">
+                      <span className="text-slate-600 text-[9px] sm:text-[10px] block font-bold uppercase tracking-wider truncate">TIDAK MASUK</span>
+                      <strong className={`${stats.totalPresentToday === 0 ? 'text-slate-500' : 'text-rose-700'} text-xs sm:text-sm lg:text-base font-black font-mono tabular-nums`}>{stats.totalAlpha}</strong>
                     </div>
                   </>
                 )}
@@ -2360,69 +2349,27 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
               animate={{ opacity: 1, height: 'auto', scale: 1 }}
               exit={{ opacity: 0, height: 0, scale: 0.98 }}
               transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="bg-white border border-slate-200/90 rounded-lg p-2.5 sm:p-3 flex flex-col justify-between shadow-sm shrink-0 w-full overflow-hidden text-slate-900"
+              className="bg-white border border-slate-300 rounded-lg p-2.5 sm:p-3 flex flex-col justify-between shadow-sm shrink-0 w-full overflow-hidden text-slate-900"
             >
               
               <div className="flex flex-wrap items-center justify-between pb-1.5 border-b border-slate-200 shrink-0 mb-2 gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1.5 mr-2">
-                    <Activity className="w-4 h-4 text-emerald-400" />
-                    <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm">
-                      {isKioskClosed ? 'Feed Riwayat Absensi Hari Ini' : 'Feed Absensi & Urutan Kedatangan'}
-                    </h3>
-                  </div>
-
-                  {/* Filter Tabs: Semua / Siswa / Guru */}
-                  <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setArrivalFeedTab('all')}
-                      className={`px-2.5 py-1 rounded transition-all cursor-pointer ${
-                        arrivalFeedTab === 'all'
-                          ? 'bg-zinc-900 text-white shadow-xs font-bold'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Semua Terkini ({allTodayLogs.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setArrivalFeedTab('students')}
-                      className={`px-2.5 py-1 rounded transition-all cursor-pointer flex items-center gap-1 ${
-                        arrivalFeedTab === 'students'
-                          ? 'bg-zinc-900 text-white shadow-xs font-bold'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <GraduationCap className="w-3 h-3" />
-                      <span>Urutan Siswa ({studentArrivalsToday.length})</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setArrivalFeedTab('teachers')}
-                      className={`px-2.5 py-1 rounded transition-all cursor-pointer flex items-center gap-1 ${
-                        arrivalFeedTab === 'teachers'
-                          ? 'bg-zinc-900 text-white shadow-xs font-bold'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <UserCheck className="w-3 h-3" />
-                      <span>Urutan Guru ({teacherArrivalsToday.length})</span>
-                    </button>
-                  </div>
+                <div className="flex items-center">
+                  <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm">
+                    {isKioskClosed ? 'Feed Riwayat Absensi Hari Ini' : 'Feed Absensi Terkini'}
+                  </h3>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <span className={`text-[10px] font-mono px-2 py-0.5 rounded-sm border font-bold flex items-center gap-1.5 ${
                     isKioskClosed
-                      ? 'bg-zinc-800 text-zinc-400 border-zinc-700'
-                      : 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                      ? 'bg-slate-100 text-slate-600 border-slate-300'
+                      : 'bg-emerald-50 text-emerald-800 border-emerald-300'
                   }`}>
-                    <span className={`w-1.5 h-1.5 rounded-2xs ${isKioskClosed ? 'bg-zinc-500' : 'bg-emerald-400'}`} />
+                    <span className={`w-1.5 h-1.5 rounded-2xs ${isKioskClosed ? 'bg-slate-400' : 'bg-emerald-600'}`} />
                     {isKioskClosed ? 'STANDBY' : 'LIVE FEED'}
                   </span>
                   {!isKioskClosed && (
-                    <span className="text-[10px] text-slate-500 font-semibold hidden sm:inline-block">
+                    <span className="text-[10px] text-slate-600 font-semibold hidden sm:inline-block">
                       • Cooldown: {currentSchedule.cooldownSeconds}s
                     </span>
                   )}
@@ -2431,20 +2378,12 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
               {/* HORIZONTAL GRID FOR TAP LOGS WITH RANKING */}
               {(() => {
-                const logsToRender = arrivalFeedTab === 'students'
-                  ? studentArrivalsToday.slice(0, 8)
-                  : arrivalFeedTab === 'teachers'
-                  ? teacherArrivalsToday.slice(0, 8)
-                  : recentLogs.slice(0, 8);
+                const logsToRender = recentLogs.slice(0, 8);
 
                 if (logsToRender.length === 0) {
                   return (
-                    <div className="col-span-full text-center py-3 text-slate-500 font-bold text-xs bg-slate-50 rounded border border-dashed border-slate-200 p-2">
-                      {arrivalFeedTab === 'students' 
-                        ? 'Belum ada siswa yang hadir masuk hari ini.' 
-                        : arrivalFeedTab === 'teachers'
-                        ? 'Belum ada guru yang hadir masuk hari ini.'
-                        : 'Belum ada data pemindaian kartu hari ini.'}
+                    <div className="col-span-full text-center py-3 text-slate-500 font-bold text-xs bg-slate-50 rounded border border-dashed border-slate-300 p-2">
+                      Belum ada data pemindaian kartu hari ini.
                     </div>
                   );
                 }
@@ -2479,7 +2418,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                       if (isEntry) {
                         if (log.status === 'TERLAMBAT') {
                           badgeText = 'TERLAMBAT';
-                          badgeStyle = 'bg-amber-100 text-amber-800 border border-amber-300';
+                          badgeStyle = 'bg-amber-100 text-amber-900 border border-amber-300';
                         } else if (log.status === 'TEPAT_WAKTU') {
                           badgeText = 'TEPAT WAKTU';
                           badgeStyle = 'bg-emerald-100 text-emerald-800 border border-emerald-300';
@@ -2490,14 +2429,14 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                       } else if (log.type === 'PULANG') {
                         if (log.status === 'PULANG_CEPAT') {
                           badgeText = 'PULANG AWAL';
-                          badgeStyle = 'bg-amber-100 text-amber-800 border border-amber-300';
+                          badgeStyle = 'bg-amber-100 text-amber-900 border border-amber-300';
                         } else {
                           badgeText = 'PULANG';
                           badgeStyle = 'bg-slate-200 text-slate-800 border border-slate-300';
                         }
                       } else {
                         badgeText = log.status || 'HADIR';
-                        badgeStyle = 'bg-zinc-200 text-zinc-800 border border-zinc-300';
+                        badgeStyle = 'bg-slate-200 text-slate-800 border border-slate-300';
                       }
 
                       return (
@@ -2507,8 +2446,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                           title={`Klik untuk melihat detail: ${displayName} • ${isEntry ? 'Presensi Masuk' : 'Presensi Pulang'} (${log.timeFormatted})`}
                           className={`p-2 border rounded-lg flex items-center gap-2 transition-all shadow-xs relative cursor-pointer hover:scale-[1.03] hover:shadow-md ${
                             isLatestTapped && activeOverlay
-                              ? 'ring-2 ring-emerald-500 scale-[1.02] shadow-sm bg-emerald-50/50 border-emerald-400'
-                              : 'bg-slate-50 border-slate-200/90 hover:border-slate-400 hover:bg-slate-100/70'
+                              ? 'ring-2 ring-emerald-600 scale-[1.02] shadow-sm bg-emerald-50 border-emerald-400'
+                              : 'bg-slate-50 border-slate-300 hover:border-slate-400 hover:bg-slate-100'
                           }`}
                         >
                           {/* Foto Kecil Siswa / Guru (Avatar Thumbnail) */}
@@ -2529,10 +2468,10 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                                   rankNum === 1
                                     ? 'bg-amber-400 text-black font-black ring-1 ring-amber-500'
                                     : rankNum === 2
-                                    ? 'bg-zinc-300 text-zinc-900 font-black ring-1 ring-zinc-400'
+                                    ? 'bg-slate-300 text-slate-900 font-black ring-1 ring-slate-400'
                                     : rankNum === 3
                                     ? 'bg-amber-700 text-amber-50 font-black'
-                                    : 'bg-zinc-700 text-white font-bold'
+                                    : 'bg-slate-800 text-white font-bold'
                                 }`}
                                 title={`Nomor Urut Hadir #${rankNum}`}
                               >
@@ -2544,9 +2483,18 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                           {/* Info Identitas, Waktu & Status */}
                           <div className="min-w-0 flex-1 flex flex-col justify-between overflow-hidden">
                             <div className="flex items-center justify-between gap-1">
-                              <span className="text-[9px] font-mono text-slate-600 font-bold leading-none shrink-0">
-                                {log.timeFormatted}
-                              </span>
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span className={`px-1 py-0.2 text-[8px] font-black uppercase rounded shrink-0 leading-tight ${
+                                  isTeacher 
+                                    ? 'bg-indigo-100 text-indigo-700 border border-indigo-200' 
+                                    : 'bg-slate-200 text-slate-700 border border-slate-300'
+                                }`}>
+                                  {isTeacher ? 'GURU' : 'SISWA'}
+                                </span>
+                                <span className="text-[9px] font-mono text-slate-600 font-bold leading-none shrink-0">
+                                  {log.timeFormatted}
+                                </span>
+                              </div>
                               <span className={`px-1 py-0.2 text-[8px] font-black uppercase rounded shrink-0 leading-tight ${badgeStyle}`}>
                                 {badgeText}
                               </span>
@@ -2556,7 +2504,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                               <p className="font-black text-slate-900 text-xs truncate leading-tight" title={displayName}>
                                 {displayName}
                               </p>
-                              <span className="text-[9px] text-slate-500 font-semibold block truncate leading-tight">
+                              <span className="text-[9px] text-slate-600 font-semibold block truncate leading-tight">
                                 {subLabel}
                               </span>
                             </div>
@@ -2576,7 +2524,182 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
       {/* 3. FOOTER MARQUEE BANNER (PROPORTIONAL & HIGH CONTRAST) */}
       {(() => {
-        const themeConfig = MARQUEE_THEMES_CONFIG[currentSchedule.marqueeTheme || 'gold'] || MARQUEE_THEMES_CONFIG.gold;
+        // Static complete theme styling dictionary (safe against Tailwind CSS purging)
+        const STATIC_THEME_MAP: Record<string, {
+          bgClass: string;
+          borderClass: string;
+          textClass: string;
+          badgeBgClass: string;
+          badgeTextClass: string;
+          badgeIconClass: string;
+          maskLeft: string;
+          maskRight: string;
+          dotClass: string;
+          statusTextClass: string;
+        }> = {
+          emerald: {
+            bgClass: 'bg-emerald-950',
+            borderClass: 'border-emerald-500',
+            textClass: 'text-emerald-300 font-extrabold',
+            badgeBgClass: 'bg-emerald-900/90 border border-emerald-400/80',
+            badgeTextClass: 'text-emerald-100 font-bold',
+            badgeIconClass: 'text-emerald-300',
+            maskLeft: 'bg-gradient-to-r from-emerald-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-emerald-950 to-transparent',
+            dotClass: 'bg-emerald-400',
+            statusTextClass: 'text-emerald-300'
+          },
+          gold: {
+            bgClass: 'bg-amber-950',
+            borderClass: 'border-amber-500',
+            textClass: 'text-amber-300 font-extrabold',
+            badgeBgClass: 'bg-amber-900/90 border border-amber-400/80',
+            badgeTextClass: 'text-amber-100 font-bold',
+            badgeIconClass: 'text-amber-300',
+            maskLeft: 'bg-gradient-to-r from-amber-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-amber-950 to-transparent',
+            dotClass: 'bg-amber-400',
+            statusTextClass: 'text-amber-300'
+          },
+          merah_putih: {
+            bgClass: 'bg-rose-950',
+            borderClass: 'border-rose-500',
+            textClass: 'text-white font-black',
+            badgeBgClass: 'bg-rose-800 border border-rose-300',
+            badgeTextClass: 'text-white font-bold',
+            badgeIconClass: 'text-white',
+            maskLeft: 'bg-gradient-to-r from-rose-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-rose-950 to-transparent',
+            dotClass: 'bg-rose-400',
+            statusTextClass: 'text-rose-200'
+          },
+          cyber_blue: {
+            bgClass: 'bg-sky-950',
+            borderClass: 'border-sky-500',
+            textClass: 'text-sky-300 font-extrabold',
+            badgeBgClass: 'bg-sky-900/90 border border-sky-400/80',
+            badgeTextClass: 'text-sky-100 font-bold',
+            badgeIconClass: 'text-sky-300',
+            maskLeft: 'bg-gradient-to-r from-sky-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-sky-950 to-transparent',
+            dotClass: 'bg-sky-400',
+            statusTextClass: 'text-sky-300'
+          },
+          royal_purple: {
+            bgClass: 'bg-purple-950',
+            borderClass: 'border-purple-500',
+            textClass: 'text-purple-300 font-extrabold',
+            badgeBgClass: 'bg-purple-900/90 border border-purple-400/80',
+            badgeTextClass: 'text-purple-100 font-bold',
+            badgeIconClass: 'text-purple-300',
+            maskLeft: 'bg-gradient-to-r from-purple-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-purple-950 to-transparent',
+            dotClass: 'bg-purple-400',
+            statusTextClass: 'text-purple-300'
+          },
+          classic_dark: {
+            bgClass: 'bg-zinc-950',
+            borderClass: 'border-zinc-700',
+            textClass: 'text-zinc-100 font-extrabold',
+            badgeBgClass: 'bg-zinc-800/90 border border-zinc-600/80',
+            badgeTextClass: 'text-zinc-100 font-bold',
+            badgeIconClass: 'text-zinc-200',
+            maskLeft: 'bg-gradient-to-r from-zinc-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-zinc-950 to-transparent',
+            dotClass: 'bg-zinc-300',
+            statusTextClass: 'text-zinc-300'
+          },
+          teal_vokasi: {
+            bgClass: 'bg-teal-950',
+            borderClass: 'border-teal-500',
+            textClass: 'text-teal-300 font-extrabold',
+            badgeBgClass: 'bg-teal-900/90 border border-teal-400/80',
+            badgeTextClass: 'text-teal-100 font-bold',
+            badgeIconClass: 'text-teal-300',
+            maskLeft: 'bg-gradient-to-r from-teal-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-teal-950 to-transparent',
+            dotClass: 'bg-teal-400',
+            statusTextClass: 'text-teal-300'
+          },
+          indigo_cendekia: {
+            bgClass: 'bg-indigo-950',
+            borderClass: 'border-indigo-500',
+            textClass: 'text-indigo-300 font-extrabold',
+            badgeBgClass: 'bg-indigo-900/90 border border-indigo-400/80',
+            badgeTextClass: 'text-indigo-100 font-bold',
+            badgeIconClass: 'text-indigo-300',
+            maskLeft: 'bg-gradient-to-r from-indigo-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-indigo-950 to-transparent',
+            dotClass: 'bg-indigo-400',
+            statusTextClass: 'text-indigo-300'
+          },
+          amber_disiplin: {
+            bgClass: 'bg-amber-950',
+            borderClass: 'border-amber-600',
+            textClass: 'text-amber-400 font-extrabold',
+            badgeBgClass: 'bg-amber-900/90 border border-amber-500/80',
+            badgeTextClass: 'text-amber-100 font-bold',
+            badgeIconClass: 'text-amber-300',
+            maskLeft: 'bg-gradient-to-r from-amber-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-amber-950 to-transparent',
+            dotClass: 'bg-amber-400',
+            statusTextClass: 'text-amber-300'
+          },
+          rose_prestasi: {
+            bgClass: 'bg-rose-950',
+            borderClass: 'border-rose-500',
+            textClass: 'text-rose-300 font-extrabold',
+            badgeBgClass: 'bg-rose-900/90 border border-rose-400/80',
+            badgeTextClass: 'text-rose-100 font-bold',
+            badgeIconClass: 'text-rose-300',
+            maskLeft: 'bg-gradient-to-r from-rose-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-rose-950 to-transparent',
+            dotClass: 'bg-rose-400',
+            statusTextClass: 'text-rose-300'
+          },
+          slate_minimal: {
+            bgClass: 'bg-slate-900',
+            borderClass: 'border-slate-600',
+            textClass: 'text-slate-200 font-extrabold',
+            badgeBgClass: 'bg-slate-800/90 border border-slate-500/80',
+            badgeTextClass: 'text-slate-100 font-bold',
+            badgeIconClass: 'text-slate-300',
+            maskLeft: 'bg-gradient-to-r from-slate-900 to-transparent',
+            maskRight: 'bg-gradient-to-l from-slate-900 to-transparent',
+            dotClass: 'bg-slate-400',
+            statusTextClass: 'text-slate-300'
+          },
+          cyan_presisi: {
+            bgClass: 'bg-cyan-950',
+            borderClass: 'border-cyan-500',
+            textClass: 'text-cyan-300 font-extrabold',
+            badgeBgClass: 'bg-cyan-900/90 border border-cyan-400/80',
+            badgeTextClass: 'text-cyan-100 font-bold',
+            badgeIconClass: 'text-cyan-300',
+            maskLeft: 'bg-gradient-to-r from-cyan-950 to-transparent',
+            maskRight: 'bg-gradient-to-l from-cyan-950 to-transparent',
+            dotClass: 'bg-cyan-400',
+            statusTextClass: 'text-cyan-300'
+          }
+        };
+
+        // Determine active theme styling
+        const selectedThemeKey = currentSchedule.marqueeTheme || 'emerald';
+        const isAutoTheme = selectedThemeKey === 'auto';
+
+        let activeStyle = STATIC_THEME_MAP[selectedThemeKey] || STATIC_THEME_MAP.emerald;
+
+        // If and only if user explicitly selects 'auto', adapt to session state
+        if (isAutoTheme) {
+          if (isKioskClosed) {
+            activeStyle = STATIC_THEME_MAP.amber_disiplin;
+          } else if (isCheckoutSession) {
+            activeStyle = STATIC_THEME_MAP.cyber_blue;
+          } else {
+            activeStyle = STATIC_THEME_MAP.emerald;
+          }
+        }
+
         const displayMode = currentSchedule.marqueeDisplayMode || 'marquee_scroll';
         const isCentered = displayMode === 'center_pulse' || displayMode === 'center_static';
         const isPulsing = displayMode === 'center_pulse';
@@ -2597,19 +2720,27 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
           ? 'text-lg sm:text-xl lg:text-2xl font-black'
           : 'text-sm sm:text-base lg:text-lg font-extrabold';
 
-        const badgeIcon = currentSchedule.marqueeBadgeIcon || (isCheckoutSession ? <LogOut className="w-3.5 h-3.5" /> : <Megaphone className="w-3.5 h-3.5" />);
+        const badgeIcon = currentSchedule.marqueeBadgeIcon 
+          ? <span className="text-sm leading-none">{currentSchedule.marqueeBadgeIcon}</span>
+          : (isCheckoutSession ? <LogOut className="w-3.5 h-3.5" /> : <Megaphone className="w-3.5 h-3.5" />);
         const badgeText = currentSchedule.marqueeBadgeText || (isCheckoutSession ? 'SESI PULANG' : 'PENGUMUMAN');
         const announcementText = isCheckoutSession
           ? (currentSchedule.announcementTextExit || currentSchedule.announcementText || `Selamat Pulang Siswa-Siswi & Guru ${currentSchedule.schoolName || 'SMK Ekonomika Depok'}! Hati-hati di perjalanan pulang.`)
           : (currentSchedule.announcementTextEntry || currentSchedule.announcementText || `Selamat Datang di ${currentSchedule.schoolName || 'SMK Ekonomika Depok'}! Awali hari dengan disiplin & pindai kartu RFID.`);
 
+        // Always prioritize the active theme styling - no hardcoded class overrides!
+        const tickerTextColor = activeStyle.textClass;
+        const tickerBadgeBg = activeStyle.badgeBgClass;
+        const tickerBadgeText = activeStyle.badgeTextClass;
+        const tickerBadgeIcon = activeStyle.badgeIconClass;
+
         return (
-          <div className={`${themeConfig.bgClass} border ${themeConfig.borderClass} ${themeConfig.accentGlowClass} rounded-lg h-12 sm:h-13 flex items-center px-3 sm:px-4 overflow-hidden shadow-sm shrink-0 w-full relative transition-all duration-300`}>
+          <div className={`${activeStyle.bgClass} border-2 ${activeStyle.borderClass} rounded-lg h-12 sm:h-13 flex items-center px-3 sm:px-4 overflow-hidden shadow-sm shrink-0 w-full relative transition-all duration-300`}>
             
             {/* Badge Indicator */}
-            <div className={`flex items-center gap-1.5 ${themeConfig.badgeBgClass} px-2.5 sm:px-3 py-1 sm:py-1 rounded text-xs font-semibold shrink-0 shadow-xs z-10 mr-3 select-none`}>
-              <span className="text-sm leading-none flex items-center justify-center">{badgeIcon}</span>
-              <span className={`uppercase tracking-wider text-[10px] sm:text-xs ${themeConfig.badgeTextClass} font-bold hidden xs:inline`}>
+            <div className={`flex items-center gap-1.5 ${tickerBadgeBg} px-2.5 sm:px-3 py-1 rounded text-xs font-semibold shrink-0 shadow-xs z-10 mr-3 select-none`}>
+              <span className={`text-sm leading-none flex items-center justify-center ${tickerBadgeIcon}`}>{badgeIcon}</span>
+              <span className={`uppercase tracking-wider text-[10px] sm:text-xs ${tickerBadgeText} hidden xs:inline`}>
                 {badgeText}
               </span>
             </div>
@@ -2618,7 +2749,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             {isCentered ? (
               <div className="flex-1 flex items-center justify-center text-center overflow-hidden px-2">
                 <div className={`flex items-center justify-center gap-2 max-w-full ${isPulsing ? 'animate-pulse-glow' : ''}`}>
-                  <span className={`${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide truncate block`}>
+                  <span className={`${fontSizeClass} ${tickerTextColor} uppercase tracking-wide truncate block`}>
                     {announcementText}
                   </span>
                 </div>
@@ -2627,27 +2758,28 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
               /* Mode 2: Continuous Marquee Scrolling with Smooth Edge Fading Masks */
               <div className="overflow-hidden whitespace-nowrap flex-1 flex items-center relative">
                 {/* Left gradient mask */}
-                <div className="absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-[#18181b] to-transparent z-10 pointer-events-none" />
+                <div className={`absolute left-0 top-0 bottom-0 w-8 ${activeStyle.maskLeft} z-10 pointer-events-none`} />
                 
                 <div className={`${speedClass} gap-12 flex items-center`}>
-                  <span className={`shrink-0 ${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide`}>
+                  <span className={`shrink-0 ${fontSizeClass} ${tickerTextColor} uppercase tracking-wide`}>
                     {announcementText} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
                   </span>
-                  <span className={`shrink-0 ${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide`}>
+                  <span className={`shrink-0 ${fontSizeClass} ${tickerTextColor} uppercase tracking-wide`}>
                     {announcementText} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
                   </span>
                 </div>
 
                 {/* Right gradient mask */}
-                <div className="absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-[#18181b] to-transparent z-10 pointer-events-none" />
+                <div className={`absolute right-0 top-0 bottom-0 w-8 ${activeStyle.maskRight} z-10 pointer-events-none`} />
               </div>
             )}
 
             <div className="hidden md:flex items-center gap-1.5 ml-3 shrink-0 z-10">
-              <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400" />
-              <span className="text-[10px] font-mono font-bold uppercase text-zinc-400 tracking-wider">LIVE</span>
+              <span className={`w-1.5 h-1.5 rounded-full ${activeStyle.dotClass}`} />
+              <span className={`text-[10px] font-mono font-bold uppercase ${activeStyle.statusTextClass} tracking-wider`}>
+                {isKioskClosed ? 'STANDBY' : 'LIVE'}
+              </span>
             </div>
-
           </div>
         );
       })()}

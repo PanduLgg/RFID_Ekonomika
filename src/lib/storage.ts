@@ -327,7 +327,7 @@ export class AttendanceStorage {
         if (docSnap.exists()) {
           const cloudSchedule = docSnap.data() as SchoolSchedule;
           localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(cloudSchedule));
-          this.broadcastSync('SCHEDULE_UPDATED');
+          this.broadcastSync('SCHEDULE_UPDATED', cloudSchedule);
         } else if (!hasSyncedScheduleOnce) {
           hasSyncedScheduleOnce = true;
           const localSchedule = this.getSchedule();
@@ -702,7 +702,7 @@ export class AttendanceStorage {
           } else if (item.entity === 'SYSTEM_USER') {
             await setDoc(doc(db, 'system_users', item.id), sanitizeForFirestore(item.payload));
           } else if (item.entity === 'SCHEDULE') {
-            await setDoc(doc(db, 'settings', 'school_schedule'), sanitizeForFirestore(item.payload));
+            await setDoc(doc(db, 'settings', 'school_schedule'), sanitizeForFirestore(item.payload), { merge: true });
           } else if (item.entity === 'ALUMNI') {
             const list = Array.isArray(item.payload) ? item.payload : [];
             await setDoc(doc(db, 'settings', 'alumni_data'), {
@@ -926,7 +926,7 @@ export class AttendanceStorage {
     }
 
     try {
-      await setDoc(doc(db, 'settings', 'school_schedule'), sanitizeForFirestore(schedule));
+      await setDoc(doc(db, 'settings', 'school_schedule'), sanitizeForFirestore(schedule), { merge: true });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'settings/school_schedule');
       this.addToSyncQueue({
@@ -2681,6 +2681,10 @@ export class AttendanceStorage {
       parsed.cooldownSeconds = effectiveCooldown;
       parsed.antiSpamCooldownSeconds = effectiveCooldown;
       parsed.deviceSecretPin = parsed.deviceSecretPin || '789012';
+      parsed.marqueeTheme = parsed.marqueeTheme || 'emerald';
+      parsed.marqueeDisplayMode = parsed.marqueeDisplayMode || 'marquee_scroll';
+      parsed.marqueeSpeed = parsed.marqueeSpeed || 'normal';
+      parsed.marqueeFontSize = parsed.marqueeFontSize || 'base';
       return parsed;
     } catch {
       return initialSchedule;
@@ -2697,7 +2701,7 @@ export class AttendanceStorage {
       deviceSecretPin: schedule.deviceSecretPin?.trim() || '789012'
     };
     localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalizedSchedule));
-    this.broadcastSync('SCHEDULE_UPDATED');
+    this.broadcastSync('SCHEDULE_UPDATED', normalizedSchedule);
     this.syncScheduleToCloud(normalizedSchedule);
   }
 
@@ -3969,8 +3973,14 @@ export class AttendanceStorage {
     const frontGateCount = todayRecords.filter(r => r.gateLocation === 'pintu_depan').length;
     const backGateCount = todayRecords.filter(r => r.gateLocation === 'pintu_belakang').length;
 
+    const recordedStudentIds = new Set<string>();
+    todayRecords.forEach(r => {
+      const id = r.studentId || r.rfidUid;
+      if (id) recordedStudentIds.add(id);
+    });
+
     const totalStudents = students.length;
-    const totalAlpha = Math.max(0, totalStudents - totalPresentToday);
+    const totalAlpha = Math.max(0, totalStudents - recordedStudentIds.size);
 
     return {
       totalStudents,
@@ -5366,9 +5376,9 @@ export class AttendanceStorage {
           dailyStatus[day] = {
             attended: true,
             status: entryRec?.status || 'TEPAT_WAKTU',
-            checkInTime: entryRec?.timeFormatted,
-            checkOutTime: exitRec?.timeFormatted,
-            lateMinutes: entryRec?.lateMinutes
+            checkInTime: entryRec?.timeFormatted || '',
+            checkOutTime: exitRec?.timeFormatted || '',
+            lateMinutes: typeof entryRec?.lateMinutes === 'number' ? entryRec.lateMinutes : 0
           };
         } else {
           if (isSchoolDay && isPastOrToday) {
@@ -5386,7 +5396,7 @@ export class AttendanceStorage {
         nip: teacher.nip || '-',
         position: teacher.position || 'Guru',
         gender: teacher.gender || 'L',
-        phone: teacher.phone,
+        phone: teacher.phone || '',
         dailyStatus,
         totalPresent,
         totalAbsent,

@@ -1,4 +1,4 @@
-import { MarqueeDisplayMode, MarqueeTheme, MarqueeSpeed, MarqueeFontSize } from '../types';
+import { MarqueeDisplayMode, MarqueeTheme, MarqueeSpeed, MarqueeFontSize, KioskClockAccent } from '../types';
 
 export interface HolidayPreset {
  id: string;
@@ -453,148 +453,268 @@ export const MARQUEE_THEMES_CONFIG: Record<
  previewGradient: string;
  }
 > = {
+ auto: {
+ name: 'Otomatis Ikuti Sesi (Masuk/Pulang/Standby)',
+ shortName: 'Otomatis Sesi',
+ description: 'Warna dinamis: Hijau saat Sesi Masuk, Biru saat Sesi Pulang, dan Amber saat Standby.',
+ bgClass: 'bg-emerald-950',
+ borderClass: 'border-emerald-500',
+ textClass: 'text-emerald-300 font-extrabold',
+ badgeBgClass: 'bg-emerald-900/90 border border-emerald-400 text-emerald-100',
+ badgeTextClass: 'text-emerald-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-gradient-to-r from-emerald-900 via-sky-900 to-amber-900 border border-emerald-500/50'
+ },
  gold: {
  name: 'Emas Mewah (Gold Luxury)',
  shortName: 'Emas Luxury',
  description: 'Latar gelap pekat dengan teks emas bercahaya, sangat elegan untuk hari besar & penghargaan.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-amber-500/30',
- textClass: 'text-amber-300 font-semibold',
- badgeBgClass: 'bg-amber-500/20 border border-amber-500/40 text-amber-300',
- badgeTextClass: 'text-amber-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-amber-950/60 border border-amber-500/40'
+ bgClass: 'bg-amber-950',
+ borderClass: 'border-amber-500',
+ textClass: 'text-amber-300 font-extrabold',
+ badgeBgClass: 'bg-amber-900/90 border border-amber-400/80 text-amber-100',
+ badgeTextClass: 'text-amber-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-amber-950 border border-amber-500'
  },
  emerald: {
  name: 'Hijau Ramadhan & Islami (Emerald Green)',
  shortName: 'Emerald Islami',
  description: 'Warna hijau zamrud menyejukkan dengan aksen mint, sangat cocok untuk Ramadhan & Idul Fitri.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-emerald-500/30',
- textClass: 'text-emerald-300 font-semibold',
- badgeBgClass: 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300',
- badgeTextClass: 'text-emerald-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-emerald-950/60 border border-emerald-500/40'
+ bgClass: 'bg-emerald-950',
+ borderClass: 'border-emerald-500',
+ textClass: 'text-emerald-300 font-extrabold',
+ badgeBgClass: 'bg-emerald-900/90 border border-emerald-400/80 text-emerald-100',
+ badgeTextClass: 'text-emerald-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-emerald-950 border border-emerald-500'
  },
  teal_vokasi: {
  name: 'Teal Vokasi & Industri',
  shortName: 'Teal Vokasi',
  description: 'Warna teal sejuk mencerminkan kejuruan, keterampilan vokasi, dan profesionalitas.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-teal-500/30',
- textClass: 'text-teal-300 font-semibold',
- badgeBgClass: 'bg-teal-500/20 border border-teal-500/40 text-teal-300',
- badgeTextClass: 'text-teal-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-teal-950/60 border border-teal-500/40'
+ bgClass: 'bg-teal-950',
+ borderClass: 'border-teal-500',
+ textClass: 'text-teal-300 font-extrabold',
+ badgeBgClass: 'bg-teal-900/90 border border-teal-400/80 text-teal-100',
+ badgeTextClass: 'text-teal-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-teal-950 border border-teal-500'
  },
  indigo_cendekia: {
  name: 'Indigo Cendekia & Riset',
  shortName: 'Indigo Cendekia',
  description: 'Nuansa biru indigo mendalam melambangkan integritas, kecerdasan akademik, dan riset.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-indigo-500/30',
- textClass: 'text-indigo-300 font-semibold',
- badgeBgClass: 'bg-indigo-500/20 border border-indigo-500/40 text-indigo-300',
- badgeTextClass: 'text-indigo-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-indigo-950/60 border border-indigo-500/40'
+ bgClass: 'bg-indigo-950',
+ borderClass: 'border-indigo-500',
+ textClass: 'text-indigo-300 font-extrabold',
+ badgeBgClass: 'bg-indigo-900/90 border border-indigo-400/80 text-indigo-100',
+ badgeTextClass: 'text-indigo-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-indigo-950 border border-indigo-500'
  },
  amber_disiplin: {
  name: 'Amber Disiplin & Ketertiban',
  shortName: 'Amber Disiplin',
  description: 'Warna amber terarah untuk himbauan ketertiban, kedisiplinan, dan motivasi.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-amber-600/30',
- textClass: 'text-amber-400 font-semibold',
- badgeBgClass: 'bg-amber-600/20 border border-amber-600/40 text-amber-300',
- badgeTextClass: 'text-amber-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-amber-950/60 border border-amber-600/40'
+ bgClass: 'bg-amber-950',
+ borderClass: 'border-amber-600',
+ textClass: 'text-amber-400 font-extrabold',
+ badgeBgClass: 'bg-amber-900/90 border border-amber-500/80 text-amber-100',
+ badgeTextClass: 'text-amber-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-amber-950 border border-amber-600'
  },
  rose_prestasi: {
  name: 'Rose Prestasi & Kreasi',
  shortName: 'Rose Prestasi',
  description: 'Aksen rose hangat untuk pekan seni, pentas apresiasi, dan kebersamaan OSIS.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-rose-500/30',
- textClass: 'text-rose-300 font-semibold',
- badgeBgClass: 'bg-rose-500/20 border border-rose-500/40 text-rose-300',
- badgeTextClass: 'text-rose-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-rose-950/60 border border-rose-500/40'
+ bgClass: 'bg-rose-950',
+ borderClass: 'border-rose-500',
+ textClass: 'text-rose-300 font-extrabold',
+ badgeBgClass: 'bg-rose-900/90 border border-rose-400/80 text-rose-100',
+ badgeTextClass: 'text-rose-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-rose-950 border border-rose-500'
  },
  cyber_blue: {
  name: 'Cyber Blue & Akademik (Biru Modern)',
  shortName: 'Cyber Blue',
  description: 'Warna biru neon fokus dan cerdas, ideal untuk pekan ujian dan ANBK.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-sky-500/30',
- textClass: 'text-sky-300 font-semibold',
- badgeBgClass: 'bg-sky-500/20 border border-sky-500/40 text-sky-300',
- badgeTextClass: 'text-sky-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-sky-950/60 border border-sky-500/40'
+ bgClass: 'bg-sky-950',
+ borderClass: 'border-sky-500',
+ textClass: 'text-sky-300 font-extrabold',
+ badgeBgClass: 'bg-sky-900/90 border border-sky-400/80 text-sky-100',
+ badgeTextClass: 'text-sky-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-sky-950 border border-sky-500'
  },
  cyan_presisi: {
  name: 'Cyan Presisi & RFID',
  shortName: 'Cyan Presisi',
  description: 'Nuansa cyan tajam dan berteknologi tinggi untuk verifikasi presensi gerbang.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-cyan-500/30',
- textClass: 'text-cyan-300 font-semibold',
- badgeBgClass: 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300',
- badgeTextClass: 'text-cyan-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-cyan-950/60 border border-cyan-500/40'
+ bgClass: 'bg-cyan-950',
+ borderClass: 'border-cyan-500',
+ textClass: 'text-cyan-300 font-extrabold',
+ badgeBgClass: 'bg-cyan-900/90 border border-cyan-400/80 text-cyan-100',
+ badgeTextClass: 'text-cyan-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-cyan-950 border border-cyan-500'
  },
  royal_purple: {
  name: 'Ungu Prestasi & Dies Natalis (Royal Purple)',
  shortName: 'Royal Purple',
  description: 'Perpaduan ungu mewah untuk perayaan prestasi, wisuda, dan dies natalis.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-purple-500/30',
- textClass: 'text-purple-300 font-semibold',
- badgeBgClass: 'bg-purple-500/20 border border-purple-500/40 text-purple-300',
- badgeTextClass: 'text-purple-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-purple-950/60 border border-purple-500/40'
+ bgClass: 'bg-purple-950',
+ borderClass: 'border-purple-500',
+ textClass: 'text-purple-300 font-extrabold',
+ badgeBgClass: 'bg-purple-900/90 border border-purple-400/80 text-purple-100',
+ badgeTextClass: 'text-purple-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-purple-950 border border-purple-500'
  },
  merah_putih: {
  name: 'Merah Putih Kemerdekaan (Patriotik RI)',
  shortName: 'Merah Putih RI',
  description: 'Nuansa merah membara dan putih bersih untuk HUT RI, Hari Pahlawan, dan Sumpah Pemuda.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-rose-500/30',
- textClass: 'text-rose-200 font-semibold',
- badgeBgClass: 'bg-rose-500/20 border border-rose-500/40 text-rose-300',
- badgeTextClass: 'text-rose-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-rose-950/60 border border-rose-500/40'
+ bgClass: 'bg-rose-950',
+ borderClass: 'border-rose-500',
+ textClass: 'text-white font-black',
+ badgeBgClass: 'bg-rose-800 border border-rose-300 text-white',
+ badgeTextClass: 'text-white font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-rose-950 border border-rose-500'
  },
  slate_minimal: {
  name: 'Slate Minimalis (Modern Slate)',
  shortName: 'Slate Minimal',
  description: 'Aksen abu-abu slate seimbang untuk suasana operasional sekolah yang tenang.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-slate-700/50',
- textClass: 'text-slate-300 font-semibold',
- badgeBgClass: 'bg-slate-800 border border-slate-700 text-slate-300',
- badgeTextClass: 'text-slate-300',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-slate-900 border border-slate-700'
+ bgClass: 'bg-slate-900',
+ borderClass: 'border-slate-600',
+ textClass: 'text-slate-200 font-extrabold',
+ badgeBgClass: 'bg-slate-800/90 border border-slate-500/80 text-slate-100',
+ badgeTextClass: 'text-slate-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-slate-900 border border-slate-600'
  },
  classic_dark: {
  name: 'Monokrom Kontras Tinggi (Classic Dark)',
  shortName: 'Classic Dark',
  description: 'Gaya monokrom bersih dengan kontras maksimal dan keterbacaan tinggi di segala pencahayaan.',
- bgClass: 'bg-[#18181b]',
- borderClass: 'border-zinc-800',
- textClass: 'text-zinc-200 font-semibold',
- badgeBgClass: 'bg-zinc-800 border border-zinc-700 text-zinc-200',
- badgeTextClass: 'text-zinc-200',
- accentGlowClass: 'shadow-xs',
- previewGradient: 'bg-zinc-900 border border-zinc-700'
+ bgClass: 'bg-zinc-950',
+ borderClass: 'border-zinc-700',
+ textClass: 'text-zinc-100 font-extrabold',
+ badgeBgClass: 'bg-zinc-800/90 border border-zinc-600/80 text-zinc-100',
+ badgeTextClass: 'text-zinc-100 font-bold',
+ accentGlowClass: 'shadow-sm',
+ previewGradient: 'bg-zinc-950 border border-zinc-700'
  }
+};
+
+export interface KioskClockAccentConfig {
+  id: KioskClockAccent;
+  name: string;
+  dotColor: string;
+  textColor: string;
+  secTextColor: string;
+  colonColor: string;
+  chamberClass: string;
+  secChamberClass: string;
+  previewBg: string;
+  borderClass: string;
+  description: string;
+}
+
+export const KIOSK_CLOCK_ACCENTS_CONFIG: Record<KioskClockAccent, KioskClockAccentConfig> = {
+  emerald: {
+    id: 'emerald',
+    name: 'Hijau Zamrud (Emerald)',
+    dotColor: 'bg-emerald-600',
+    textColor: 'text-emerald-700',
+    secTextColor: 'text-emerald-800',
+    colonColor: 'text-emerald-600/80',
+    chamberClass: 'bg-white border-2 border-emerald-600/35 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    secChamberClass: 'bg-emerald-50 border-2 border-emerald-600/40 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    previewBg: 'bg-emerald-50',
+    borderClass: 'border-emerald-500',
+    description: 'Standar daylight hijau zamrud, sejuk dan tajam di bawah sinar terang.'
+  },
+  sapphire: {
+    id: 'sapphire',
+    name: 'Biru Samudra (Sapphire)',
+    dotColor: 'bg-sky-600',
+    textColor: 'text-sky-800',
+    secTextColor: 'text-sky-900',
+    colonColor: 'text-sky-600/80',
+    chamberClass: 'bg-white border-2 border-sky-600/35 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    secChamberClass: 'bg-sky-50 border-2 border-sky-600/40 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    previewBg: 'bg-sky-50',
+    borderClass: 'border-sky-500',
+    description: 'Nuansa biru cerah profesional dengan kontras teks pekat.'
+  },
+  amber: {
+    id: 'amber',
+    name: 'Kuning Amber (Sunset Gold)',
+    dotColor: 'bg-amber-600',
+    textColor: 'text-amber-800',
+    secTextColor: 'text-amber-900',
+    colonColor: 'text-amber-600/80',
+    chamberClass: 'bg-white border-2 border-amber-600/35 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    secChamberClass: 'bg-amber-50 border-2 border-amber-600/40 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    previewBg: 'bg-amber-50',
+    borderClass: 'border-amber-500',
+    description: 'Kuning keemasan hangat dan tegas, mencolok tanpa menyilaukan.'
+  },
+  ruby: {
+    id: 'ruby',
+    name: 'Merah Delima (Crimson Ruby)',
+    dotColor: 'bg-rose-600',
+    textColor: 'text-rose-800',
+    secTextColor: 'text-rose-900',
+    colonColor: 'text-rose-600/80',
+    chamberClass: 'bg-white border-2 border-rose-600/35 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    secChamberClass: 'bg-rose-50 border-2 border-rose-600/40 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    previewBg: 'bg-rose-50',
+    borderClass: 'border-rose-500',
+    description: 'Merah ruby kuat dan berani untuk penegasan kedisiplinan tinggi.'
+  },
+  cyan: {
+    id: 'cyan',
+    name: 'Sian Teknologi (Cyber Cyan)',
+    dotColor: 'bg-cyan-600',
+    textColor: 'text-cyan-800',
+    secTextColor: 'text-cyan-900',
+    colonColor: 'text-cyan-600/80',
+    chamberClass: 'bg-white border-2 border-cyan-600/35 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    secChamberClass: 'bg-cyan-50 border-2 border-cyan-600/40 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    previewBg: 'bg-cyan-50',
+    borderClass: 'border-cyan-500',
+    description: 'Sian digital presisi berteknologi tinggi dengan ketajaman tinggi.'
+  },
+  violet: {
+    id: 'violet',
+    name: 'Ungu Prestasi (Royal Violet)',
+    dotColor: 'bg-purple-600',
+    textColor: 'text-purple-800',
+    secTextColor: 'text-purple-900',
+    colonColor: 'text-purple-600/80',
+    chamberClass: 'bg-white border-2 border-purple-600/35 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    secChamberClass: 'bg-purple-50 border-2 border-purple-600/40 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    previewBg: 'bg-purple-50',
+    borderClass: 'border-purple-500',
+    description: 'Ungu elegan dan resmi untuk perayaan prestasi dan agenda akademik.'
+  },
+  slate: {
+    id: 'slate',
+    name: 'Monokrom Netral (Charcoal Slate)',
+    dotColor: 'bg-slate-700',
+    textColor: 'text-slate-900',
+    secTextColor: 'text-slate-900',
+    colonColor: 'text-slate-500',
+    chamberClass: 'bg-white border-2 border-slate-300 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    secChamberClass: 'bg-slate-100 border-2 border-slate-400 rounded-xl px-2 sm:px-3 py-1 sm:py-2 shadow-xs',
+    previewBg: 'bg-slate-100',
+    borderClass: 'border-slate-400',
+    description: 'Monokrom arang klasik dengan kontras hitam-putih mutlak.'
+  }
 };

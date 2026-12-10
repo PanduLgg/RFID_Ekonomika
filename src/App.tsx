@@ -15,6 +15,7 @@ import { LoginPage } from './components/LoginPage';
 import { DayRolloverModal } from './components/DayRolloverModal';
 import { OfflineSyncModal } from './components/OfflineSyncModal';
 import { OfflineSyncPromptModal } from './components/OfflineSyncPromptModal';
+import { LogoutConfirmModal } from './components/LogoutConfirmModal';
 import { DeviceGatekeeperScreen } from './components/DeviceGatekeeperScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CalendarCheck2, Database, X, ArrowRight, ShieldCheck, WifiOff } from 'lucide-react';
@@ -41,6 +42,7 @@ export default function App() {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
   const [isManualCheckinOpen, setIsManualCheckinOpen] = useState<boolean>(false);
   const [isOfflineModalOpen, setIsOfflineModalOpen] = useState<boolean>(false);
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState<boolean>(false);
   const [pairingStudent, setPairingStudent] = useState<Student | null>(null);
   const [syncSummary, setSyncSummary] = useState(() => AttendanceStorage.getSyncSummary());
 
@@ -116,7 +118,8 @@ export default function App() {
 
     const unsubscribe = AttendanceStorage.subscribeToSync((evt) => {
       if (evt.type === 'SCHEDULE_UPDATED' || evt.type === 'BACKUP_RESTORED') {
-        setSchedule(AttendanceStorage.getSchedule());
+        const newSched = (evt.payload as SchoolSchedule) || AttendanceStorage.getSchedule();
+        setSchedule(newSched);
       }
       if (evt.type === 'DAY_CHANGED' || evt.type === 'DEVICE_AUTH_CHANGED') {
         setIsDeviceAuthorized(AttendanceStorage.isDeviceVerifiedToday());
@@ -285,10 +288,15 @@ export default function App() {
     navigate('/dashboard');
   };
 
-  const handleLogout = () => {
+  const handleRequestLogout = () => {
+    setIsLogoutModalOpen(true);
+  };
+
+  const handleConfirmLogout = () => {
     AttendanceStorage.logoutCurrentUser();
     setCurrentUser(null);
     setCurrentRole('kiosk');
+    setIsLogoutModalOpen(false);
     navigate('/login');
   };
 
@@ -302,7 +310,7 @@ export default function App() {
           setCurrentRole={handleRoleChangeRequest}
           currentUser={currentUser}
           onOpenLoginModal={() => navigate('/login')}
-          onLogout={handleLogout}
+          onLogout={handleRequestLogout}
           selectedGate={selectedGate}
           setSelectedGate={setSelectedGate}
           onOpenManualCheckin={() => setIsManualCheckinOpen(true)}
@@ -380,7 +388,7 @@ export default function App() {
                       setIsMuted={setIsMuted}
                       onOpenLogin={() => navigate('/login')}
                       currentUser={currentUser}
-                      onLogout={handleLogout}
+                      onLogout={handleRequestLogout}
                       onOpenDashboard={() => navigate('/dashboard')}
                     />
                   </div>
@@ -421,7 +429,7 @@ export default function App() {
                           onOpenCardPairing={(std) => setPairingStudent(std)}
                           onOpenKioskMode={() => navigate('/kiosk')}
                           currentUser={currentUser}
-                          onLogout={handleLogout}
+                          onLogout={handleRequestLogout}
                           onOpenManualCheckin={() => setIsManualCheckinOpen(true)}
                           onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
                           isMuted={isMuted}
@@ -433,7 +441,7 @@ export default function App() {
                         <GuruPiketDashboard
                           schedule={schedule}
                           currentUser={currentUser}
-                          onLogout={handleLogout}
+                          onLogout={handleRequestLogout}
                           onOpenManualCheckin={() => setIsManualCheckinOpen(true)}
                           onOpenKioskMode={() => navigate('/kiosk')}
                           onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
@@ -570,6 +578,16 @@ export default function App() {
         onSyncCompleted={() => {
           setSchedule(AttendanceStorage.getSchedule());
         }}
+      />
+
+      {/* Logout Confirmation Dialog for All Users */}
+      <LogoutConfirmModal
+        isOpen={isLogoutModalOpen}
+        onClose={() => setIsLogoutModalOpen(false)}
+        onConfirm={handleConfirmLogout}
+        userName={currentUser?.name}
+        userRole={currentUser?.role}
+        pendingOfflineCount={syncSummary.pendingQueueCount}
       />
 
     </div>
