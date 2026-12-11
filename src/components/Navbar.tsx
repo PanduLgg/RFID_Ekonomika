@@ -115,10 +115,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               <SchoolLogo size="xs" variant="full" />
             </div>
             <div className="min-w-0 flex flex-col justify-center">
-              <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white tracking-tight uppercase leading-tight select-none truncate">
+              <span className="font-bold text-sm sm:text-lg text-slate-900 dark:text-white tracking-tight uppercase leading-tight select-none truncate max-w-[190px] sm:max-w-none">
                 {schoolName}
               </span>
-              <span className="text-[9px] sm:text-[10px] font-medium text-slate-500 dark:text-slate-400 tracking-wide uppercase leading-tight select-none mt-0.5 truncate">
+              <span className="text-[9px] sm:text-[10px] font-medium text-slate-500 dark:text-slate-400 tracking-wide uppercase leading-tight select-none mt-0.5 truncate hidden md:inline-flex">
                 Smart RFID Terminal
               </span>
             </div>

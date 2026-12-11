@@ -215,24 +215,24 @@ export const StudentMonthlyMatrixReport: React.FC<StudentMonthlyMatrixReportProp
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={handleExportExcel}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
             title="Unduh Rekap Matriks Bulanan Format Excel"
           >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Download Excel (.xlsx)</span>
+            <FileSpreadsheet className="w-4 h-4 shrink-0" />
+            <span className="truncate">Download Excel (.xlsx)</span>
           </button>
           <button
             type="button"
             onClick={() => setIsPrintModalOpen(true)}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
             title="Buka Pratinjau & Cetak Dokumen PDF (A4 Landscape)"
           >
-            <Printer className="w-4 h-4" />
-            <span>Cetak / Print PDF</span>
+            <Printer className="w-4 h-4 shrink-0" />
+            <span className="truncate">Cetak / Print PDF</span>
           </button>
         </div>
       </div>
@@ -336,18 +336,18 @@ export const StudentMonthlyMatrixReport: React.FC<StudentMonthlyMatrixReportProp
         </div>
 
         {/* Matrix Table on Screen with Sticky Left Columns */}
-        <div className="overflow-x-auto relative">
-          <table className="w-full border-collapse border border-slate-200 dark:border-slate-800 text-[11px] font-sans">
+        <div className="w-full overflow-x-auto overscroll-x-contain relative">
+          <table className="w-full min-w-max border-collapse border border-slate-200 dark:border-slate-800 text-[11px] font-sans">
             <thead>
               {/* Row 1 Header */}
               <tr className="bg-slate-50 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 font-bold uppercase border-b border-slate-200 dark:border-slate-800">
-                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-2 py-2 text-center w-10 sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-2 py-2 text-center w-10 md:sticky md:left-0 z-20 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                   NO
                 </th>
-                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-2 py-2 text-center w-28 sticky left-10 z-20 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-2 py-2 text-center w-28 md:sticky md:left-10 z-20 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                   NISN
                 </th>
-                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-3 py-2 text-left min-w-[200px] sticky left-38 z-20 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-[2px_0_4px_rgba(0,0,0,0.04)]">
+                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-3 py-2 text-left min-w-[180px] sm:min-w-[200px] whitespace-nowrap md:sticky md:left-38 z-20 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-[2px_0_4px_rgba(0,0,0,0.04)]">
                   NAMA PESERTA DIDIK
                 </th>
                 <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-1.5 py-2 text-center w-10 text-slate-600 dark:text-slate-300">
@@ -406,13 +406,13 @@ export const StudentMonthlyMatrixReport: React.FC<StudentMonthlyMatrixReportProp
                       key={student.id}
                       className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      <td className="border border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center text-slate-400 tabular-nums sticky left-0 z-10 bg-white dark:bg-[#151F32]">
+                      <td className="border border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center text-slate-400 tabular-nums md:sticky md:left-0 z-10 bg-white dark:bg-[#151F32]">
                         {idx + 1}
                       </td>
-                      <td className="border border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center font-mono font-medium text-emerald-600 dark:text-emerald-400 tabular-nums sticky left-10 z-10 bg-white dark:bg-[#151F32]">
+                      <td className="border border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center font-mono font-medium text-emerald-600 dark:text-emerald-400 tabular-nums md:sticky md:left-10 z-10 bg-white dark:bg-[#151F32]">
                         {nisnDisplay}
                       </td>
-                      <td className="border border-slate-200 dark:border-slate-800 px-3 py-1.5 font-semibold text-slate-900 dark:text-white truncate uppercase sticky left-38 z-10 bg-white dark:bg-[#151F32] shadow-[2px_0_4px_rgba(0,0,0,0.04)]">
+                      <td className="border border-slate-200 dark:border-slate-800 px-3 py-1.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap min-w-[180px] uppercase md:sticky md:left-38 z-10 bg-white dark:bg-[#151F32] shadow-[2px_0_4px_rgba(0,0,0,0.04)]">
                         {student.name}
                       </td>
                       <td className="border border-slate-200 dark:border-slate-800 px-1.5 py-1.5 text-center font-bold text-slate-600 dark:text-slate-300">

@@ -2292,11 +2292,11 @@ export const downloadTeacherCsvTemplate = () => {
   document.body.removeChild(link);
 };
 
-// Cetak Laporan Siswa Belum Hadir / Alpa Hari Ini
+// Cetak Laporan Siswa Belum Hadir Hari Ini
 export const printAbsentStudentsReport = (
   students: Student[],
   schoolName: string,
-  title = 'Laporan Siswa Belum Hadir / Alpa Hari Ini',
+  title = 'Laporan Siswa Belum Hadir Hari Ini',
   subtitle?: string
 ) => {
   const printDateStr = formatToDayDate(new Date());
@@ -2309,7 +2309,7 @@ export const printAbsentStudentsReport = (
       <td style="padding: 6px 8px; font-weight: 700; color: #0f172a; border: 1px solid #cbd5e1;">${std.name}</td>
       <td style="padding: 6px 8px; font-weight: 600; border: 1px solid #cbd5e1;">${std.class}</td>
       <td style="padding: 6px 8px; font-family: monospace; font-size: 10px; color: #64748b; border: 1px solid #cbd5e1;">${std.rfidUid || '-'}</td>
-      <td style="padding: 6px 8px; text-align: center; font-weight: 700; color: #dc2626; background-color: #fef2f2; border: 1px solid #cbd5e1;">BELUM PRESENSI / ALPA</td>
+      <td style="padding: 6px 8px; text-align: center; font-weight: 700; color: #dc2626; background-color: #fef2f2; border: 1px solid #cbd5e1;">BELUM PRESENSI</td>
       <td style="padding: 6px 8px; border: 1px solid #cbd5e1;"></td>
     </tr>
   `).join('');
@@ -2365,7 +2365,7 @@ export const printAbsentStudentsReport = (
         <div class="summary-grid">
           <div class="summary-box">
             <div class="val">${students.length}</div>
-            <div class="lbl">Total Siswa Belum Presensi / Alpa Hari Ini</div>
+            <div class="lbl">Total Siswa Belum Presensi Hari Ini</div>
           </div>
           <div class="summary-box" style="background: #f8fafc; border-color: #cbd5e1;">
             <div class="val" style="color: #0f172a;">${printDateStr}</div>
@@ -2387,7 +2387,7 @@ export const printAbsentStudentsReport = (
             </tr>
           </thead>
           <tbody>
-            ${tableRows.length > 0 ? tableRows : '<tr><td colspan="8" style="text-align:center; padding: 20px;">Semua siswa telah melakukan presensi. Tidak ada siswa yang alpa.</td></tr>'}
+            ${tableRows.length > 0 ? tableRows : '<tr><td colspan="8" style="text-align:center; padding: 20px;">Semua siswa telah melakukan presensi. Tidak ada siswa yang belum hadir.</td></tr>'}
           </tbody>
         </table>
 

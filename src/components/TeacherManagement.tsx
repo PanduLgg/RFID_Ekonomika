@@ -554,11 +554,11 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
 
       {/* Teachers Table */}
       <div className="ui-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-700 dark:text-slate-200">
+        <div className="w-full overflow-x-auto overscroll-x-contain">
+          <table className="w-full min-w-[640px] text-left text-xs text-slate-700 dark:text-slate-200">
             <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80 text-[11px]">
               <tr>
-                <th className="p-3 w-10 text-center">
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-10 text-center">
                   <input
                     type="checkbox"
                     checked={selectedTeacherIds.length > 0 && selectedTeacherIds.length === filteredAndSortedTeachers.length}
@@ -567,13 +567,13 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                     aria-label="Pilih semua guru"
                   />
                 </th>
-                <th className="p-3">Foto & Nama Guru / Gelar</th>
-                <th className="p-3">NIP / NUPTK</th>
-                <th className="p-3">Jabatan / Mapel</th>
-                <th className="p-3">Nomor Kartu RFID MIFARE</th>
-                <th className="p-3">L/P</th>
-                <th className="p-3">Kontak / HP</th>
-                <th className="p-3 text-right">Aksi</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Foto & Nama Guru / Gelar</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NIP / NUPTK</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Jabatan / Mapel</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nomor Kartu RFID MIFARE</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">L/P</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kontak / HP</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700/60 font-medium">
@@ -596,7 +596,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                       }`}
                     >
                       {/* Checkbox */}
-                      <td className="p-3 text-center">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -607,7 +607,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                       </td>
 
                       {/* Name & Avatar */}
-                      <td className="p-3">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                         <div className="flex items-center gap-3">
                           <UserAvatar
                             name={teacher.name}
@@ -627,14 +627,14 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                       </td>
 
                       {/* NIP */}
-                      <td className="p-3">
-                        <span className="px-2 py-0.5 rounded-md font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-medium">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
+                        <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-md font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-medium">
                           {teacher.nip || '-'}
                         </span>
                       </td>
 
                       {/* Jabatan / Mapel */}
-                      <td className="p-3">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                         <div className="flex flex-wrap gap-1.5 max-w-[280px]">
                           {(() => {
                             const pos = (teacher.position || 'Guru').trim();
@@ -645,7 +645,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                                 return (
                                   <span
                                     key={pIdx}
-                                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border leading-tight ${
+                                    className={`inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-md text-[11px] font-semibold border leading-tight ${
                                       isRole
                                         ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                                         : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/50'
@@ -657,7 +657,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                               });
                             }
                             return (
-                              <span className="inline-flex items-center px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold leading-normal">
+                              <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold leading-normal">
                                 {pos}
                               </span>
                             );
@@ -666,9 +666,9 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                       </td>
 
                       {/* RFID UID - Clean Slate Monospace (matches student table, never yellow) */}
-                      <td className="p-3">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                         {hasRfid ? (
-                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-medium">
+                          <div className="inline-flex items-center whitespace-nowrap shrink-0 gap-1.5 px-2 py-0.5 rounded-md font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-medium">
                             <CreditCard className="w-3.5 h-3.5 text-slate-400" />
                             <span>{teacher.rfidUid}</span>
                           </div>
@@ -676,33 +676,33 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                           <button
                             type="button"
                             onClick={() => onOpenCardPairing(teacher)}
-                            className="h-8 px-2.5 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 dark:hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                            className="h-8 px-2.5 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 dark:hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 rounded-lg text-xs font-medium inline-flex items-center whitespace-nowrap shrink-0 gap-1.5 transition-colors cursor-pointer"
                             title="Hubungkan Kartu RFID"
                           >
                             <CreditCard className="w-3.5 h-3.5" />
                             <span>Hubungkan Kartu</span>
                           </button>
                         ) : (
-                          <span className="text-slate-400 dark:text-slate-500 italic text-xs">Belum dipasangkan</span>
+                          <span className="text-slate-400 dark:text-slate-500 italic text-xs inline-flex items-center whitespace-nowrap shrink-0">Belum dipasangkan</span>
                         )}
                       </td>
 
                       {/* Gender */}
-                      <td className="p-3 font-semibold">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-semibold">
                         {teacher.gender === 'P' ? (
-                          <span className="text-pink-600 dark:text-pink-400">P</span>
+                          <span className="text-pink-600 dark:text-pink-400 inline-flex items-center whitespace-nowrap shrink-0">P</span>
                         ) : (
-                          <span className="text-slate-600 dark:text-slate-400">L</span>
+                          <span className="text-slate-600 dark:text-slate-400 inline-flex items-center whitespace-nowrap shrink-0">L</span>
                         )}
                       </td>
 
                       {/* Phone */}
-                      <td className="p-3 text-slate-600 dark:text-slate-300 font-mono tabular-nums text-xs">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-slate-600 dark:text-slate-300 font-mono tabular-nums text-xs whitespace-nowrap">
                         {teacher.phone || '-'}
                       </td>
 
                       {/* Actions */}
-                      <td className="p-3 text-right">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => openEditTeacherModal(teacher)}

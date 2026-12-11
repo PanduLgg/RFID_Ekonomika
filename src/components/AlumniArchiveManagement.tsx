@@ -278,20 +278,20 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
 
           {/* Alumni Table */}
           <div className="ui-card overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
+            <div className="w-full overflow-x-auto overscroll-x-contain">
+              <table className="w-full min-w-[640px] text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <tr>
-                    <th className="py-3 px-3 text-center w-12">No</th>
-                    <th className="py-3 px-3">Tahun Kelulusan</th>
-                    <th className="py-3 px-3">NISN</th>
-                    <th className="py-3 px-3">Nama Lengkap</th>
-                    <th className="py-3 px-3">Kelas Terakhir</th>
-                    <th className="py-3 px-3 text-center">L/P</th>
-                    <th className="py-3 px-3">RFID UID Terakhir</th>
-                    <th className="py-3 px-3">Tanggal Lulus</th>
-                    <th className="py-3 px-3">Catatan</th>
-                    <th className="py-3 px-3 text-center w-16">Aksi</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-12">No</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Tahun Kelulusan</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NISN</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Lengkap</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kelas Terakhir</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">L/P</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">RFID UID Terakhir</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Tanggal Lulus</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Catatan</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-16">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
@@ -315,20 +315,32 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
                       const absoluteIndex = (currentPage - 1) * pageSize + idx + 1;
                       return (
                         <tr key={alm.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                          <td className="py-3 px-3 text-center font-mono text-slate-400">{absoluteIndex}</td>
-                          <td className="py-3 px-3 font-mono font-bold text-amber-600 dark:text-amber-400">{alm.graduationYear}</td>
-                          <td className="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">{alm.nisn || '-'}</td>
-                          <td className="py-3 px-3 font-semibold text-slate-900 dark:text-white">{alm.name}</td>
-                          <td className="py-3 px-3 font-mono text-slate-700 dark:text-slate-300">{alm.lastClass}</td>
-                          <td className="py-3 px-3 text-center">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${alm.gender === 'L' ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700' : 'bg-pink-500/10 text-pink-600 dark:text-pink-300 border border-pink-500/30'}`}>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono text-slate-400">{absoluteIndex}</td>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono font-bold text-amber-600 dark:text-amber-400">
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0">{alm.graduationYear}</span>
+                          </td>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-600 dark:text-slate-300">
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0">{alm.nisn || '-'}</span>
+                          </td>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-semibold text-slate-900 dark:text-white">{alm.name}</td>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-700 dark:text-slate-300">
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              {alm.lastClass}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">
+                            <span className={`inline-flex items-center justify-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded text-[10px] font-bold ${alm.gender === 'L' ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700' : 'bg-pink-500/10 text-pink-600 dark:text-pink-300 border border-pink-500/30'}`}>
                               {alm.gender || '-'}
                             </span>
                           </td>
-                          <td className="py-3 px-3 font-mono text-slate-500 dark:text-slate-400">{alm.rfidUid || '-'}</td>
-                          <td className="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">{formatToDDMMYYYY(alm.graduatedAt)}</td>
-                          <td className="py-3 px-3 text-slate-500 dark:text-slate-400 text-[11px] max-w-[200px] truncate">{alm.notes || '-'}</td>
-                          <td className="py-3 px-3 text-center">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-500 dark:text-slate-400 text-xs">
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0">{alm.rfidUid || '-'}</span>
+                          </td>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-600 dark:text-slate-300 text-xs">
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0">{formatToDDMMYYYY(alm.graduatedAt)}</span>
+                          </td>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-slate-500 dark:text-slate-400 text-[11px] max-w-[200px] truncate">{alm.notes || '-'}</td>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">
                             <button
                               type="button"
                               onClick={() => handleDeleteAlumni(alm.id, alm.name)}

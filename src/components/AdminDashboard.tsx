@@ -1578,10 +1578,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </button>
 
             <div className="flex items-center gap-2.5 min-w-0">
-              <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+              <h1 className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate max-w-[190px] sm:max-w-none">
                 {currentTabMeta.title}
               </h1>
-              <div className="hidden sm:flex items-center gap-2 shrink-0">
+              <div className="hidden md:inline-flex items-center gap-2 shrink-0">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {schedule.schoolName || 'SMK Ekonomika'}
                 </span>
@@ -2138,11 +2138,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* Students Table */}
           <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl overflow-hidden shadow-sm dark:shadow-none">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+            <div className="w-full overflow-x-auto overscroll-x-contain">
+              <table className="w-full min-w-[640px] text-left text-xs text-slate-600 dark:text-slate-300">
                 <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                   <tr>
-                    <th className="py-3 px-3 w-10 text-center">
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-10 text-center">
                       <input
                         type="checkbox"
                         checked={filteredAndSortedStudents.length > 0 && selectedStudentIds.length === filteredAndSortedStudents.length}
@@ -2151,13 +2151,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         title="Pilih semua siswa di tabel"
                       />
                     </th>
-                    <th className="py-3 px-3 text-center text-[11px] font-semibold uppercase tracking-wider">No</th>
-                    <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Nama Siswa</th>
-                    <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">NIS</th>
-                    <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">NISN</th>
-                    <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Kelas</th>
-                    <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">UID Kartu RFID</th>
-                    <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Aksi</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-[11px] font-semibold uppercase tracking-wider">No</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">Nama Siswa</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">NIS</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">NISN</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">Kelas</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">UID Kartu RFID</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -2179,7 +2179,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                           }`}
                         >
-                          <td className="py-3.5 px-3 text-center">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">
                             <input
                               type="checkbox"
                               checked={selectedStudentIds.includes(std.id)}
@@ -2188,11 +2188,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             />
                           </td>
 
-                          <td className="py-3.5 px-3 text-center font-mono text-slate-400 text-xs tabular-nums">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono text-slate-400 text-xs tabular-nums">
                             {rowIdx}
                           </td>
                           
-                          <td className="py-3.5 px-4">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                             <div className="flex items-center gap-3">
                               <UserAvatar
                                 name={std.name}
@@ -2211,32 +2211,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </div>
                           </td>
 
-                          <td className="py-3.5 px-4">
-                            <span className="font-mono text-xs px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0 font-mono text-xs px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
                               {std.nis || '-'}
                             </span>
                           </td>
 
-                          <td className="py-3.5 px-4">
-                            <span className="font-mono text-xs px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0 font-mono text-xs px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
                               {std.nisn || '-'}
                             </span>
                           </td>
 
-                          <td className="py-3.5 px-4 font-semibold text-slate-700 dark:text-slate-200">
-                            <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 font-medium">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-semibold text-slate-700 dark:text-slate-200">
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 font-medium">
                               {std.class}
                             </span>
                           </td>
 
-                          <td className="py-3.5 px-4">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                             {std.rfidUid ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-md font-mono text-xs font-medium">
+                              <span className="inline-flex items-center whitespace-nowrap shrink-0 gap-1.5 px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-md font-mono text-xs font-medium">
                                 <CreditCard className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                                 {std.rfidUid}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 rounded-md text-xs font-medium">
+                              <span className="inline-flex items-center whitespace-nowrap shrink-0 gap-1 px-2.5 py-1 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 rounded-md text-xs font-medium">
                                 Belum Terpasang
                               </span>
                             )}
@@ -2513,11 +2513,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+              <div className="w-full overflow-x-auto overscroll-x-contain">
+                <table className="w-full min-w-[640px] text-left text-xs text-slate-600 dark:text-slate-300">
                   <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                     <tr>
-                      <th className="py-3 px-4 w-12 text-center">
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-12 text-center">
                         <input
                           type="checkbox"
                           checked={selectedClassNames.length === filteredAndSortedClasses.length && filteredAndSortedClasses.length > 0}
@@ -2525,11 +2525,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           className="ui-checkbox"
                         />
                       </th>
-                      <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Nama Kelas</th>
-                      <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Tingkat</th>
-                      <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Jumlah Siswa Terdaftar</th>
-                      <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Status Data</th>
-                      <th className="py-3 px-4 text-right text-[11px] font-semibold uppercase tracking-wider">Aksi Pengelolaan</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">Nama Kelas</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">Tingkat</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">Jumlah Siswa Terdaftar</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Status Data</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right text-[11px] font-semibold uppercase tracking-wider">Aksi Pengelolaan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -2555,7 +2555,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           key={cls}
                           className={`transition-colors ${isSelected ? 'bg-slate-100/70 dark:bg-slate-800/60' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'}`}
                         >
-                          <td className="py-3.5 px-4 text-center">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">
                             <input
                               type="checkbox"
                               checked={isSelected}
@@ -2564,7 +2564,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             />
                           </td>
 
-                          <td className="py-3.5 px-4">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                             <div className="flex items-center gap-3">
                               <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-500/10 border border-blue-200/60 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
                                 <BookOpen className="w-4 h-4" />
@@ -2576,25 +2576,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </div>
                           </td>
 
-                          <td className="py-3.5 px-4">
-                            <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${gradeColor}`}>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
+                            <span className={`inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${gradeColor}`}>
                               {gradeBadge}
                             </span>
                           </td>
 
-                          <td className="py-3.5 px-4">
-                            <span className={`font-mono font-semibold text-sm ${count > 0 ? 'text-slate-900 dark:text-white' : 'text-slate-400'}`}>
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
+                            <span className={`font-mono font-semibold text-sm inline-flex items-center whitespace-nowrap shrink-0 ${count > 0 ? 'text-slate-900 dark:text-white' : 'text-slate-400'}`}>
                               {count} Siswa
                             </span>
                           </td>
 
-                          <td className="py-3.5 px-4 text-center">
+                          <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">
                             {count > 0 ? (
-                              <span className="px-2.5 py-0.5 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 rounded-md text-xs font-mono font-medium">
+                              <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 rounded-md text-xs font-mono font-medium">
                                 {count} Siswa Terdaftar
                               </span>
                             ) : (
-                              <span className="px-2.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono font-medium">
+                              <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono font-medium">
                                 Kelas Kosong
                               </span>
                             )}
@@ -3884,18 +3884,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="border border-slate-200 dark:border-slate-700/80 rounded-xl overflow-hidden overflow-x-auto">
-                <table className="w-full text-left text-xs">
+              <div className="border border-slate-200 dark:border-slate-700/80 rounded-xl overflow-hidden w-full overflow-x-auto overscroll-x-contain">
+                <table className="w-full min-w-[640px] text-left text-xs">
                   <thead className="bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-400 uppercase text-[11px] font-semibold border-b border-slate-200 dark:border-slate-700">
                     <tr>
-                      <th className="py-3 px-3.5 text-center">Urutan</th>
-                      <th className="py-3 px-3.5">Waktu Tap</th>
-                      <th className="py-3 px-3.5">NISN / NIS</th>
-                      <th className="py-3 px-3.5">Nama Lengkap Siswa</th>
-                      <th className="py-3 px-3.5">Kelas</th>
-                      <th className="py-3 px-3.5">Titik Pintu</th>
-                      <th className="py-3 px-3.5">Status Kedatangan</th>
-                      <th className="py-3 px-3.5">Keterangan</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-3.5 text-center">Urutan</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-3.5">Waktu Tap</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-3.5">NISN / NIS</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-3.5">Nama Lengkap Siswa</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-3.5">Kelas</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-3.5">Titik Pintu</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-3.5">Status Kedatangan</th>
+                      <th className="py-2.5 px-3 sm:py-3.5 sm:px-3.5">Keterangan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-[#151F32]">
@@ -3917,8 +3917,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <tr key={item.record.id} className={`hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors ${
                             item.rank === 1 ? 'bg-amber-50/60 dark:bg-amber-500/5' : item.rank <= 3 ? 'bg-slate-50/40 dark:bg-slate-800/20' : ''
                           }`}>
-                            <td className="py-3 px-3.5 text-center whitespace-nowrap">
-                              <span className={`inline-flex items-center justify-center w-7 h-6 rounded-md font-mono font-bold text-xs ${
+                            <td className="py-2.5 px-3 sm:py-3.5 sm:px-3.5 text-center whitespace-nowrap">
+                              <span className={`inline-flex items-center justify-center w-7 h-6 rounded-md font-mono font-bold text-xs whitespace-nowrap shrink-0 ${
                                 item.rank === 1 ? 'bg-amber-500 text-slate-950 font-black' :
                                 item.rank === 2 ? 'bg-slate-300 dark:bg-slate-600 text-slate-900 dark:text-white' :
                                 item.rank === 3 ? 'bg-amber-700 text-white' :
@@ -3927,25 +3927,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 #{item.rank}
                               </span>
                             </td>
-                            <td className="py-3 px-3.5 font-mono font-bold text-blue-600 dark:text-blue-400 text-xs whitespace-nowrap tabular-nums">
+                            <td className="py-2.5 px-3 sm:py-3.5 sm:px-3.5 font-mono font-bold text-blue-600 dark:text-blue-400 text-xs whitespace-nowrap tabular-nums">
                               {item.record.timeFormatted} WIB
                             </td>
-                            <td className="py-3 px-3.5 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
+                            <td className="py-2.5 px-3 sm:py-3.5 sm:px-3.5 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
                               {nisnDisplay}
                             </td>
-                            <td className="py-3 px-3.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                            <td className="py-2.5 px-3 sm:py-3.5 sm:px-3.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                               {displayName}
                             </td>
-                            <td className="py-3 px-3.5 text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                              {subLabel}
+                            <td className="py-2.5 px-3 sm:py-3.5 sm:px-3.5 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                              <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                                {subLabel}
+                              </span>
                             </td>
-                            <td className="py-3 px-3.5 whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                            <td className="py-2.5 px-3 sm:py-3.5 sm:px-3.5 whitespace-nowrap">
+                              <span className="inline-flex items-center whitespace-nowrap shrink-0 gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
                                 {item.record.gateName}
                               </span>
                             </td>
-                            <td className="py-3 px-3.5 whitespace-nowrap">
-                              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold ${
+                            <td className="py-2.5 px-3 sm:py-3.5 sm:px-3.5 whitespace-nowrap">
+                              <span className={`inline-flex items-center whitespace-nowrap shrink-0 gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold ${
                                 item.rank === 1
                                   ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30'
                                   : !item.isLate
@@ -3957,7 +3959,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 {item.isLate && `TERLAMBAT (+${item.record.lateMinutes}m)`}
                               </span>
                             </td>
-                            <td className="py-3 px-3.5 text-slate-500 dark:text-slate-400 text-[11px]">
+                            <td className="py-2.5 px-3 sm:py-3.5 sm:px-3.5 text-slate-500 dark:text-slate-400 text-[11px]">
                               {item.record.notes || '-'}
                             </td>
                           </tr>

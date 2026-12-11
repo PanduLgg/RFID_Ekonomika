@@ -689,17 +689,17 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
 
       {/* 5. TABEL DATA RESPENSIF */}
       <div className="ui-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+        <div className="w-full overflow-x-auto overscroll-x-contain">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800">
               <tr>
-                <th className="py-3 px-4 w-12 text-center">No</th>
-                <th className="py-3 px-4">Nama Siswa</th>
-                <th className="py-3 px-4">NISN</th>
-                <th className="py-3 px-4">Kelas</th>
-                <th className="py-3 px-4 text-center">Frekuensi Terlambat</th>
-                <th className="py-3 px-4 text-right">Akumulasi Durasi</th>
-                <th className="py-3 px-4 text-center w-28">Aksi</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-12 text-center">No</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Siswa</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NISN</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kelas</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Frekuensi Terlambat</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right">Akumulasi Durasi</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-28">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium text-slate-700 dark:text-slate-200">
@@ -735,12 +735,12 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
                       }`}
                     >
                       {/* No */}
-                      <td className="py-3 px-4 text-center text-slate-400 tabular-nums">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-slate-400 tabular-nums">
                         {rowIdx}
                       </td>
 
                       {/* Nama Siswa */}
-                      <td className="py-3 px-4">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                         <div className="flex items-center gap-2.5">
                           <div className={`w-7 h-7 rounded-lg font-bold flex items-center justify-center text-xs shrink-0 border ${
                             item.student.gender === 'P'
@@ -753,7 +753,7 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
                             <span className="font-semibold text-slate-900 dark:text-white block truncate">
                               {item.student.name}
                             </span>
-                            <span className="text-[10px] text-slate-400 block font-mono">
+                            <span className="text-[10px] text-slate-400 block font-mono inline-flex items-center whitespace-nowrap shrink-0">
                               ID: {item.student.rfidUid || '-'}
                             </span>
                           </div>
@@ -761,64 +761,64 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
                       </td>
 
                       {/* NIS & NISN */}
-                      <td className="py-3 px-4 font-mono font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
                         {item.student.nis ? (
                           <div>
-                            <span className="text-slate-900 dark:text-white font-bold">{item.student.nis}</span>
-                            <span className="block text-[10px] text-slate-400">NISN: {item.student.nisn || '-'}</span>
+                            <span className="text-slate-900 dark:text-white font-bold inline-flex items-center whitespace-nowrap shrink-0">{item.student.nis}</span>
+                            <span className="block text-[10px] text-slate-400 inline-flex items-center whitespace-nowrap shrink-0">NISN: {item.student.nisn || '-'}</span>
                           </div>
                         ) : (
-                          item.student.nisn || '-'
+                          <span className="inline-flex items-center whitespace-nowrap shrink-0">{item.student.nisn || '-'}</span>
                         )}
                       </td>
 
                       {/* Kelas */}
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
+                        <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                           {item.student.class}
                         </span>
                       </td>
 
                       {/* Frekuensi Telat (Kali) */}
-                      <td className="py-3 px-4 text-center">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">
                         <div className="inline-flex items-center gap-1.5 font-bold text-xs tabular-nums">
-                          <span className={`px-2 py-0.5 rounded-full border ${
+                          <span className={`inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full border ${
                             isCritical 
                               ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30' 
                               : isWarning 
                               ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30' 
                               : item.lateCount > 0
-                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                               : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                           }`}>
                             {item.lateCount} kali
                           </span>
                           {isCritical ? (
-                            <span className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold hidden sm:inline">SP 1</span>
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[10px] text-rose-600 dark:text-rose-400 font-semibold hidden sm:inline">SP 1</span>
                           ) : isWarning ? (
-                            <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold hidden sm:inline">Panggilan</span>
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[10px] text-amber-600 dark:text-amber-400 font-semibold hidden sm:inline">Panggilan</span>
                           ) : null}
                         </div>
                       </td>
 
                       {/* Akumulasi Durasi (Menit) */}
-                      <td className="py-3 px-4 text-right">
-                        <div className="font-bold text-sm text-slate-900 dark:text-slate-100 tabular-nums">
-                          {item.totalLateMinutes} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">Mnt</span>
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right">
+                        <div className="font-bold text-sm text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                          {item.totalLateMinutes} <span className="inline-flex items-center whitespace-nowrap shrink-0 text-xs font-normal text-slate-500 dark:text-slate-400">Mnt</span>
                         </div>
                         {item.totalLateMinutes >= 60 && (
-                          <span className="text-[10px] text-slate-400 font-mono block">
+                          <span className="text-[10px] text-slate-400 font-mono block whitespace-nowrap">
                             ~{Math.floor(item.totalLateMinutes / 60)}j {item.totalLateMinutes % 60}m
                           </span>
                         )}
                       </td>
 
                       {/* Aksi: Tombol 'Detail' */}
-                      <td className="py-3 px-4 text-center">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">
                         <button
                           type="button"
                           onClick={() => setSelectedStudent(item)}
-                          className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-1.5 mx-auto cursor-pointer text-xs font-semibold"
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-1.5 mx-auto cursor-pointer text-xs font-semibold whitespace-nowrap"
                           title="Lihat Rincian Riwayat Harian Keterlambatan"
                         >
                           <Eye className="w-3.5 h-3.5 text-slate-400" />

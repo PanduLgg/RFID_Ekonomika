@@ -44,7 +44,8 @@ import {
   Lock,
   Unlock,
   KeyRound,
-  TrendingDown
+  TrendingDown,
+  Search
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { KioskPinModal } from './KioskPinModal';
@@ -475,6 +476,10 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const [recentLogs, setRecentLogs] = useState<AttendanceRecord[]>([]);
   const [allTodayLogs, setAllTodayLogs] = useState<AttendanceRecord[]>([]);
 
+  // Mobile Live Monitoring Feed state
+  const [mobileFeedFilter, setMobileFeedFilter] = useState<'ALL' | 'STUDENT' | 'TEACHER'>('ALL');
+  const [mobileFeedSearch, setMobileFeedSearch] = useState<string>('');
+
   // Kiosk Lock Screen & Security PIN state
   const [isKioskLocked, setIsKioskLocked] = useState<boolean>(() => AttendanceStorage.isKioskLocked());
   const [manualLock, setManualLock] = useState<boolean>(false);
@@ -826,6 +831,60 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     return map;
   }, [teacherArrivalsToday]);
 
+  // Unique counts for Mobile Summary & Feed
+  const uniqueStudentsPresentCount = useMemo(() => {
+    const sIds = new Set<string>();
+    allTodayLogs.forEach(r => {
+      if (!isTeacherAttendance(r, allTeachers)) {
+        sIds.add(r.studentId || r.studentName || r.rfidUid);
+      }
+    });
+    return sIds.size || stats.totalPresentToday;
+  }, [allTodayLogs, allTeachers, stats.totalPresentToday]);
+
+  const uniqueTeachersPresentCount = useMemo(() => {
+    const tIds = new Set<string>();
+    allTodayLogs.forEach(r => {
+      if (isTeacherAttendance(r, allTeachers)) {
+        tIds.add(r.teacherId || r.teacherName || r.rfidUid);
+      }
+    });
+    return tIds.size;
+  }, [allTodayLogs, allTeachers]);
+
+  const studentTodayLogsCount = useMemo(() => {
+    return allTodayLogs.filter(r => !isTeacherAttendance(r, allTeachers)).length;
+  }, [allTodayLogs, allTeachers]);
+
+  const teacherTodayLogsCount = useMemo(() => {
+    return allTodayLogs.filter(r => isTeacherAttendance(r, allTeachers)).length;
+  }, [allTodayLogs, allTeachers]);
+
+  const filteredMobileLogs = useMemo(() => {
+    let list = allTodayLogs;
+    if (mobileFeedFilter === 'STUDENT') {
+      list = list.filter(r => !isTeacherAttendance(r, allTeachers));
+    } else if (mobileFeedFilter === 'TEACHER') {
+      list = list.filter(r => isTeacherAttendance(r, allTeachers));
+    }
+
+    if (mobileFeedSearch.trim()) {
+      const q = mobileFeedSearch.trim().toLowerCase();
+      list = list.filter(r => {
+        const isTeacher = isTeacherAttendance(r, allTeachers);
+        const matchedStudent = !isTeacher ? studentMap.get(r.studentId || r.rfidUid) : undefined;
+        const matchedTeacher = isTeacher ? teacherMap.get(r.teacherId || r.rfidUid) : undefined;
+        const name = (isTeacher ? (r.teacherName || matchedTeacher?.name) : (r.studentName || matchedStudent?.name)) || '';
+        const sub = (isTeacher ? (r.teacherPosition || matchedTeacher?.position) : (r.studentClass || matchedStudent?.class)) || '';
+        const uid = r.rfidUid || '';
+        const nisn = matchedStudent?.nisn || '';
+        return name.toLowerCase().includes(q) || sub.toLowerCase().includes(q) || uid.toLowerCase().includes(q) || nisn.includes(q);
+      });
+    }
+
+    return [...list].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }, [allTodayLogs, mobileFeedFilter, mobileFeedSearch, allTeachers, studentMap, teacherMap]);
+
   // Open full-screen tap overlay for any log (from click or hover inspection)
   const handlePreviewLog = (log: AttendanceRecord) => {
     const isTeacher = log.userType === 'TEACHER' || !!log.teacherId || !!log.teacherName;
@@ -1133,6 +1192,11 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         return;
       }
 
+      // Pada perangkat mobile (< 768px), nonaktifkan pemindai RFID keyboard wedge agar tidak mengganggu pengetikan pencarian
+      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        return;
+      }
+
       // PROTEKSI ANTI-SPAM: Abaikan seluruh input keyboard/pemindai saat mode terkunci malam aktif
       if (isLocked) {
         return;
@@ -1360,8 +1424,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             className="bg-white border border-slate-300 rounded-lg p-2 sm:p-2.5 px-3 sm:px-4 shadow-sm shrink-0 w-full max-w-full text-slate-900"
           >
             
-            {/* DESKTOP HEADER (LARGE SCREENS: MATHEMATICALLY CENTERED CLOCK & LARGER TYPOGRAPHY) */}
-            <div className="hidden lg:grid grid-cols-[1fr_auto_1fr] items-center gap-2 xl:gap-4 w-full min-w-0">
+            {/* DESKTOP & TABLET HEADER (MD: AND ABOVE) */}
+            <div className="hidden md:grid grid-cols-[1fr_auto_1fr] items-center gap-2 xl:gap-4 w-full min-w-0">
               {/* Left: School Logo & Brand Title matching requested design */}
               <div className="justify-self-start flex items-center gap-2.5 xl:gap-3.5 shrink-0">
                 <div className="bg-white p-1 xl:p-1.5 rounded-lg border border-slate-300 shadow-xs flex items-center justify-center shrink-0">
@@ -1693,80 +1757,101 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
               </div>
             </div>
 
-            {/* MOBILE / TABLET COMPACT HEADER (ZERO HORIZONTAL OVERFLOW) */}
-            <div className="flex lg:hidden items-center justify-between gap-2 w-full">
-              {/* Left: Compact Logo & School Title */}
-              <div className="flex items-center gap-2 min-w-0 shrink">
-                <div className="bg-white p-1 rounded-lg border border-slate-300 shadow-xs flex items-center justify-center shrink-0">
-                  <SchoolLogo size="xs" variant="full" customUrl={currentSchedule.schoolLogo} />
+            {/* DEDICATED MOBILE MONITORING HEADER & SUMMARY CARDS (< 768px) */}
+            <div className="block md:hidden w-full space-y-2.5">
+              {/* Baris Atas: Logo, Nama Sekolah, Jam Berjalan, Badge Status Sesi, Settings Button */}
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="bg-white p-1 rounded-lg border border-slate-300 shadow-xs flex items-center justify-center shrink-0">
+                    <SchoolLogo size="xs" variant="full" customUrl={currentSchedule.schoolLogo} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 truncate leading-tight">
+                      {currentSchedule.schoolName || 'Sistem Presensi Sekolah'}
+                    </p>
+                    <div className="flex items-center gap-1.5 mt-0.5 font-mono text-[11px] font-bold text-slate-600">
+                      <span>{timeStr || '00:00:00'}</span>
+                      <span className="text-[9px] font-normal text-slate-400">WIB</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="min-w-0 flex flex-col justify-center">
-                  <span className="text-xs sm:text-sm font-black text-slate-900 uppercase leading-tight truncate">
-                    {currentSchedule.schoolName || 'Sistem Presensi Sekolah'}
-                  </span>
-                  <span className={`text-[9px] font-black uppercase tracking-wide truncate ${sessionTheme.subtitleClass}`}>
-                    {currentSchedule.schoolSubtitle || 'SMART SYSTEM RFID ATTENDANCE'}
-                  </span>
-                </div>
-              </div>
 
-              {/* Center: Clear Date Display on Mobile */}
-              <div className="text-center min-w-0 shrink px-1">
-                <span className="text-[11px] sm:text-xs font-black text-slate-900 uppercase tracking-wider block truncate">
-                  {dateStr}
-                </span>
-              </div>
-
-              {/* Right: Consolidated Action Button & Lock Button */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isLocked) {
-                      setPinModalTitle('Buka Kunci Keamanan Layar Kiosk');
-                      setPendingProtectedAction(() => () => {
-                        setManualLock(false);
-                        setManualUnlockOverride(true);
-                      });
-                      setIsPinModalOpen(true);
-                    } else {
-                      setManualLock(true);
-                      setManualUnlockOverride(false);
-                    }
-                  }}
-                  className={`flex items-center justify-center w-8 h-8 rounded-lg border transition-all shrink-0 cursor-pointer shadow-xs ${
-                    isLocked 
-                      ? 'bg-amber-600 hover:bg-amber-500 text-white border-amber-700 shadow-amber-500/25 ring-1 ring-amber-400/30' 
-                      : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
-                  }`}
-                  title={isLocked ? 'Buka Kunci Layar Kiosk (PIN)' : 'Kunci Layar Kiosk (Mode Keamanan)'}
-                  aria-label="Kunci Keamanan Layar Kiosk"
-                >
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {/* Badge Status Sesi Aktif */}
                   {isLocked ? (
-                    <Lock className="w-3.5 h-3.5 text-white" />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-white border border-slate-700 shadow-xs">
+                      <Lock className="w-3 h-3 text-amber-400" />
+                      <span>Terkunci Malam</span>
+                    </span>
+                  ) : isCheckoutSession ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-blue-600 text-white shadow-xs">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                      <span>Sesi Pulang</span>
+                    </span>
                   ) : (
-                    <Unlock className="w-3.5 h-3.5 text-slate-700" />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-emerald-600 text-white shadow-xs">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                      <span>Sesi Masuk</span>
+                    </span>
                   )}
-                </button>
 
-                <button
-                  onClick={() => setIsMobileKioskMenuOpen(true)}
-                  className="relative flex items-center justify-center w-8 h-8 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 text-white transition-all shrink-0 cursor-pointer shadow-xs"
-                  title="Menu Kontrol Kiosk"
-                  aria-label="Buka Menu Kiosk"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-white" />
-                  <span 
-                    className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ring-1 ring-[#18181b] ${
-                      !isOnline || pendingOfflineCount > 0
-                        ? 'bg-amber-400 animate-pulse'
-                        : isKioskLocked 
-                        ? 'bg-amber-400' 
-                        : sessionTheme.statusDotClass
-                    }`}
-                  />
-                </button>
+                  {/* Kiosk Controls Toggle */}
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileKioskMenuOpen(true)}
+                    className="p-1.5 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 text-white transition-all shrink-0 cursor-pointer shadow-xs"
+                    title="Menu Kontrol Kiosk"
+                    aria-label="Buka Menu Kiosk"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-white" />
+                  </button>
+                </div>
               </div>
+
+              {/* Baris Tengah: 2 Kolom Ringkasan Real-Time (Siswa Hadir & Guru Hadir) */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 flex items-center justify-between shadow-2xs">
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Siswa Hadir</span>
+                    <span className="text-2xl font-bold font-mono text-emerald-600 tabular-nums leading-tight block mt-0.5">
+                      {uniqueStudentsPresentCount}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-medium">Hari ini</span>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 flex items-center justify-between shadow-2xs">
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Guru Hadir</span>
+                    <span className="text-2xl font-bold font-mono text-blue-600 tabular-nums leading-tight block mt-0.5">
+                      {uniqueTeachersPresentCount}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-medium">Hari ini</span>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 flex items-center justify-center shrink-0">
+                    <GraduationCap className="w-4 h-4" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Baris Bawah: Tombol Aksi Utama "Buka Dashboard Admin / Piket" */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (currentUser) {
+                    onOpenDashboard(currentUser.role);
+                  } else {
+                    onOpenLogin();
+                  }
+                }}
+                className="w-full h-11 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl font-semibold flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.99] cursor-pointer text-sm"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>Buka Dashboard Admin / Piket</span>
+              </button>
             </div>
 
           </motion.div>
@@ -1950,8 +2035,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       {/* 2. MAIN CENTER CONTENT CONTAINER (12 COLS FULL WIDTH + INLINE RESULT + HORIZONTAL RECENT LOGS) */}
       <div className="flex-1 min-h-0 flex flex-col gap-2 sm:gap-2.5 my-1.5 overflow-hidden">
         
-        {/* TOP MAIN BOX: KOLOM TAP KARTU RFID (12 COLS FULL WIDTH WITH INLINE TAP RESULT) */}
-        <div className="bg-white border border-slate-300 rounded-lg p-3 sm:p-4 flex flex-col justify-between gap-2.5 relative shadow-sm overflow-hidden flex-1 min-h-0 text-slate-900">
+        {/* TOP MAIN BOX: KOLOM TAP KARTU RFID (12 COLS FULL WIDTH WITH INLINE TAP RESULT - DESKTOP ONLY) */}
+        <div className="hidden md:flex bg-white border border-slate-300 rounded-lg p-3 sm:p-4 flex-col justify-between gap-2.5 relative shadow-sm overflow-hidden flex-1 min-h-0 text-slate-900">
           
           {/* HIGH-CONTRAST SESSION HEADER & PROMINENT SCHEDULE HIGHLIGHT (HIDES ON TAP FOR EXPANDED HOVER VIEW) */}
           <AnimatePresence>
@@ -2574,7 +2659,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
               animate={{ opacity: 1, height: 'auto', scale: 1 }}
               exit={{ opacity: 0, height: 0, scale: 0.98 }}
               transition={{ duration: 0.25, ease: 'easeInOut' }}
-              className="bg-white border border-slate-300 rounded-lg p-2.5 sm:p-3 flex flex-col justify-between shadow-sm shrink-0 w-full overflow-hidden text-slate-900"
+              className="hidden md:flex bg-white border border-slate-300 rounded-lg p-2.5 sm:p-3 flex-col justify-between shadow-sm shrink-0 w-full overflow-hidden text-slate-900"
             >
               
               <div className="flex flex-wrap items-center justify-between pb-1.5 border-b border-slate-200 shrink-0 mb-2 gap-2">
@@ -2716,6 +2801,187 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* MOBILE LIVE MONITORING FEED (DEDICATED FOR SCREENS < 768px) */}
+        <div className="flex md:hidden flex-1 min-h-0 flex-col bg-white border border-slate-300 rounded-xl p-3 shadow-sm overflow-hidden text-slate-900">
+          {/* Feed Filter Bar: Tabs & Search Input */}
+          <div className="space-y-2 pb-2.5 border-b border-slate-200 shrink-0">
+            {/* Filter Tabs (Semua, Siswa, Guru) with count badges */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200/80 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setMobileFeedFilter('ALL')}
+                  className={`px-2.5 py-1 rounded-md font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    mobileFeedFilter === 'ALL'
+                      ? 'bg-white text-slate-900 shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>Semua</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                    mobileFeedFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-600'
+                  }`}>
+                    {allTodayLogs.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileFeedFilter('STUDENT')}
+                  className={`px-2.5 py-1 rounded-md font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    mobileFeedFilter === 'STUDENT'
+                      ? 'bg-emerald-600 text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>Siswa</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                    mobileFeedFilter === 'STUDENT' ? 'bg-emerald-800 text-white' : 'bg-slate-200 text-slate-600'
+                  }`}>
+                    {studentTodayLogsCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileFeedFilter('TEACHER')}
+                  className={`px-2.5 py-1 rounded-md font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    mobileFeedFilter === 'TEACHER'
+                      ? 'bg-blue-600 text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>Guru</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                    mobileFeedFilter === 'TEACHER' ? 'bg-blue-800 text-white' : 'bg-slate-200 text-slate-600'
+                  }`}>
+                    {teacherTodayLogsCount}
+                  </span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 font-mono shrink-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Live Feed</span>
+              </div>
+            </div>
+
+            {/* Quick Search Input */}
+            <div className="relative w-full">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Cari nama siswa atau guru..."
+                value={mobileFeedSearch}
+                onChange={(e) => setMobileFeedSearch(e.target.value)}
+                className="w-full h-9 pl-9 pr-8 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-colors"
+              />
+              {mobileFeedSearch && (
+                <button
+                  type="button"
+                  onClick={() => setMobileFeedSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Scrollable Feed List */}
+          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 pr-0.5 space-y-1 pt-1.5">
+            {filteredMobileLogs.length === 0 ? (
+              <div className="text-center py-8 text-slate-400 text-xs font-medium space-y-1">
+                <p className="font-semibold text-slate-600">Tidak ada data presensi yang cocok</p>
+                <p className="text-[11px] text-slate-400">
+                  {mobileFeedSearch ? 'Coba ubah kata kunci pencarian.' : 'Belum ada catatan presensi pada filter ini.'}
+                </p>
+              </div>
+            ) : (
+              filteredMobileLogs.map((log) => {
+                const isTeacher = isTeacherAttendance(log, allTeachers);
+                const matchedStudent = !isTeacher ? studentMap.get(log.studentId || log.rfidUid) : undefined;
+                const matchedTeacher = isTeacher ? teacherMap.get(log.teacherId || log.rfidUid) : undefined;
+                
+                const displayName = isTeacher 
+                  ? (log.teacherName || matchedTeacher?.name || 'Guru') 
+                  : (log.studentName || matchedStudent?.name || 'Siswa');
+                const subLabel = isTeacher 
+                  ? (log.teacherPosition || matchedTeacher?.position || 'Guru / PTK') 
+                  : (log.studentClass || matchedStudent?.class || 'Siswa');
+                const isEntry = log.type === 'MASUK';
+
+                let badgeText = 'Hadir';
+                let badgeStyle = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+
+                if (isEntry) {
+                  if (log.status === 'TERLAMBAT') {
+                    badgeText = `Terlambat +${log.lateMinutes || 0}m`;
+                    badgeStyle = 'bg-amber-50 text-amber-700 border border-amber-200';
+                  } else {
+                    badgeText = 'Hadir';
+                    badgeStyle = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+                  }
+                } else if (log.type === 'PULANG') {
+                  if (log.status === 'PULANG_CEPAT') {
+                    badgeText = 'Pulang Awal';
+                    badgeStyle = 'bg-amber-50 text-amber-700 border border-amber-200';
+                  } else {
+                    badgeText = 'Pulang';
+                    badgeStyle = 'bg-blue-50 text-blue-700 border border-blue-200';
+                  }
+                }
+
+                return (
+                  <div
+                    key={log.id}
+                    onClick={() => handlePreviewLog(log)}
+                    className="flex items-center justify-between gap-2.5 p-2 rounded-lg hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
+                  >
+                    {/* Kiri: Avatar */}
+                    <div className="relative shrink-0">
+                      <UserAvatar
+                        name={displayName}
+                        avatarUrl={isTeacher ? matchedTeacher?.avatarUrl : matchedStudent?.avatarUrl}
+                        gender={isTeacher ? matchedTeacher?.gender : matchedStudent?.gender}
+                        role={isTeacher ? 'GURU' : 'SISWA'}
+                        size="sm"
+                        shape="square"
+                        className="w-9 h-9 rounded-lg"
+                      />
+                    </div>
+
+                    {/* Tengah: Nama & Kelas / Jabatan */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-slate-900 text-xs sm:text-sm truncate">
+                          {displayName}
+                        </span>
+                        <span className={`text-[9px] font-bold uppercase px-1 py-0.2 rounded shrink-0 ${
+                          isTeacher ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-600 border border-slate-200'
+                        }`}>
+                          {isTeacher ? 'GURU' : 'SISWA'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {subLabel}
+                      </p>
+                    </div>
+
+                    {/* Kanan: Jam Tap + Badge Status */}
+                    <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                      <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
+                        {log.timeFormatted} <span className="text-[10px] text-slate-400 font-normal">WIB</span>
+                      </span>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap shrink-0 ${badgeStyle}`}>
+                        {badgeText}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
 
       </div>
 

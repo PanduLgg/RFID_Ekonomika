@@ -57,7 +57,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
       className={`table-pagination-container flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-slate-50/70 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 ${className}`}
     >
       {/* LEFT: Info & Page Size Selector */}
-      <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
+      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto justify-center sm:justify-start text-center sm:text-left">
         <span className="table-pagination-summary font-medium whitespace-nowrap">
           Menampilkan{' '}
           <strong className="table-pagination-number text-slate-900 dark:text-white font-mono tabular-nums">{startItem}</strong>
@@ -91,7 +91,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
       </div>
 
       {/* RIGHT: Page Navigation Buttons */}
-      <div className="flex items-center gap-1 shrink-0 w-full sm:w-auto justify-center sm:justify-end">
+      <div className="flex items-center gap-1 shrink-0 w-full sm:w-auto justify-center sm:justify-end overflow-x-auto max-w-full py-0.5">
         {/* First Page */}
         <button
           type="button"

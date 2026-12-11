@@ -208,7 +208,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <div className="flex items-center gap-2.5 truncate">
                   <Monitor className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span className="truncate">Layar Kiosk (Tap Siswa)</span>
+                  <span className="truncate">
+                    <span className="hidden md:inline">Layar Kiosk (Tap Siswa)</span>
+                    <span className="inline md:hidden">Pantau Live Kiosk</span>
+                  </span>
                 </div>
                 <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>

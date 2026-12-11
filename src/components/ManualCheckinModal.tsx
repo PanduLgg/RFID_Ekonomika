@@ -116,7 +116,7 @@ export const ManualCheckinModal: React.FC<ManualCheckinModalProps> = ({
                   <option value="TERLAMBAT">Terlambat</option>
                   <option value="IZIN">Izin</option>
                   <option value="SAKIT">Sakit</option>
-                  <option value="ALPHA">Alpa (Tanpa Keterangan)</option>
+                  <option value="ALPHA">Tanpa Keterangan</option>
                 </select>
               </div>
             </div>

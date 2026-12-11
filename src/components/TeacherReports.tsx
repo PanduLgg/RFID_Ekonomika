@@ -647,22 +647,22 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="w-full overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[640px] text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
-                  <th className="p-3 w-10 text-center">No</th>
-                  <th className="p-3">NIP / NUPTK</th>
-                  <th className="p-3">Nama Guru / PTK</th>
-                  <th className="p-3">Jabatan / Mapel</th>
-                  <th className="p-3 text-center text-emerald-600 dark:text-emerald-400">Hadir</th>
-                  <th className="p-3 text-center text-rose-600 dark:text-rose-400">Tidak Hadir</th>
-                  <th className="p-3 text-center text-emerald-600 dark:text-emerald-400">Tepat Waktu</th>
-                  <th className="p-3 text-center text-amber-600 dark:text-amber-400">Terlambat</th>
-                  <th className="p-3">Rata-rata Masuk</th>
-                  <th className="p-3">Rata-rata Pulang</th>
-                  <th className="p-3 text-center">% Kehadiran</th>
-                  <th className="p-3 text-center">Status</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-10 text-center">No</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NIP / NUPTK</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Guru / PTK</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Jabatan / Mapel</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-emerald-600 dark:text-emerald-400">Hadir</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-rose-600 dark:text-rose-400">Tidak Hadir</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-emerald-600 dark:text-emerald-400">Tepat Waktu</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-amber-600 dark:text-amber-400">Terlambat</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Rata-rata Masuk</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Rata-rata Pulang</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">% Kehadiran</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
@@ -677,29 +677,29 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
                     const rowNum = (currentPage - 1) * pageSize + idx + 1;
                     return (
                       <tr key={item.teacherId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                        <td className="p-3 text-center text-slate-400 font-mono text-[11px]">{rowNum}</td>
-                        <td className="p-3 font-mono text-[11px] text-slate-600 dark:text-slate-300">{item.nip || '-'}</td>
-                        <td className="p-3 font-semibold text-slate-900 dark:text-white">{item.teacherName}</td>
-                        <td className="p-3 text-slate-600 dark:text-slate-300 text-[11px]">{item.teacherPosition || '-'}</td>
-                        <td className="p-3 text-center font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-slate-400 font-mono text-[11px]">{rowNum}</td>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-[11px] text-slate-600 dark:text-slate-300">{item.nip || '-'}</td>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">{item.teacherName}</td>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-slate-600 dark:text-slate-300 text-[11px] whitespace-nowrap">{item.teacherPosition || '-'}</td>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-bold text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap">
                           {item.daysPresent} Hari
                         </td>
-                        <td className={`p-3 text-center font-bold font-mono ${item.daysAbsent > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}`}>
+                        <td className={`py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-bold font-mono whitespace-nowrap ${item.daysAbsent > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}`}>
                           {item.daysAbsent} Hari
                         </td>
-                        <td className="p-3 text-center font-mono text-emerald-600 dark:text-emerald-400">{item.onTimeCount}</td>
-                        <td className={`p-3 text-center font-mono ${item.lateCount > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-slate-400'}`}>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono text-emerald-600 dark:text-emerald-400">{item.onTimeCount}</td>
+                        <td className={`py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono ${item.lateCount > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-slate-400'}`}>
                           {item.lateCount}
                         </td>
-                        <td className="p-3 font-mono text-slate-600 dark:text-slate-300 text-[11px]">{item.averageEntryTime}</td>
-                        <td className="p-3 font-mono text-slate-600 dark:text-slate-300 text-[11px]">{item.averageExitTime}</td>
-                        <td className="p-3 text-center font-bold font-mono">
-                          <span className={`px-2 py-0.5 rounded text-[10px] ${item.attendancePercentage >= 90 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : item.attendancePercentage >= 75 ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'}`}>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-600 dark:text-slate-300 text-[11px] whitespace-nowrap">{item.averageEntryTime}</td>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-600 dark:text-slate-300 text-[11px] whitespace-nowrap">{item.averageExitTime}</td>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-bold font-mono whitespace-nowrap">
+                          <span className={`inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded text-[10px] ${item.attendancePercentage >= 90 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : item.attendancePercentage >= 75 ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'}`}>
                             {item.attendancePercentage}%
                           </span>
                         </td>
-                        <td className="p-3 text-center">
-                          <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">{item.summaryStatus}</span>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap">
+                          <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[11px] font-medium text-slate-600 dark:text-slate-300">{item.summaryStatus}</span>
                         </td>
                       </tr>
                     );
@@ -730,19 +730,19 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="w-full overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[640px] text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
-                  <th className="p-3 w-10 text-center">No</th>
-                  <th className="p-3">Tanggal</th>
-                  <th className="p-3">Nama Guru / Gelar</th>
-                  <th className="p-3">NIP / Jabatan</th>
-                  <th className="p-3">UID RFID</th>
-                  <th className="p-3 text-emerald-600 dark:text-emerald-400">Jam Tap Masuk</th>
-                  <th className="p-3 text-slate-700 dark:text-slate-300">Jam Tap Pulang</th>
-                  <th className="p-3 text-center">Status Kehadiran</th>
-                  <th className="p-3">Keterangan</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-10 text-center">No</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Tanggal</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Guru / Gelar</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NIP / Jabatan</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">UID RFID</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-emerald-600 dark:text-emerald-400">Jam Tap Masuk</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-slate-700 dark:text-slate-300">Jam Tap Pulang</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Status Kehadiran</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Keterangan</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
@@ -760,22 +760,22 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
 
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                        <td className="p-3 text-center text-slate-400 font-mono text-[11px]">{rowNum}</td>
-                        <td className="p-3 font-mono text-[11px] text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap">
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-slate-400 font-mono text-[11px]">{rowNum}</td>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-[11px] text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap">
                           {formatToDDMMYYYY(item.dateFormatted)}
                         </td>
-                        <td className="p-3">
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
                           <p className="font-semibold text-slate-900 dark:text-white text-xs">{item.teacherName || 'Guru'}</p>
                         </td>
-                        <td className="p-3">
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
                           <span className="font-mono text-slate-600 dark:text-slate-300 text-[11px] block">{item.nip || '-'}</span>
                           <span className="text-[10px] text-slate-400 block">{item.teacherPosition || 'PTK'}</span>
                         </td>
-                        <td className="p-3 font-mono text-slate-500 dark:text-slate-400 text-[11px]">
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-500 dark:text-slate-400 text-[11px] whitespace-nowrap">
                           {item.rfidUid}
                         </td>
                         {/* Tap Masuk */}
-                        <td className="p-3">
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
                           <div className="font-mono font-bold text-xs text-emerald-600 dark:text-emerald-400">
                             {item.entryTime || '-'}
                           </div>
@@ -784,7 +784,7 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
                           </span>
                         </td>
                         {/* Tap Pulang */}
-                        <td className="p-3">
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
                           {hasExit ? (
                             <>
                               <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-200">
@@ -799,8 +799,8 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
                           )}
                         </td>
                         {/* Status */}
-                        <td className="p-3 text-center">
-                          <span className={`inline-block px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider font-mono ${
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap">
+                          <span className={`inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider font-mono ${
                             isLate
                               ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30'
                               : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
@@ -809,7 +809,7 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
                           </span>
                         </td>
                         {/* Keterangan */}
-                        <td className="p-3 text-[11px] text-slate-500 dark:text-slate-400">
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
                           {isLate && item.lateMinutes ? (
                             <span className="text-amber-600 dark:text-amber-400 font-semibold font-mono">Terlambat +{item.lateMinutes} mnt</span>
                           ) : hasExit ? (

@@ -139,7 +139,7 @@ export const DayRolloverModal: React.FC<DayRolloverModalProps> = ({
                     <div className="text-sm font-bold font-mono text-amber-600 dark:text-amber-400 tabular-nums">{recap.studentStats.totalLate}</div>
                   </div>
                   <div className="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">Alpa / Belum Hadir</div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">Belum Hadir</div>
                     <div className="text-sm font-bold font-mono text-rose-600 dark:text-rose-400 tabular-nums">{recap.studentStats.totalAlpha}</div>
                   </div>
                 </div>

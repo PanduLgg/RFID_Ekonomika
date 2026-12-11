@@ -563,19 +563,19 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
 
       {/* Table Leaderboard Siswa Terlambat */}
       <div className="ui-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+        <div className="w-full overflow-x-auto overscroll-x-contain">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-semibold text-[11px] border-b border-slate-200 dark:border-slate-800">
               <tr>
-                <th className="py-3 px-4 text-center w-16">Peringkat</th>
-                <th className="py-3 px-4">Nama Siswa</th>
-                <th className="py-3 px-4">Kelas</th>
-                <th className="py-3 px-4 text-center">Frekuensi</th>
-                <th className="py-3 px-4 text-center">Total Menit</th>
-                <th className="py-3 px-4 text-center">Rata-Rata</th>
-                <th className="py-3 px-4">Terakhir Terlambat</th>
-                <th className="py-3 px-4">Status Tindak Lanjut</th>
-                <th className="py-3 px-4 text-center w-24">Aksi</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-16">Peringkat</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Siswa</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kelas</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Frekuensi</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Total Menit</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Rata-Rata</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Terakhir Terlambat</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Status Tindak Lanjut</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-24">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
@@ -595,14 +595,14 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
 
                   return (
                     <tr 
-                      key={item.studentId}
+                      key={item.studentId} 
                       className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
                         idx === 0 ? 'bg-rose-500/5' : ''
                       }`}
                     >
                       {/* Rank */}
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <span className={`inline-flex items-center justify-center w-6 h-6 rounded-lg font-bold text-xs ${
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap">
+                        <span className={`inline-flex items-center justify-center w-6 h-6 rounded-lg font-bold text-xs whitespace-nowrap shrink-0 ${
                           idx === 0 ? 'bg-rose-600 text-white font-black' :
                           idx === 1 ? 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200' :
                           idx === 2 ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/50' :
@@ -613,7 +613,7 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
                       </td>
 
                       {/* Student Name */}
-                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                         <div>{item.studentName}</div>
                         <span className="block text-[11px] text-slate-400 font-mono">
                           {item.nis ? `NIS: ${item.nis} · ` : ''}NISN: {item.nisn || '-'}
@@ -621,15 +621,15 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
                       </td>
 
                       {/* Class */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-xs text-slate-700 dark:text-slate-300 font-medium">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-xs text-slate-700 dark:text-slate-300 font-semibold">
                           {item.studentClass}
                         </span>
                       </td>
 
                       {/* Late Count */}
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <span className={`inline-block px-2.5 py-0.5 rounded-full font-semibold text-xs ${
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap">
+                        <span className={`inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full font-semibold text-xs ${
                           isCritical 
                             ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30'
                             : isWarning
@@ -641,24 +641,24 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
                       </td>
 
                       {/* Total Late Minutes */}
-                      <td className="py-3 px-4 text-center font-mono font-bold text-amber-600 dark:text-amber-400 text-xs whitespace-nowrap">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono font-bold text-amber-600 dark:text-amber-400 text-xs whitespace-nowrap">
                         +{item.totalLateMinutes} m
                       </td>
 
                       {/* Avg Late Minutes */}
-                      <td className="py-3 px-4 text-center font-mono text-slate-600 dark:text-slate-300 text-xs whitespace-nowrap">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono text-slate-600 dark:text-slate-300 text-xs whitespace-nowrap">
                         ~{item.avgLateMinutes} m
                       </td>
 
                       {/* Latest Late Date */}
-                      <td className="py-3 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300 text-[11px]">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap text-slate-600 dark:text-slate-300 text-[11px]">
                         <div>{formatToDDMMYYYY(item.latestLateDate)}</div>
                         <div className="text-[10px] text-slate-400 font-mono">Pkl {item.latestLateTime} WIB</div>
                       </td>
 
                       {/* Severity / Follow Up Status */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
+                        <span className={`inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded text-[11px] font-medium ${
                           isCritical
                             ? 'bg-rose-500/10 text-rose-600 dark:text-rose-300 border border-rose-500/20'
                             : isWarning
@@ -672,7 +672,7 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
                       </td>
 
                       {/* Action Button */}
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => setSelectedStudentDetail(item)}

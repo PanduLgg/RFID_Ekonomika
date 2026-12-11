@@ -784,20 +784,20 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
 
         {/* 1. DAILY ATTENDANCE TABLE */}
         {viewMode === 'daily' && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="w-full overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[640px] text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
-                  <th className="py-3 px-4 text-center w-12">No</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-12">No</th>
                   {dailyDateMode === 'range' && (
-                    <th className="py-3 px-4 font-mono">Tanggal</th>
+                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Tanggal</th>
                   )}
-                  <th className="py-3 px-4">Guru / PTK</th>
-                  <th className="py-3 px-4">Jabatan / Mapel</th>
-                  <th className="py-3 px-4 font-mono">Hadir Masuk</th>
-                  <th className="py-3 px-4 font-mono">Hadir Pulang</th>
-                  <th className="py-3 px-4 font-mono">Durasi Kerja</th>
-                  <th className="py-3 px-4 text-center">Status Presensi</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Guru / PTK</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Jabatan / Mapel</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Hadir Masuk</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Hadir Pulang</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Durasi Kerja</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Status Presensi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
@@ -810,15 +810,15 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                 ) : (
                   filteredDailyList.map((item, idx) => (
                     <tr key={item.id || `${item.dateFormatted}_${item.teacher.id}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3 px-4 text-center font-mono text-slate-400 text-xs">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono text-slate-400 text-xs">
                         {String(idx + 1).padStart(2, '0')}
                       </td>
                       {dailyDateMode === 'range' && (
-                        <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300 text-xs whitespace-nowrap">
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-600 dark:text-slate-300 text-xs whitespace-nowrap">
                           {formatToDDMMYYYY(item.dateFormatted, '/')}
                         </td>
                       )}
-                      <td className="py-3 px-4">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                         <div className="flex items-center gap-2.5">
                           <UserAvatar
                             name={item.teacher.name}
@@ -832,10 +832,10 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{item.teacher.position}</td>
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-slate-600 dark:text-slate-300">{item.teacher.position}</td>
                       
                       {/* Jam Masuk & Gerbang */}
-                      <td className="py-3 px-4 font-mono">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">
                         {item.hasCheckedIn ? (
                           <div>
                             <span className="font-bold text-emerald-600 dark:text-emerald-400">{item.entryTime} WIB</span>
@@ -847,7 +847,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                       </td>
 
                       {/* Jam Pulang & Gerbang */}
-                      <td className="py-3 px-4 font-mono">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">
                         {item.hasCheckedOut ? (
                           <div>
                             <span className="font-bold text-blue-600 dark:text-blue-400">{item.exitTime} WIB</span>
@@ -859,7 +859,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                       </td>
 
                       {/* Durasi Jam Kerja */}
-                      <td className="py-3 px-4 font-mono">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">
                         {item.status === 'HADIR_LENGKAP' ? (
                           <span className="font-bold text-slate-900 dark:text-slate-200">
                             {formatMinutesToHours(item.durationMinutes)}
@@ -874,19 +874,19 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                       </td>
 
                       {/* Status Presensi Badge */}
-                      <td className="py-3 px-4 text-center">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">
                         {item.status === 'HADIR_LENGKAP' ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 rounded-full text-[11px] font-semibold">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2.5 py-0.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 rounded-full text-[11px] font-semibold">
                             <CheckCircle className="w-3 h-3 text-emerald-500" />
                             Hadir Lengkap
                           </span>
                         ) : item.status === 'HADIR_MASUK' ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/30 rounded-full text-[11px] font-semibold">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2.5 py-0.5 bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/30 rounded-full text-[11px] font-semibold">
                             <Clock className="w-3 h-3 text-blue-500" />
                             Hadir Masuk
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-full text-[11px] font-medium">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-full text-[11px] font-medium">
                             <HelpCircle className="w-3 h-3 text-slate-400" />
                             Belum Presensi
                           </span>
@@ -902,18 +902,18 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
 
         {/* 2. RECAPITULATION & WORK HOURS TABLE */}
         {viewMode === 'recap' && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="w-full overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[640px] text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
-                  <th className="py-3 px-4 text-center w-14">Urutan</th>
-                  <th className="py-3 px-4">Guru / PTK</th>
-                  <th className="py-3 px-4">Jabatan / Mapel</th>
-                  <th className="py-3 px-4 text-center font-mono">Hari Hadir</th>
-                  <th className="py-3 px-4 font-mono">Akumulasi Jam Kerja</th>
-                  <th className="py-3 px-4 font-mono">Rata-rata / Hari</th>
-                  <th className="py-3 px-4 font-mono">Jam Masuk Terpagi</th>
-                  <th className="py-3 px-4 font-mono">Jam Pulang Terakhir</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-14">Urutan</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Guru / PTK</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Jabatan / Mapel</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono">Hari Hadir</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Akumulasi Jam Kerja</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Rata-rata / Hari</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Jam Masuk Terpagi</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Jam Pulang Terakhir</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
@@ -926,18 +926,18 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                 ) : (
                   filteredRecapList.map((item, idx) => (
                     <tr key={item.teacherId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3 px-4 text-center font-bold">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-bold">
                         {idx === 0 && item.totalWorkingMinutes > 0 ? (
-                          <span className="px-2 py-0.5 bg-emerald-500 text-white rounded font-mono font-bold text-xs">#01</span>
+                          <span className="inline-flex items-center justify-center whitespace-nowrap shrink-0 px-2 py-0.5 bg-emerald-500 text-white rounded font-mono font-bold text-xs">#01</span>
                         ) : idx === 1 && item.totalWorkingMinutes > 0 ? (
-                          <span className="px-2 py-0.5 bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded font-mono font-bold text-xs">#02</span>
+                          <span className="inline-flex items-center justify-center whitespace-nowrap shrink-0 px-2 py-0.5 bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded font-mono font-bold text-xs">#02</span>
                         ) : idx === 2 && item.totalWorkingMinutes > 0 ? (
-                          <span className="px-2 py-0.5 bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/50 rounded font-mono font-bold text-xs">#03</span>
+                          <span className="inline-flex items-center justify-center whitespace-nowrap shrink-0 px-2 py-0.5 bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/50 rounded font-mono font-bold text-xs">#03</span>
                         ) : (
-                          <span className="text-slate-400 font-mono text-xs">#{String(idx + 1).padStart(2, '0')}</span>
+                          <span className="inline-flex items-center justify-center whitespace-nowrap shrink-0 text-slate-400 font-mono text-xs">#{String(idx + 1).padStart(2, '0')}</span>
                         )}
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                         <div className="flex items-center gap-2.5">
                           <UserAvatar
                             name={item.teacherName}
@@ -951,34 +951,34 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{item.position}</td>
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-slate-600 dark:text-slate-300">{item.position}</td>
                       
                       {/* Hari Hadir */}
-                      <td className="py-3 px-4 text-center font-mono">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono">
                         <span className={`font-semibold ${item.totalPresentDays > 0 ? 'text-slate-900 dark:text-slate-200' : 'text-slate-400'}`}>
                           {item.totalPresentDays} Hari
                         </span>
                       </td>
 
                       {/* Akumulasi Jam Kerja */}
-                      <td className="py-3 px-4 font-mono">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">
                         <span className={`font-bold ${item.totalWorkingMinutes > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
                           {formatMinutesToHours(item.totalWorkingMinutes)}
                         </span>
                       </td>
 
                       {/* Rata-rata per Hari */}
-                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-600 dark:text-slate-300">
                         {item.avgDailyMinutes > 0 ? formatMinutesToHours(item.avgDailyMinutes) : '-'}
                       </td>
 
                       {/* Masuk Terpagi */}
-                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-600 dark:text-slate-300">
                         {item.earliestEntryTime !== '-' ? `${item.earliestEntryTime} WIB` : '-'}
                       </td>
 
                       {/* Pulang Terakhir */}
-                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-600 dark:text-slate-300">
                         {item.latestExitTime !== '-' ? `${item.latestExitTime} WIB` : '-'}
                       </td>
                     </tr>

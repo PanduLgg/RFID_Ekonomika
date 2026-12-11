@@ -506,18 +506,18 @@ export const StudentEarlyLeaderboard: React.FC<StudentEarlyLeaderboardProps> = (
 
       {/* Ranking Table */}
       <div className="ui-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+        <div className="w-full overflow-x-auto overscroll-x-contain">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-semibold text-[11px] border-b border-slate-200 dark:border-slate-800">
               <tr>
-                <th className="py-3 px-4 text-center w-16">Peringkat</th>
-                <th className="py-3 px-4">Nama Siswa</th>
-                <th className="py-3 px-4">Kelas</th>
-                <th className="py-3 px-4 text-center">Tepat Waktu</th>
-                <th className="py-3 px-4 text-center">Total Hadir</th>
-                <th className="py-3 px-4 text-center">Jam Terpagi</th>
-                <th className="py-3 px-4 text-center">Rata-Rata Masuk</th>
-                <th className="py-3 px-4 text-center w-24">Aksi</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-16">Peringkat</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Siswa</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kelas</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Tepat Waktu</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Total Hadir</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Jam Terpagi</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Rata-Rata Masuk</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-24">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
@@ -535,8 +535,8 @@ export const StudentEarlyLeaderboard: React.FC<StudentEarlyLeaderboardProps> = (
                       item.rank === 1 ? 'bg-amber-500/5' : ''
                     }`}
                   >
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <span className={`inline-flex items-center justify-center w-6 h-6 rounded-lg font-bold text-xs ${
+                    <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap">
+                      <span className={`inline-flex items-center justify-center w-6 h-6 rounded-lg font-bold text-xs whitespace-nowrap shrink-0 ${
                         item.rank === 1 
                           ? 'bg-amber-500 text-slate-950 font-black' 
                           : item.rank === 2 
@@ -549,7 +549,7 @@ export const StudentEarlyLeaderboard: React.FC<StudentEarlyLeaderboardProps> = (
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                    <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                       <div>
                         <span className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer" onClick={() => setSelectedStudentDetail(item)}>
                           {item.studentName}
@@ -560,27 +560,27 @@ export const StudentEarlyLeaderboard: React.FC<StudentEarlyLeaderboardProps> = (
                       </div>
                     </td>
 
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                    <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
+                      <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         {item.studentClass}
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono tabular-nums">
+                    <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap">
+                      <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono tabular-nums">
                         {item.onTimeCount} Kali
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 text-center whitespace-nowrap text-slate-600 dark:text-slate-300 font-medium font-mono tabular-nums">
+                    <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap text-slate-600 dark:text-slate-300 font-medium font-mono tabular-nums">
                       {item.totalPresent} Hari
                     </td>
 
-                    <td className="py-3 px-4 text-center whitespace-nowrap font-mono font-medium text-amber-600 dark:text-amber-400 tabular-nums">
+                    <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap font-mono font-medium text-amber-600 dark:text-amber-400 tabular-nums">
                       {item.earliestTime}
                     </td>
 
-                    <td className="py-3 px-4 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                    <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                       {item.avgArrivalTime}
                     </td>
 

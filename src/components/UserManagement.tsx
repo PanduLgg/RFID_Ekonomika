@@ -650,18 +650,18 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
       {/* Users Table */}
       <div className="ui-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-700 dark:text-slate-200">
+        <div className="w-full overflow-x-auto overscroll-x-contain">
+          <table className="w-full min-w-[720px] text-left text-xs text-slate-700 dark:text-slate-200">
             <thead className="bg-slate-50 dark:bg-slate-800/80 text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-700/80">
               <tr>
-                <th className="py-3 px-4">Pengguna & Akun</th>
-                <th className="py-3 px-4">Peran (Role)</th>
-                <th className="py-3 px-4">Hak Akses Fitur</th>
-                <th className="py-3 px-4">Perangkat Aktif (Maks 2)</th>
-                <th className="py-3 px-4">Kontak</th>
-                <th className="py-3 px-4">Status Akun</th>
-                <th className="py-3 px-4">Terakhir Login</th>
-                <th className="py-3 px-4 text-right">Aksi</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Pengguna & Akun</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Peran (Role)</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Hak Akses Fitur</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Perangkat Aktif (Maks 2)</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kontak</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Status Akun</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Terakhir Login</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700/60 font-medium">
@@ -693,7 +693,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   return (
                     <tr key={user.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                       {/* Name & Username */}
-                      <td className="py-3 px-4">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                         <div className="flex items-center gap-3">
                           <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm shrink-0 border ${
                             isAdmin 
@@ -708,7 +708,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                             <div className="flex items-center gap-2">
                               <span className="font-bold text-slate-900 dark:text-white text-xs">{user.name}</span>
                               {isCurrent && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
+                                <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
                                   Akun Anda
                                 </span>
                               )}
@@ -719,19 +719,19 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       </td>
 
                       {/* Role Badge */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
                         {isAdmin ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50">
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50">
                             <ShieldCheck className="w-3.5 h-3.5" />
                             <span>Administrator</span>
                           </span>
                         ) : isKesiswaan ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50">
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50">
                             <GraduationCap className="w-3.5 h-3.5" />
                             <span>Kesiswaan & BK</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
                             <UserCheck className="w-3.5 h-3.5" />
                             <span>Guru Piket</span>
                           </span>
@@ -739,20 +739,20 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       </td>
 
                       {/* Allowed Features - Standardized 1-2 pill neat layout */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
                         {isAdmin ? (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                             Semua Fitur Diizinkan
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50 font-mono">
+                          <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50 font-mono">
                             {activePermissions.length} Fitur Diizinkan
                           </span>
                         )}
                       </td>
 
                       {/* Active Devices & Sessions */}
-                      <td className="py-3 px-4">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                         <button
                           onClick={() => setSelectedUserForSessions(user)}
                           className="flex flex-col gap-1 text-left p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700 group"
@@ -762,7 +762,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                             <Radio className={`w-3.5 h-3.5 ${
                               validActiveSessions.length > 0 ? 'text-emerald-500 animate-pulse' : 'text-slate-400'
                             }`} />
-                            <span className={`text-xs font-bold font-mono ${
+                            <span className={`text-xs font-bold font-mono inline-flex items-center whitespace-nowrap shrink-0 ${
                               validActiveSessions.length >= 2 
                                 ? 'text-amber-600 dark:text-amber-400' 
                                 : validActiveSessions.length === 1 
@@ -775,7 +775,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                           {validActiveSessions.length > 0 ? (
                             <div className="flex flex-wrap items-center gap-1">
                               {validActiveSessions.map((s, idx) => (
-                                <span key={s.sessionId || idx} className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[10px] text-slate-700 dark:text-slate-300">
+                                <span key={s.sessionId || idx} className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[10px] text-slate-700 dark:text-slate-300">
                                   {getDeviceIcon(s.deviceType)}
                                   <span className="truncate max-w-[100px]">{s.browser || 'Browser'} ({s.os || 'OS'})</span>
                                 </span>
@@ -788,7 +788,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       </td>
 
                       {/* Phone & Email */}
-                      <td className="py-3 px-4">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4">
                         <div className="space-y-0.5">
                           {user.phone ? (
                             <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium text-xs font-mono">
@@ -809,11 +809,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       </td>
 
                       {/* Status Toggle */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
                         <button
                           onClick={() => handleToggleStatus(user)}
                           disabled={Boolean(isCurrent)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                          className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
                             user.isActive
                               ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100'
                               : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30 hover:bg-rose-100'
@@ -835,12 +835,12 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       </td>
 
                       {/* Last Login */}
-                      <td className="py-3 px-4 text-slate-500 dark:text-slate-400 text-xs font-mono whitespace-nowrap">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-slate-500 dark:text-slate-400 text-xs font-mono whitespace-nowrap">
                         {formatDateTime(user.lastLogin)}
                       </td>
 
                       {/* Actions: Device Sessions, Edit, Reset Password (Amber Key), Delete */}
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => setSelectedUserForSessions(user)}
