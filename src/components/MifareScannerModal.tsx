@@ -11,11 +11,9 @@ import {
   UserPlus, 
   UserCheck, 
   Search, 
-  Smartphone,
-  Info,
-  GraduationCap,
-  Briefcase,
-  Users
+  Info, 
+  GraduationCap, 
+  Briefcase
 } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 
@@ -246,574 +244,605 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-      <div className="modal-dialog-container max-w-2xl w-full p-6 space-y-4 text-left text-zinc-100 max-h-[90vh] overflow-y-auto shadow-2xl relative bg-[#18181b] border border-zinc-800 rounded-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
+      <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100 max-w-2xl w-full max-h-[90vh] flex flex-col">
         
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40 flex items-center justify-center">
               <CreditCard className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <h3 className="text-base font-bold flex items-center gap-2">
                 <span>Mode Pengenalan Kartu RFID MIFARE</span>
-                <span className="px-2 py-0.5 bg-[#121214] text-emerald-300 border border-zinc-700 text-[10px] rounded uppercase font-semibold font-mono">
+                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 uppercase font-mono">
                   Siswa & Guru Sinkron
                 </span>
               </h3>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Deteksi otomatis kartu MIFARE 13.56 MHz (Siswa & Guru) melalui USB Readers
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 text-zinc-400 hover:text-white rounded bg-[#121214] hover:bg-zinc-800 border border-zinc-700 transition-colors cursor-pointer">
-            <X className="w-5 h-5" />
+          <button 
+            type="button"
+            onClick={onClose} 
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Live Input Field (Auto-focused) */}
-        <form onSubmit={handleFormSubmit} className="bg-[#121214] p-3.5 rounded border border-zinc-800 space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-zinc-300 flex items-center gap-1.5">
-              <Wifi className="w-4 h-4 text-emerald-400" />
-              <span>Status Scanner Reader USB RFID MIFARE:</span>
-            </label>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-950/40 text-emerald-400 border border-emerald-500/30 font-mono">
-              STANDBY / READY
-            </span>
-          </div>
-
-          <div className="relative">
-            <input
-              ref={inputRef}
-              type="text"
-              value={inputBuffer}
-              onChange={(e) => setInputBuffer(e.target.value)}
-              placeholder="Tempelkan Kartu MIFARE Siswa/Guru ke reader / ketik UID..."
-              className="w-full bg-[#18181b] border border-zinc-700 rounded py-2 px-3 text-xs font-mono text-emerald-300 focus:outline-none focus:border-emerald-500 placeholder-zinc-500"
-              autoFocus
-            />
-            <button
-              type="submit"
-              className="absolute right-1.5 top-1.5 px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs rounded transition-colors cursor-pointer"
-            >
-              Cek UID
-            </button>
-          </div>
-          <p className="text-[11px] text-zinc-400 flex items-center gap-1">
-            <Info className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-            <span>Mendukung pembacaan otomatis nomor CSN desimal & HEX ISO 14443A untuk data Siswa maupun Guru.</span>
-          </p>
-        </form>
-
-        {/* SCANNER RESULT SECTION */}
-        {scanStatus === 'idle' && (
-          <div className="bg-[#121214] border border-dashed border-zinc-800 rounded p-6 text-center space-y-2">
-            <CreditCard className="w-10 h-10 text-slate-600 mx-auto" />
-            <h4 className="font-semibold text-xs text-slate-300">Belum Ada Kartu Ditempelkan</h4>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              Silakan tempelkan kartu RFID MIFARE (milik Siswa atau Guru) ke perangkat USB Reader. Sistem akan secara otomatis mengenali data pemilik kartu.
-            </p>
-          </div>
-        )}
-
-        {/* RECOGNIZED CARD RESULT - TEACHER */}
-        {scanStatus === 'recognized' && matchedTeacher && (
-          <div className="card-container space-y-3 bg-[#18181b] border border-zinc-800">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
-              <div className="flex items-center gap-2 text-zinc-200 font-semibold text-xs">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>KARTU MIFARE TERDAFTAR: GURU / PTK</span>
-              </div>
-              <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-zinc-800 text-zinc-200 rounded border border-zinc-700">
-                UID: {scannedUid}
+        {/* Content Body */}
+        <div className="px-6 py-5 overflow-y-auto space-y-4">
+          {/* Live Input Field (Auto-focused) */}
+          <form onSubmit={handleFormSubmit} className="p-4 bg-slate-50 dark:bg-[#0B1120] rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="ui-label flex items-center gap-1.5 mb-0">
+                <Wifi className="w-4 h-4 text-emerald-500" />
+                <span>Status Scanner Reader USB RFID MIFARE:</span>
+              </label>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 font-mono">
+                STANDBY / READY
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
-              <UserAvatar
-                name={matchedTeacher.name}
-                avatarUrl={matchedTeacher.avatarUrl}
-                gender={matchedTeacher.gender}
-                role="GURU"
-                size="lg"
-                shape="passport"
+            <div className="relative">
+              <input
+                ref={inputRef}
+                type="text"
+                value={inputBuffer}
+                onChange={(e) => setInputBuffer(e.target.value)}
+                placeholder="Tempelkan Kartu MIFARE Siswa/Guru ke reader / ketik UID..."
+                className="ui-input w-full pr-24 font-mono text-emerald-600 dark:text-emerald-400"
+                autoFocus
               />
-              <div className="space-y-0.5 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="px-1.5 py-0.5 bg-zinc-800 text-zinc-300 text-[10px] font-semibold rounded">
-                    GURU / PTK
-                  </span>
-                  <h4 className="text-sm font-semibold text-white truncate">{matchedTeacher.name}</h4>
-                </div>
-                <p className="text-xs text-zinc-300">
-                  NIP/NUPTK: <span className="font-mono text-white">{matchedTeacher.nip || '-'}</span> • Jabatan: <span className="text-white">{matchedTeacher.position || '-'}</span>
-                </p>
-                <p className="text-[11px] text-zinc-400">
-                  Gender: <span className="text-zinc-300">{matchedTeacher.gender === 'L' ? 'Laki-Laki' : 'Perempuan'}</span> {matchedTeacher.phone ? `• HP: ${matchedTeacher.phone}` : ''}
-                </p>
-              </div>
-            </div>
-
-            <div className="pt-2 flex items-center justify-end gap-2 border-t border-zinc-800">
               <button
-                onClick={() => {
-                  setScanStatus('idle');
-                  setScannedUid('');
-                  setMatchedTeacher(null);
-                  setTimeout(() => inputRef.current?.focus(), 100);
-                }}
-                className="px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold rounded border border-zinc-700 transition-colors cursor-pointer"
+                type="submit"
+                className="absolute right-1.5 top-1.5 h-7 px-3 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs rounded-lg transition-colors cursor-pointer"
               >
-                Scan Kartu Lain
+                Cek UID
               </button>
             </div>
-          </div>
-        )}
-
-        {/* RECOGNIZED CARD RESULT - STUDENT */}
-        {scanStatus === 'recognized' && matchedStudent && (
-          <div className="card-container space-y-3 bg-[#18181b] border border-zinc-800">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
-              <div className="flex items-center gap-2 text-emerald-400 font-semibold text-xs">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>KARTU MIFARE TERDAFTAR: SISWA</span>
-              </div>
-              <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-zinc-800 text-emerald-400 rounded border border-zinc-700">
-                UID: {scannedUid}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <UserAvatar
-                name={matchedStudent.name}
-                avatarUrl={matchedStudent.avatarUrl}
-                gender={matchedStudent.gender}
-                role="SISWA"
-                size="lg"
-                shape="passport"
-              />
-              <div className="space-y-0.5 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="px-1.5 py-0.5 bg-zinc-800 text-emerald-400 text-[10px] font-semibold rounded">
-                    SISWA
-                  </span>
-                  <h4 className="text-sm font-semibold text-white truncate">{matchedStudent.name}</h4>
-                </div>
-                <p className="text-xs text-zinc-300">
-                  NISN: <span className="font-mono text-white">{matchedStudent.nisn || '-'}</span> • Kelas: <span className="text-white font-medium">{matchedStudent.class}</span>
-                </p>
-                <p className="text-[11px] text-zinc-400">
-                  Gender: <span className="text-zinc-300">{matchedStudent.gender === 'L' ? 'Laki-Laki' : 'Perempuan'}</span>
-                </p>
-              </div>
-            </div>
-
-            <div className="pt-2 flex items-center justify-end gap-2 border-t border-zinc-800">
-              <button
-                onClick={() => {
-                  setScanStatus('idle');
-                  setScannedUid('');
-                  setMatchedStudent(null);
-                  setTimeout(() => inputRef.current?.focus(), 100);
-                }}
-                className="px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold rounded border border-zinc-700 transition-colors cursor-pointer"
-              >
-                Scan Kartu Lain
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* UNRECOGNIZED CARD RESULT */}
-        {scanStatus === 'unrecognized' && (
-          <div className="card-container bg-[#18181b] border border-amber-600/40 space-y-3">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
-              <div className="flex items-center gap-2 text-amber-400 font-semibold text-xs">
-                <AlertTriangle className="w-4 h-4 text-amber-400" />
-                <span>KARTU MIFARE BELUM TERDAFTAR</span>
-              </div>
-              <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-zinc-800 text-amber-300 rounded border border-zinc-700">
-                UID: {scannedUid}
-              </span>
-            </div>
-
-            <p className="text-xs text-zinc-300">
-              Kartu dengan kode UID <strong className="text-amber-300 font-mono">{scannedUid}</strong> belum terhubung ke data Siswa maupun Guru manapun. Pilih tindakan berikut:
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+              <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>Mendukung pembacaan otomatis nomor CSN desimal & HEX ISO 14443A untuk data Siswa maupun Guru.</span>
             </p>
+          </form>
 
-            {/* ACTION OPTIONS - 4 TILES (ASSIGN STUDENT, ASSIGN TEACHER, CREATE STUDENT, CREATE TEACHER) */}
-            {!assignTargetType && !createTargetType && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                {/* 1. Assign to Student */}
-                <button
-                  onClick={() => {
-                    setAssignTargetType('student');
-                    setCreateTargetType(null);
-                    setSearchAssignTerm('');
-                    setSelectedStudentForAssign(null);
-                  }}
-                  className="p-3.5 bg-[#121214] hover:bg-zinc-800/80 border border-zinc-800 hover:border-emerald-500/50 rounded-xl text-left transition-all space-y-1 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 text-emerald-400 font-black text-xs">
-                    <UserCheck className="w-4 h-4" />
-                    <span>Pasangkan ke Siswa Yang Ada</span>
-                  </div>
-                  <p className="text-[11px] text-zinc-400">
-                    Hubungkan kartu ke data siswa yang sudah ada di database.
-                  </p>
-                </button>
+          {/* SCANNER RESULT SECTION */}
+          {scanStatus === 'idle' && (
+            <div className="border border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-8 text-center space-y-2">
+              <CreditCard className="w-10 h-10 text-slate-400 mx-auto" />
+              <h4 className="font-semibold text-sm text-slate-700 dark:text-slate-300">Belum Ada Kartu Ditempelkan</h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                Silakan tempelkan kartu RFID MIFARE (milik Siswa atau Guru) ke perangkat USB Reader. Sistem akan secara otomatis mengenali data pemilik kartu.
+              </p>
+            </div>
+          )}
 
-                {/* 2. Assign to Teacher */}
-                <button
-                  onClick={() => {
-                    setAssignTargetType('teacher');
-                    setCreateTargetType(null);
-                    setSearchAssignTerm('');
-                    setSelectedTeacherForAssign(null);
-                  }}
-                  className="p-3.5 bg-[#121214] hover:bg-zinc-800/80 border border-zinc-800 hover:border-purple-500/50 rounded-xl text-left transition-all space-y-1 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 text-purple-400 font-black text-xs">
-                    <Briefcase className="w-4 h-4" />
-                    <span>Pasangkan ke Guru / PTK Yang Ada</span>
-                  </div>
-                  <p className="text-[11px] text-zinc-400">
-                    Hubungkan kartu ke guru atau pegawai yang sudah terdaftar.
-                  </p>
-                </button>
-
-                {/* 3. Register New Student */}
-                <button
-                  onClick={() => {
-                    setCreateTargetType('student');
-                    setAssignTargetType(null);
-                    setNewStudentForm({
-                      name: '',
-                      nisn: '',
-                      class: availableClasses[0] || 'X MIPA 1',
-                      gender: 'L'
-                    });
-                  }}
-                  className="p-3.5 bg-[#121214] hover:bg-zinc-800/80 border border-zinc-800 hover:border-zinc-700 rounded-xl text-left transition-all space-y-1 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 text-zinc-200 font-black text-xs">
-                    <UserPlus className="w-4 h-4" />
-                    <span>Daftarkan Siswa Baru</span>
-                  </div>
-                  <p className="text-[11px] text-zinc-400">
-                    Buat akun siswa baru langsung terhubung ke kartu MIFARE ini.
-                  </p>
-                </button>
-
-                {/* 4. Register New Teacher */}
-                <button
-                  onClick={() => {
-                    setCreateTargetType('teacher');
-                    setAssignTargetType(null);
-                    setNewTeacherForm({
-                      name: '',
-                      nip: '',
-                      position: 'Guru Mata Pelajaran',
-                      gender: 'L',
-                      phone: ''
-                    });
-                  }}
-                  className="p-3.5 bg-[#121214] hover:bg-zinc-800/80 border border-zinc-800 hover:border-zinc-700 rounded-xl text-left transition-all space-y-1 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 text-zinc-200 font-black text-xs">
-                    <GraduationCap className="w-4 h-4" />
-                    <span>Daftarkan Guru / PTK Baru</span>
-                  </div>
-                  <p className="text-[11px] text-zinc-400">
-                    Buat data guru/pegawai baru menggunakan kode kartu MIFARE ini.
-                  </p>
-                </button>
+          {/* RECOGNIZED CARD RESULT - TEACHER */}
+          {scanStatus === 'recognized' && matchedTeacher && (
+            <div className="p-4 bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold text-xs">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                  <span>KARTU MIFARE TERDAFTAR: GURU / PTK</span>
+                </div>
+                <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded">
+                  UID: {scannedUid}
+                </span>
               </div>
-            )}
 
-            {/* SUB-FORM 1: ASSIGN TO EXISTING STUDENT */}
-            {assignTargetType === 'student' && (
-              <div className="bg-[#121214] p-4 rounded-xl border border-emerald-500/30 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h5 className="text-xs font-black text-emerald-400">Pilih Siswa untuk Kartu [{scannedUid}]:</h5>
-                  <button
-                    onClick={() => setAssignTargetType(null)}
-                    className="text-[11px] text-zinc-400 hover:text-white"
-                  >
-                    Kembali
-                  </button>
-                </div>
-                
-                <div className="relative">
-                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={searchAssignTerm}
-                    onChange={(e) => setSearchAssignTerm(e.target.value)}
-                    placeholder="Cari nama, kelas, atau NISN siswa..."
-                    className="w-full bg-[#18181b] border border-zinc-700 rounded-xl pl-9 pr-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-emerald-500"
-                    autoFocus
-                  />
-                </div>
-
-                <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
-                  {filteredStudentsForAssign.length === 0 ? (
-                    <p className="text-center py-4 text-xs text-zinc-500">Tidak ada siswa yang cocok.</p>
-                  ) : (
-                    filteredStudentsForAssign.map(std => (
-                      <div
-                        key={std.id}
-                        onClick={() => setSelectedStudentForAssign(std)}
-                        className={`p-2.5 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition-all ${
-                          selectedStudentForAssign?.id === std.id
-                            ? 'bg-emerald-500/20 border-emerald-500 text-white'
-                            : 'bg-[#18181b] border-zinc-800 hover:border-zinc-700 text-zinc-300'
-                        }`}
-                      >
-                        <div>
-                          <p className="font-extrabold text-white">{std.name}</p>
-                          <p className="text-[11px] text-zinc-400">Kelas: {std.class} • NISN: {std.nisn || '-'}</p>
-                        </div>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400">
-                          {std.rfidUid ? `UID: ${std.rfidUid}` : 'Belum Ada RFID'}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    onClick={() => setAssignTargetType(null)}
-                    className="px-3 py-1.5 bg-zinc-800 text-zinc-300 text-xs font-bold rounded-lg cursor-pointer hover:bg-zinc-700"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    onClick={handleAssignToExistingStudent}
-                    disabled={!selectedStudentForAssign}
-                    className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-lg disabled:opacity-50 cursor-pointer shadow"
-                  >
-                    Pasangkan Kartu ke Siswa
-                  </button>
+              <div className="flex items-center gap-3.5">
+                <UserAvatar
+                  name={matchedTeacher.name}
+                  avatarUrl={matchedTeacher.avatarUrl}
+                  gender={matchedTeacher.gender}
+                  role="GURU"
+                  size="lg"
+                  shape="passport"
+                />
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="px-1.5 py-0.5 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold rounded">
+                      GURU / PTK
+                    </span>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">{matchedTeacher.name}</h4>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    NIP/NUPTK: <span className="font-mono font-bold text-slate-900 dark:text-white">{matchedTeacher.nip || '-'}</span> • Jabatan: <span className="text-slate-900 dark:text-white font-medium">{matchedTeacher.position || '-'}</span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Gender: <span className="text-slate-700 dark:text-slate-300">{matchedTeacher.gender === 'L' ? 'Laki-Laki' : 'Perempuan'}</span> {matchedTeacher.phone ? `• HP: ${matchedTeacher.phone}` : ''}
+                  </p>
                 </div>
               </div>
-            )}
 
-            {/* SUB-FORM 2: ASSIGN TO EXISTING TEACHER */}
-            {assignTargetType === 'teacher' && (
-              <div className="bg-[#121214] p-4 rounded-xl border border-zinc-700 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h5 className="text-xs font-black text-zinc-200">Pilih Guru/PTK untuk Kartu [{scannedUid}]:</h5>
-                  <button
-                    onClick={() => setAssignTargetType(null)}
-                    className="text-[11px] text-zinc-400 hover:text-white"
-                  >
-                    Kembali
-                  </button>
-                </div>
-                
-                <div className="relative">
-                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={searchAssignTerm}
-                    onChange={(e) => setSearchAssignTerm(e.target.value)}
-                    placeholder="Cari nama, NIP, atau jabatan guru..."
-                    className="w-full bg-[#18181b] border border-zinc-700 rounded-xl pl-9 pr-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-zinc-500"
-                    autoFocus
-                  />
-                </div>
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScanStatus('idle');
+                    setScannedUid('');
+                    setMatchedTeacher(null);
+                    setTimeout(() => inputRef.current?.focus(), 100);
+                  }}
+                  className="h-9 px-3.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
+                >
+                  Scan Kartu Lain
+                </button>
+              </div>
+            </div>
+          )}
 
-                <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
-                  {filteredTeachersForAssign.length === 0 ? (
-                    <p className="text-center py-4 text-xs text-zinc-500">Tidak ada guru yang cocok.</p>
-                  ) : (
-                    filteredTeachersForAssign.map(tch => (
-                      <div
-                        key={tch.id}
-                        onClick={() => setSelectedTeacherForAssign(tch)}
-                        className={`p-2.5 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition-all ${
-                          selectedTeacherForAssign?.id === tch.id
-                            ? 'bg-zinc-700 border-zinc-500 text-white'
-                            : 'bg-[#18181b] border-zinc-800 hover:border-zinc-700 text-zinc-300'
-                        }`}
-                      >
-                        <div>
-                          <p className="font-extrabold text-white">{tch.name}</p>
-                          <p className="text-[11px] text-zinc-400">{tch.position} • NIP: {tch.nip || '-'}</p>
-                        </div>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400">
-                          {tch.rfidUid ? `UID: ${tch.rfidUid}` : 'Belum Ada RFID'}
-                        </span>
-                      </div>
-                    ))
-                  )}
+          {/* RECOGNIZED CARD RESULT - STUDENT */}
+          {scanStatus === 'recognized' && matchedStudent && (
+            <div className="p-4 bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold text-xs">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                  <span>KARTU MIFARE TERDAFTAR: SISWA</span>
                 </div>
+                <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-slate-200 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 rounded">
+                  UID: {scannedUid}
+                </span>
+              </div>
 
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    onClick={() => setAssignTargetType(null)}
-                    className="px-3 py-1.5 bg-zinc-800 text-zinc-300 text-xs font-bold rounded-lg cursor-pointer hover:bg-zinc-700"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    onClick={handleAssignToExistingTeacher}
-                    disabled={!selectedTeacherForAssign}
-                    className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-lg disabled:opacity-50 cursor-pointer shadow"
-                  >
-                    Pasangkan Kartu ke Guru
-                  </button>
+              <div className="flex items-center gap-3.5">
+                <UserAvatar
+                  name={matchedStudent.name}
+                  avatarUrl={matchedStudent.avatarUrl}
+                  gender={matchedStudent.gender}
+                  role="SISWA"
+                  size="lg"
+                  shape="passport"
+                />
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="px-1.5 py-0.5 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-[10px] font-semibold rounded">
+                      SISWA
+                    </span>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">{matchedStudent.name}</h4>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    NISN: <span className="font-mono font-bold text-slate-900 dark:text-white">{matchedStudent.nisn || '-'}</span> • Kelas: <span className="text-slate-900 dark:text-white font-medium">{matchedStudent.class}</span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Gender: <span className="text-slate-700 dark:text-slate-300">{matchedStudent.gender === 'L' ? 'Laki-Laki' : 'Perempuan'}</span>
+                  </p>
                 </div>
               </div>
-            )}
 
-            {/* SUB-FORM 3: CREATE NEW STUDENT */}
-            {createTargetType === 'student' && (
-              <form onSubmit={handleCreateNewStudentWithCard} className="bg-[#121214] p-4 rounded-xl border border-zinc-700 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h5 className="text-xs font-black text-zinc-200">Pendaftaran Siswa Baru dengan RFID [{scannedUid}]:</h5>
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScanStatus('idle');
+                    setScannedUid('');
+                    setMatchedStudent(null);
+                    setTimeout(() => inputRef.current?.focus(), 100);
+                  }}
+                  className="h-9 px-3.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
+                >
+                  Scan Kartu Lain
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* UNRECOGNIZED CARD RESULT */}
+          {scanStatus === 'unrecognized' && (
+            <div className="p-4 bg-amber-50/70 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-800/60 rounded-xl space-y-3">
+              <div className="flex items-center justify-between border-b border-amber-200 dark:border-amber-800/40 pb-2.5">
+                <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-semibold text-xs">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span>KARTU MIFARE BELUM TERDAFTAR</span>
+                </div>
+                <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 rounded border border-amber-300 dark:border-amber-700">
+                  UID: {scannedUid}
+                </span>
+              </div>
+
+              <p className="text-xs text-slate-700 dark:text-slate-300">
+                Kartu dengan kode UID <strong className="font-mono text-amber-700 dark:text-amber-300">{scannedUid}</strong> belum terhubung ke data Siswa maupun Guru manapun. Silakan pilih tindakan berikut:
+              </p>
+
+              {/* ACTION OPTIONS - 4 TILES */}
+              {!assignTargetType && !createTargetType && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {/* 1. Assign to Student */}
                   <button
                     type="button"
-                    onClick={() => setCreateTargetType(null)}
-                    className="text-[11px] text-zinc-400 hover:text-white"
+                    onClick={() => {
+                      setAssignTargetType('student');
+                      setCreateTargetType(null);
+                      setSearchAssignTerm('');
+                      setSelectedStudentForAssign(null);
+                    }}
+                    className="p-3.5 bg-white dark:bg-[#151F32] hover:border-blue-500 border border-slate-200 dark:border-slate-700 rounded-xl text-left transition-all space-y-1 cursor-pointer shadow-sm hover:shadow"
                   >
-                    Kembali
+                    <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-xs">
+                      <UserCheck className="w-4 h-4" />
+                      <span>Pasangkan ke Siswa Yang Ada</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Hubungkan kartu ke data siswa yang sudah ada di database.
+                    </p>
+                  </button>
+
+                  {/* 2. Assign to Teacher */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAssignTargetType('teacher');
+                      setCreateTargetType(null);
+                      setSearchAssignTerm('');
+                      setSelectedTeacherForAssign(null);
+                    }}
+                    className="p-3.5 bg-white dark:bg-[#151F32] hover:border-blue-500 border border-slate-200 dark:border-slate-700 rounded-xl text-left transition-all space-y-1 cursor-pointer shadow-sm hover:shadow"
+                  >
+                    <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold text-xs">
+                      <Briefcase className="w-4 h-4" />
+                      <span>Pasangkan ke Guru / PTK Yang Ada</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Hubungkan kartu ke guru atau pegawai yang sudah terdaftar.
+                    </p>
+                  </button>
+
+                  {/* 3. Register New Student */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreateTargetType('student');
+                      setAssignTargetType(null);
+                      setNewStudentForm({
+                        name: '',
+                        nisn: '',
+                        class: availableClasses[0] || 'X MIPA 1',
+                        gender: 'L'
+                      });
+                    }}
+                    className="p-3.5 bg-white dark:bg-[#151F32] hover:border-blue-500 border border-slate-200 dark:border-slate-700 rounded-xl text-left transition-all space-y-1 cursor-pointer shadow-sm hover:shadow"
+                  >
+                    <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-bold text-xs">
+                      <UserPlus className="w-4 h-4" />
+                      <span>Daftarkan Siswa Baru</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Buat akun siswa baru langsung terhubung ke kartu MIFARE ini.
+                    </p>
+                  </button>
+
+                  {/* 4. Register New Teacher */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreateTargetType('teacher');
+                      setAssignTargetType(null);
+                      setNewTeacherForm({
+                        name: '',
+                        nip: '',
+                        position: 'Guru Mata Pelajaran',
+                        gender: 'L',
+                        phone: ''
+                      });
+                    }}
+                    className="p-3.5 bg-white dark:bg-[#151F32] hover:border-blue-500 border border-slate-200 dark:border-slate-700 rounded-xl text-left transition-all space-y-1 cursor-pointer shadow-sm hover:shadow"
+                  >
+                    <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-bold text-xs">
+                      <GraduationCap className="w-4 h-4" />
+                      <span>Daftarkan Guru / PTK Baru</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Buat data guru/pegawai baru menggunakan kode kartu MIFARE ini.
+                    </p>
                   </button>
                 </div>
+              )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">Nama Lengkap *</label>
-                    <input
-                      type="text"
-                      value={newStudentForm.name}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, name: e.target.value })}
-                      className="w-full bg-[#18181b] border border-zinc-700 rounded-lg p-2 text-xs font-bold text-white focus:outline-none focus:border-zinc-500"
-                      placeholder="e.g. Ahmad Rizky"
-                      required
-                      autoFocus
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">NISN</label>
-                    <input
-                      type="text"
-                      value={newStudentForm.nisn}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, nisn: e.target.value })}
-                      className="w-full bg-[#18181b] border border-zinc-700 rounded-lg p-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-zinc-500"
-                      placeholder="e.g. 0068492011"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">Kelas *</label>
-                    <select
-                      value={newStudentForm.class}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, class: e.target.value })}
-                      className="w-full bg-[#18181b] border border-zinc-700 rounded-lg p-2 text-xs font-bold text-white focus:outline-none focus:border-zinc-500"
+              {/* SUB-FORM 1: ASSIGN TO EXISTING STUDENT */}
+              {assignTargetType === 'student' && (
+                <div className="bg-white dark:bg-[#151F32] p-4 rounded-xl border border-blue-200 dark:border-blue-800/40 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h5 className="text-xs font-bold text-blue-600 dark:text-blue-400">Pilih Siswa untuk Kartu [{scannedUid}]:</h5>
+                    <button
+                      type="button"
+                      onClick={() => setAssignTargetType(null)}
+                      className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-white"
                     >
-                      {availableClasses.map(cls => (
-                        <option key={cls} value={cls}>{cls}</option>
-                      ))}
-                    </select>
+                      Kembali
+                    </button>
                   </div>
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setCreateTargetType(null)}
-                    className="px-3 py-1.5 bg-zinc-800 text-zinc-300 text-xs font-bold rounded-lg cursor-pointer hover:bg-zinc-700"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-lg shadow cursor-pointer"
-                  >
-                    Simpan Siswa Baru
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* SUB-FORM 4: CREATE NEW TEACHER */}
-            {createTargetType === 'teacher' && (
-              <form onSubmit={handleCreateNewTeacherWithCard} className="bg-[#18181b] p-4 rounded-xl border border-zinc-700 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h5 className="text-xs font-black text-amber-400">Pendaftaran Guru / PTK Baru dengan RFID [{scannedUid}]:</h5>
-                  <button
-                    type="button"
-                    onClick={() => setCreateTargetType(null)}
-                    className="text-[11px] text-zinc-400 hover:text-white"
-                  >
-                    Kembali
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">Nama Lengkap & Gelar *</label>
+                  
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                     <input
                       type="text"
-                      value={newTeacherForm.name}
-                      onChange={(e) => setNewTeacherForm({ ...newTeacherForm, name: e.target.value })}
-                      className="w-full bg-[#121214] border border-zinc-700 rounded-lg p-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
-                      placeholder="e.g. Dra. Hj. Siti Aminah, M.Pd"
-                      required
+                      value={searchAssignTerm}
+                      onChange={(e) => setSearchAssignTerm(e.target.value)}
+                      placeholder="Cari nama, kelas, atau NISN siswa..."
+                      className="ui-input w-full pl-9"
                       autoFocus
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">NIP / NUPTK</label>
+                  <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                    {filteredStudentsForAssign.length === 0 ? (
+                      <p className="text-center py-4 text-xs text-slate-500">Tidak ada siswa yang cocok.</p>
+                    ) : (
+                      filteredStudentsForAssign.map(std => (
+                        <div
+                          key={std.id}
+                          onClick={() => setSelectedStudentForAssign(std)}
+                          className={`p-2.5 rounded-lg border text-xs flex items-center justify-between cursor-pointer transition-colors ${
+                            selectedStudentForAssign?.id === std.id
+                              ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500 text-blue-900 dark:text-blue-100 font-semibold'
+                              : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700/80 hover:border-slate-300 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <div>
+                            <p className="font-bold text-slate-900 dark:text-white">{std.name}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">Kelas: {std.class} • NISN: {std.nisn || '-'}</p>
+                          </div>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                            {std.rfidUid ? `UID: ${std.rfidUid}` : 'Belum Ada RFID'}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setAssignTargetType(null)}
+                      className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAssignToExistingStudent}
+                      disabled={!selectedStudentForAssign}
+                      className="h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg disabled:opacity-50 cursor-pointer shadow-sm"
+                    >
+                      Pasangkan Kartu ke Siswa
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* SUB-FORM 2: ASSIGN TO EXISTING TEACHER */}
+              {assignTargetType === 'teacher' && (
+                <div className="bg-white dark:bg-[#151F32] p-4 rounded-xl border border-indigo-200 dark:border-indigo-800/40 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h5 className="text-xs font-bold text-indigo-600 dark:text-indigo-400">Pilih Guru/PTK untuk Kartu [{scannedUid}]:</h5>
+                    <button
+                      type="button"
+                      onClick={() => setAssignTargetType(null)}
+                      className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-white"
+                    >
+                      Kembali
+                    </button>
+                  </div>
+                  
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                     <input
                       type="text"
-                      value={newTeacherForm.nip}
-                      onChange={(e) => setNewTeacherForm({ ...newTeacherForm, nip: e.target.value })}
-                      className="w-full bg-[#121214] border border-zinc-700 rounded-lg p-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
-                      placeholder="e.g. 197805122005011002"
+                      value={searchAssignTerm}
+                      onChange={(e) => setSearchAssignTerm(e.target.value)}
+                      placeholder="Cari nama, NIP, atau jabatan guru..."
+                      className="ui-input w-full pl-9"
+                      autoFocus
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-zinc-400 mb-1">Jabatan / Mapel *</label>
-                    <input
-                      type="text"
-                      value={newTeacherForm.position}
-                      onChange={(e) => setNewTeacherForm({ ...newTeacherForm, position: e.target.value })}
-                      className="w-full bg-[#121214] border border-zinc-700 rounded-lg p-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
-                      placeholder="e.g. Guru Matematika"
-                      required
-                    />
+                  <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                    {filteredTeachersForAssign.length === 0 ? (
+                      <p className="text-center py-4 text-xs text-slate-500">Tidak ada guru yang cocok.</p>
+                    ) : (
+                      filteredTeachersForAssign.map(tch => (
+                        <div
+                          key={tch.id}
+                          onClick={() => setSelectedTeacherForAssign(tch)}
+                          className={`p-2.5 rounded-lg border text-xs flex items-center justify-between cursor-pointer transition-colors ${
+                            selectedTeacherForAssign?.id === tch.id
+                              ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-500 text-indigo-900 dark:text-indigo-100 font-semibold'
+                              : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700/80 hover:border-slate-300 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <div>
+                            <p className="font-bold text-slate-900 dark:text-white">{tch.name}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">{tch.position} • NIP: {tch.nip || '-'}</p>
+                          </div>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                            {tch.rfidUid ? `UID: ${tch.rfidUid}` : 'Belum Ada RFID'}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setAssignTargetType(null)}
+                      className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAssignToExistingTeacher}
+                      disabled={!selectedTeacherForAssign}
+                      className="h-9 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg disabled:opacity-50 cursor-pointer shadow-sm"
+                    >
+                      Pasangkan Kartu ke Guru
+                    </button>
                   </div>
                 </div>
+              )}
 
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setCreateTargetType(null)}
-                    className="px-3 py-1.5 bg-zinc-800 text-zinc-300 text-xs font-bold rounded-lg border border-zinc-700 cursor-pointer"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white text-xs font-bold rounded-lg shadow cursor-pointer"
-                  >
-                    Simpan Guru Baru
-                  </button>
-                </div>
-              </form>
-            )}
+              {/* SUB-FORM 3: CREATE NEW STUDENT */}
+              {createTargetType === 'student' && (
+                <form onSubmit={handleCreateNewStudentWithCard} className="bg-white dark:bg-[#151F32] p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h5 className="text-xs font-bold text-slate-900 dark:text-white">Pendaftaran Siswa Baru dengan RFID [{scannedUid}]:</h5>
+                    <button
+                      type="button"
+                      onClick={() => setCreateTargetType(null)}
+                      className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-white"
+                    >
+                      Kembali
+                    </button>
+                  </div>
 
-          </div>
-        )}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="ui-label">Nama Lengkap *</label>
+                      <input
+                        type="text"
+                        value={newStudentForm.name}
+                        onChange={(e) => setNewStudentForm({ ...newStudentForm, name: e.target.value })}
+                        className="ui-input w-full"
+                        placeholder="Contoh: Ahmad Rizky"
+                        required
+                        autoFocus
+                      />
+                    </div>
+
+                    <div>
+                      <label className="ui-label">NISN</label>
+                      <input
+                        type="text"
+                        value={newStudentForm.nisn}
+                        onChange={(e) => setNewStudentForm({ ...newStudentForm, nisn: e.target.value })}
+                        className="ui-input w-full font-mono"
+                        placeholder="Contoh: 0068492011"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="ui-label">Kelas *</label>
+                      <select
+                        value={newStudentForm.class}
+                        onChange={(e) => setNewStudentForm({ ...newStudentForm, class: e.target.value })}
+                        className="ui-input w-full"
+                      >
+                        {availableClasses.map(cls => (
+                          <option key={cls} value={cls}>{cls}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setCreateTargetType(null)}
+                      className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      className="h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg shadow-sm cursor-pointer"
+                    >
+                      Simpan Siswa Baru
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* SUB-FORM 4: CREATE NEW TEACHER */}
+              {createTargetType === 'teacher' && (
+                <form onSubmit={handleCreateNewTeacherWithCard} className="bg-white dark:bg-[#151F32] p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h5 className="text-xs font-bold text-slate-900 dark:text-white">Pendaftaran Guru / PTK Baru dengan RFID [{scannedUid}]:</h5>
+                    <button
+                      type="button"
+                      onClick={() => setCreateTargetType(null)}
+                      className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-white"
+                    >
+                      Kembali
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="ui-label">Nama Lengkap & Gelar *</label>
+                      <input
+                        type="text"
+                        value={newTeacherForm.name}
+                        onChange={(e) => setNewTeacherForm({ ...newTeacherForm, name: e.target.value })}
+                        className="ui-input w-full"
+                        placeholder="Contoh: Dra. Hj. Siti Aminah, M.Pd"
+                        required
+                        autoFocus
+                      />
+                    </div>
+
+                    <div>
+                      <label className="ui-label">NIP / NUPTK</label>
+                      <input
+                        type="text"
+                        value={newTeacherForm.nip}
+                        onChange={(e) => setNewTeacherForm({ ...newTeacherForm, nip: e.target.value })}
+                        className="ui-input w-full font-mono"
+                        placeholder="Contoh: 197805122005011002"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="ui-label">Jabatan / Mapel *</label>
+                      <input
+                        type="text"
+                        value={newTeacherForm.position}
+                        onChange={(e) => setNewTeacherForm({ ...newTeacherForm, position: e.target.value })}
+                        className="ui-input w-full"
+                        placeholder="Contoh: Guru Matematika"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setCreateTargetType(null)}
+                      className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      className="h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg shadow-sm cursor-pointer"
+                    >
+                      Simpan Guru Baru
+                    </button>
+                  </div>
+                </form>
+              )}
+
+            </div>
+          )}
+
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
 
       </div>
     </div>

@@ -112,7 +112,7 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
   },
   {
     id: 'monthly_matrix',
-    label: 'Rekap Matriks Bulanan Per Kelas',
+    label: 'Matriks Bulanan Siswa',
     subtitle: 'Matriks Tanggal 1-31 Per Kelas',
     path: '/matriks-bulanan',
     icon: Calendar,
@@ -203,7 +203,7 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
   // 5. Pengaturan
   {
     id: 'schedule',
-    label: 'Jam Operasional & Aturan Tap',
+    label: 'Jadwal & Kunci Kiosk',
     subtitle: 'Jam Masuk, Pulang, Toleransi & PIN',
     path: '/pengaturan',
     icon: Clock,
@@ -213,7 +213,7 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
   },
   {
     id: 'announcements',
-    label: 'Kustomisasi Tampilan Kiosk',
+    label: 'Tampilan Kiosk',
     subtitle: 'Running Text & Pengumuman Kiosk',
     path: '/pengumuman',
     icon: Megaphone,
@@ -223,7 +223,7 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
   },
   {
     id: 'rfid_simulator',
-    label: 'Simulator & Debugging RFID',
+    label: 'Simulator RFID',
     subtitle: 'Buka Kunci Gerbang & Uji Coba Tap',
     path: '/simulator',
     icon: Radio,

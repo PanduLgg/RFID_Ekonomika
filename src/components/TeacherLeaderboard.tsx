@@ -17,8 +17,7 @@ import {
   CalendarDays,
   BarChart3,
   CheckCircle,
-  HelpCircle,
-  Layers
+  HelpCircle
 } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 
@@ -51,7 +50,7 @@ const formatMinutesToShortHours = (minutes: number): string => {
   return `${hours}j ${remainingMins}m`;
 };
 
-export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers, onNavigateTab }) => {
+export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers }) => {
   const today = new Date();
   const todayDateStr = AttendanceStorage.getTodayDate();
 
@@ -272,31 +271,34 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 w-full max-w-full overflow-x-hidden">
       
-      {/* HEADER SECTION */}
-      <div className="bg-[#18181b] border border-zinc-800 rounded-lg p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 bg-blue-950/70 text-blue-300 text-xs font-bold rounded border border-blue-500/40 uppercase tracking-wide flex items-center gap-1.5">
-              <Briefcase className="w-3.5 h-3.5 text-blue-400" />
-              Khusus Guru & Tenaga Kependidikan (PTK)
-            </span>
+      {/* HEADER SECTION (Unboxed on canvas) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center shrink-0">
+            <Award className="w-5 h-5" />
           </div>
-          <h2 className="text-xl font-bold text-white flex items-center gap-2 mt-1.5">
-            <Award className="w-5 h-5 text-zinc-300" />
-            <span>Presensi & Akumulasi Jam Kerja Guru</span>
-          </h2>
-          <p className="text-xs text-zinc-400 mt-1 max-w-2xl">
-            Pencatatan kehadiran masuk dan pulang fleksibel tanpa pembatasan jam operasional, mencatat waktu aktual serta menghitung akumulasi jam kerja tanpa predikat keterlambatan.
-          </p>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                Presensi & Akumulasi Jam Kerja Guru
+              </h1>
+              <span className="px-2.5 py-0.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs font-semibold rounded-full border border-blue-500/20">
+                Khusus Guru & PTK
+              </span>
+            </div>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              Pencatatan kehadiran masuk dan pulang fleksibel, waktu aktual serta penghitungan akumulasi jam kerja guru.
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           <button
             type="button"
             onClick={handleExportExcel}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs rounded shadow-sm transition-colors cursor-pointer"
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
           >
             <Download className="w-4 h-4" />
             <span>Ekspor Excel (.xlsx)</span>
@@ -304,18 +306,18 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
         </div>
       </div>
 
-      {/* PRIMARY VIEW MODE SWITCHER (TAB NAVIGATION) */}
-      <div className="bg-[#18181b] border border-zinc-800 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      {/* PRIMARY VIEW MODE SWITCHER & SUB-CONTROLS */}
+      <div className="ui-card p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
         
         {/* Toggle View: Riwayat Harian vs Rekapitulasi Jam Kerja */}
-        <div className="flex items-center bg-[#121214] p-1 rounded-md border border-zinc-800">
+        <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700/60">
           <button
             type="button"
             onClick={() => setViewMode('daily')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               viewMode === 'daily'
-                ? 'bg-blue-600 text-white font-bold shadow-xs'
-                : 'text-zinc-400 hover:text-white'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <CalendarDays className="w-3.5 h-3.5" />
@@ -325,14 +327,14 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
           <button
             type="button"
             onClick={() => setViewMode('recap')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               viewMode === 'recap'
-                ? 'bg-emerald-600 text-white font-bold shadow-xs'
-                : 'text-zinc-400 hover:text-white'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <TrendingUp className="w-3.5 h-3.5" />
-            <span>Rekapitulasi Akumulasi Jam Kerja</span>
+            <span>Rekapitulasi Jam Kerja</span>
           </button>
         </div>
 
@@ -343,12 +345,12 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
           {viewMode === 'daily' && (
             <>
               {/* Mode Switcher: Harian vs Rentang Tanggal */}
-              <div className="flex items-center bg-[#121214] p-0.5 rounded border border-zinc-800 text-xs">
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-lg border border-slate-200 dark:border-slate-700/60 text-xs">
                 <button
                   type="button"
                   onClick={() => setDailyDateMode('single')}
-                  className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
-                    dailyDateMode === 'single' ? 'bg-zinc-700 text-white shadow-xs' : 'text-zinc-400 hover:text-white'
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                    dailyDateMode === 'single' ? 'bg-white dark:bg-[#151F32] text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   Harian
@@ -356,8 +358,8 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                 <button
                   type="button"
                   onClick={() => setDailyDateMode('range')}
-                  className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
-                    dailyDateMode === 'range' ? 'bg-zinc-700 text-white shadow-xs' : 'text-zinc-400 hover:text-white'
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                    dailyDateMode === 'range' ? 'bg-white dark:bg-[#151F32] text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   Rentang Tanggal
@@ -366,24 +368,20 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
 
               {dailyDateMode === 'single' ? (
                 <>
-                  {/* Single Date Picker */}
-                  <div className="flex items-center gap-1.5 bg-[#121214] px-2.5 py-1 rounded border border-zinc-800 text-xs">
-                    <Calendar className="w-3.5 h-3.5 text-zinc-400" />
-                    <input
-                      type="date"
-                      value={selectedDate}
-                      onChange={(e) => setSelectedDate(e.target.value)}
-                      className="bg-transparent text-zinc-200 text-xs focus:outline-none cursor-pointer font-medium"
-                    />
-                  </div>
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="ui-input h-9 text-xs px-2.5 font-medium cursor-pointer"
+                  />
 
                   <button
                     type="button"
                     onClick={() => setSelectedDate(todayDateStr)}
-                    className={`px-2 py-1 text-xs rounded border transition-colors cursor-pointer ${
+                    className={`h-9 px-2.5 text-xs rounded-lg border transition-colors cursor-pointer ${
                       selectedDate === todayDateStr
-                        ? 'bg-blue-600/30 text-blue-300 border-blue-500/50 font-bold'
-                        : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
+                        ? 'bg-blue-600 text-white border-blue-600 font-semibold'
+                        : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
                     }`}
                   >
                     Hari Ini
@@ -392,10 +390,10 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                   <button
                     type="button"
                     onClick={() => setSelectedDate(getYesterdayStr())}
-                    className={`px-2 py-1 text-xs rounded border transition-colors cursor-pointer ${
+                    className={`h-9 px-2.5 text-xs rounded-lg border transition-colors cursor-pointer ${
                       selectedDate === getYesterdayStr()
-                        ? 'bg-blue-600/30 text-blue-300 border-blue-500/50 font-bold'
-                        : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
+                        ? 'bg-blue-600 text-white border-blue-600 font-semibold'
+                        : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
                     }`}
                   >
                     Kemarin
@@ -403,27 +401,26 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                 </>
               ) : (
                 <>
-                  {/* Custom Date Range */}
-                  <div className="flex items-center gap-1 text-xs bg-[#121214] px-2.5 py-1 rounded border border-zinc-800">
+                  <div className="flex items-center gap-1.5 text-xs">
                     <input
                       type="date"
                       value={rangeStartDate}
                       onChange={(e) => setRangeStartDate(e.target.value)}
-                      className="bg-transparent text-zinc-200 text-xs focus:outline-none cursor-pointer font-medium"
+                      className="ui-input h-9 text-xs px-2 font-medium cursor-pointer"
                     />
-                    <span className="text-zinc-500 font-medium">s/d</span>
+                    <span className="text-slate-400 font-medium">s/d</span>
                     <input
                       type="date"
                       value={rangeEndDate}
                       onChange={(e) => setRangeEndDate(e.target.value)}
-                      className="bg-transparent text-zinc-200 text-xs focus:outline-none cursor-pointer font-medium"
+                      className="ui-input h-9 text-xs px-2 font-medium cursor-pointer"
                     />
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setPresetRange(3)}
-                    className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs rounded border border-zinc-700 transition-colors cursor-pointer"
+                    className="h-9 px-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs rounded-lg transition-colors cursor-pointer"
                   >
                     3 Hari
                   </button>
@@ -431,22 +428,9 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                   <button
                     type="button"
                     onClick={() => setPresetRange(7)}
-                    className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs rounded border border-zinc-700 transition-colors cursor-pointer"
+                    className="h-9 px-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs rounded-lg transition-colors cursor-pointer"
                   >
                     7 Hari
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const yr = today.getFullYear();
-                      const mo = String(today.getMonth() + 1).padStart(2, '0');
-                      setRangeStartDate(`${yr}-${mo}-01`);
-                      setRangeEndDate(todayDateStr);
-                    }}
-                    className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs rounded border border-zinc-700 transition-colors cursor-pointer"
-                  >
-                    Bulan Ini
                   </button>
                 </>
               )}
@@ -455,7 +439,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
               <select
                 value={dailyStatusFilter}
                 onChange={(e) => setDailyStatusFilter(e.target.value as any)}
-                className="bg-[#121214] border border-zinc-800 text-xs text-zinc-200 rounded px-2.5 py-1 focus:outline-none font-medium"
+                className="ui-input h-9 text-xs px-2.5 cursor-pointer"
               >
                 <option value="ALL">Semua Status</option>
                 <option value="HADIR_LENGKAP">Hadir Lengkap (Masuk & Pulang)</option>
@@ -469,14 +453,14 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
           {viewMode === 'recap' && (
             <>
               {/* Period Selector */}
-              <div className="flex items-center bg-[#121214] p-1 rounded-md border border-zinc-800 text-xs">
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-lg border border-slate-200 dark:border-slate-700/60 text-xs">
                 <button
                   type="button"
                   onClick={() => setRecapPeriod('this_week')}
-                  className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                     recapPeriod === 'this_week'
-                      ? 'bg-zinc-700 text-white shadow-xs'
-                      : 'text-zinc-400 hover:text-white'
+                      ? 'bg-white dark:bg-[#151F32] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   Minggu Ini
@@ -484,10 +468,10 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                 <button
                   type="button"
                   onClick={() => setRecapPeriod('this_month')}
-                  className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                     recapPeriod === 'this_month'
-                      ? 'bg-zinc-700 text-white shadow-xs'
-                      : 'text-zinc-400 hover:text-white'
+                      ? 'bg-white dark:bg-[#151F32] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   Bulanan
@@ -495,10 +479,10 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                 <button
                   type="button"
                   onClick={() => setRecapPeriod('custom')}
-                  className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                     recapPeriod === 'custom'
-                      ? 'bg-zinc-700 text-white shadow-xs'
-                      : 'text-zinc-400 hover:text-white'
+                      ? 'bg-white dark:bg-[#151F32] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   Kustom
@@ -511,7 +495,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                   <select
                     value={selectedMonth}
                     onChange={(e) => setSelectedMonth(Number(e.target.value))}
-                    className="bg-[#121214] border border-zinc-800 text-xs text-zinc-200 rounded px-2.5 py-1 focus:outline-none font-medium"
+                    className="ui-input h-9 text-xs px-2.5 cursor-pointer"
                   >
                     {MONTH_NAMES.map((m, idx) => (
                       <option key={m} value={idx + 1}>{m}</option>
@@ -521,7 +505,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                   <select
                     value={selectedYear}
                     onChange={(e) => setSelectedYear(Number(e.target.value))}
-                    className="bg-[#121214] border border-zinc-800 text-xs text-zinc-200 rounded px-2.5 py-1 focus:outline-none font-medium"
+                    className="ui-input h-9 text-xs px-2.5 cursor-pointer"
                   >
                     {[2024, 2025, 2026, 2027].map(yr => (
                       <option key={yr} value={yr}>{yr}</option>
@@ -532,19 +516,19 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
 
               {/* Custom Date Range */}
               {recapPeriod === 'custom' && (
-                <div className="flex items-center gap-1 text-xs text-zinc-400">
+                <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
                   <input
                     type="date"
                     value={customStartDate}
                     onChange={(e) => setCustomStartDate(e.target.value)}
-                    className="bg-[#121214] border border-zinc-800 rounded px-2 py-1 text-zinc-200 text-xs"
+                    className="ui-input h-9 text-xs px-2"
                   />
                   <span>s/d</span>
                   <input
                     type="date"
                     value={customEndDate}
                     onChange={(e) => setCustomEndDate(e.target.value)}
-                    className="bg-[#121214] border border-zinc-800 rounded px-2 py-1 text-zinc-200 text-xs"
+                    className="ui-input h-9 text-xs px-2"
                   />
                 </div>
               )}
@@ -553,7 +537,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
-                className="bg-[#121214] border border-zinc-800 text-xs text-zinc-200 rounded px-2.5 py-1 focus:outline-none font-medium"
+                className="ui-input h-9 text-xs px-2.5 cursor-pointer"
               >
                 <option value="hours">Urut: Jam Kerja Terbanyak</option>
                 <option value="days">Urut: Hari Hadir Terbanyak</option>
@@ -564,13 +548,13 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
 
           {/* Search Input */}
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari guru / NIP..."
-              className="bg-[#121214] border border-zinc-800 text-xs text-zinc-200 rounded pl-8 pr-3 py-1 focus:outline-none focus:border-zinc-500 w-44"
+              className="ui-input h-9 text-xs pl-9 pr-3 w-48"
             />
           </div>
 
@@ -580,121 +564,121 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
 
       {/* KPI METRICS OVERVIEW */}
       {viewMode === 'daily' ? (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="bg-[#18181b] border border-zinc-800 rounded-lg p-3.5 shadow-sm">
-            <div className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5 uppercase">
-              <UserCheck className="w-3.5 h-3.5 text-zinc-400" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="ui-card p-5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 uppercase tracking-wider">
+              <UserCheck className="w-4 h-4 text-slate-400" />
               Total Guru Terdata
             </div>
-            <div className="mt-1 text-2xl font-bold text-white font-mono tabular-nums">
+            <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white font-mono tabular-nums">
               {dailyStats.totalTeachers}
             </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               Tenaga Pendidik Aktif
             </div>
           </div>
 
-          <div className="bg-[#18181b] border border-blue-900/40 rounded-lg p-3.5 shadow-sm">
-            <div className="text-[11px] font-semibold text-blue-300 flex items-center gap-1.5 uppercase">
-              <Clock className="w-3.5 h-3.5 text-blue-400" />
+          <div className="ui-card p-5">
+            <div className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1.5 uppercase tracking-wider">
+              <Clock className="w-4 h-4 text-blue-500" />
               Sudah Hadir Masuk
             </div>
-            <div className="mt-1 text-2xl font-bold text-blue-300 font-mono tabular-nums">
+            <div className="mt-2 text-2xl sm:text-3xl font-bold text-blue-600 dark:text-blue-400 font-mono tabular-nums">
               {dailyStats.totalHadir}
             </div>
-            <div className="text-[11px] text-blue-400/80 mt-0.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               {dailyStats.hadirMasuk} sedang bertugas di sekolah
             </div>
           </div>
 
-          <div className="bg-[#18181b] border border-emerald-900/40 rounded-lg p-3.5 shadow-sm">
-            <div className="text-[11px] font-semibold text-emerald-300 flex items-center gap-1.5 uppercase">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="ui-card p-5">
+            <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 uppercase tracking-wider">
+              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
               Hadir Lengkap (Pulang)
             </div>
-            <div className="mt-1 text-2xl font-bold text-emerald-400 font-mono tabular-nums">
+            <div className="mt-2 text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
               {dailyStats.hadirLengkap}
             </div>
-            <div className="text-[11px] text-emerald-500/80 mt-0.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               Presensi masuk & pulang lengkap
             </div>
           </div>
 
-          <div className="bg-[#18181b] border border-zinc-800 rounded-lg p-3.5 shadow-sm">
-            <div className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5 uppercase">
-              <BarChart3 className="w-3.5 h-3.5 text-zinc-400" />
-              Total Jam Kerja Terdata
+          <div className="ui-card p-5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 uppercase tracking-wider">
+              <BarChart3 className="w-4 h-4 text-slate-400" />
+              Total Jam Kerja
             </div>
-            <div className="mt-1 text-xl font-bold text-zinc-200 font-mono tabular-nums">
+            <div className="mt-2 text-xl sm:text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums">
               {dailyStats.formattedTotalTime}
             </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               Akumulasi jam mengajar hari ini
             </div>
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="bg-[#18181b] border border-zinc-800 rounded-lg p-3.5 shadow-sm">
-            <div className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5 uppercase">
-              <UserCheck className="w-3.5 h-3.5 text-zinc-400" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="ui-card p-5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 uppercase tracking-wider">
+              <UserCheck className="w-4 h-4 text-slate-400" />
               Guru Aktif Periode Ini
             </div>
-            <div className="mt-1 text-2xl font-bold text-white font-mono tabular-nums">
-              {recapStats.activeTeachers} <span className="text-sm font-normal text-zinc-400">/ {recapStats.totalTeachers}</span>
+            <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white font-mono tabular-nums">
+              {recapStats.activeTeachers} <span className="text-sm font-normal text-slate-400">/ {recapStats.totalTeachers}</span>
             </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               Tercatat minimal 1 kali presensi
             </div>
           </div>
 
-          <div className="bg-[#18181b] border border-emerald-900/40 rounded-lg p-3.5 shadow-sm">
-            <div className="text-[11px] font-semibold text-emerald-300 flex items-center gap-1.5 uppercase">
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="ui-card p-5">
+            <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 uppercase tracking-wider">
+              <TrendingUp className="w-4 h-4 text-emerald-500" />
               Total Jam Kerja Guru
             </div>
-            <div className="mt-1 text-xl font-bold text-emerald-400 font-mono tabular-nums">
+            <div className="mt-2 text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
               {recapStats.totalHoursFormatted}
             </div>
-            <div className="text-[11px] text-emerald-500/80 mt-0.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               Akumulasi seluruh jam kerja PTK
             </div>
           </div>
 
-          <div className="bg-[#18181b] border border-blue-900/40 rounded-lg p-3.5 shadow-sm">
-            <div className="text-[11px] font-semibold text-blue-300 flex items-center gap-1.5 uppercase">
-              <Calendar className="w-3.5 h-3.5 text-blue-400" />
+          <div className="ui-card p-5">
+            <div className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1.5 uppercase tracking-wider">
+              <Calendar className="w-4 h-4 text-blue-500" />
               Rata-rata Hari Hadir
             </div>
-            <div className="mt-1 text-2xl font-bold text-blue-300 font-mono tabular-nums">
-              {recapStats.avgDaysPerTeacher} <span className="text-sm font-normal text-zinc-400">Hari</span>
+            <div className="mt-2 text-2xl sm:text-3xl font-bold text-blue-600 dark:text-blue-400 font-mono tabular-nums">
+              {recapStats.avgDaysPerTeacher} <span className="text-sm font-normal text-slate-400">Hari</span>
             </div>
-            <div className="text-[11px] text-blue-400/80 mt-0.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               Rerata kehadiran per guru
             </div>
           </div>
 
-          <div className="bg-[#18181b] border border-zinc-800 rounded-lg p-3.5 shadow-sm">
-            <div className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5 uppercase">
-              <Clock className="w-3.5 h-3.5 text-zinc-400" />
+          <div className="ui-card p-5">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 uppercase tracking-wider">
+              <Clock className="w-4 h-4 text-slate-400" />
               Rata-rata Durasi Harian
             </div>
-            <div className="mt-1 text-xl font-bold text-zinc-200 font-mono tabular-nums">
+            <div className="mt-2 text-xl sm:text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums">
               {recapStats.avgMinutesPerActiveTeacherFormatted}
             </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               Rerata per hari kerja aktif
             </div>
           </div>
         </div>
       )}
 
-      {/* TOP 3 DEDIKASI JAM KERJA PODIUM (Only in Recap View when available) */}
+      {/* TOP 3 DEDIKASI JAM KERJA PODIUM */}
       {viewMode === 'recap' && filteredRecapList.length >= 3 && filteredRecapList[0].totalWorkingMinutes > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Rank 2 */}
-          <div className="card-container-compact flex flex-col items-center text-center relative overflow-hidden bg-[#18181b] border border-zinc-800 rounded-lg p-4">
-            <span className="px-2 py-0.5 bg-zinc-800 text-zinc-300 text-[10px] font-mono font-bold uppercase rounded-sm mb-2 border border-zinc-700">
+          <div className="ui-card p-5 flex flex-col items-center text-center relative overflow-hidden">
+            <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-mono font-bold uppercase rounded-md mb-2 border border-slate-200 dark:border-slate-700">
               Urutan 02
             </span>
             <UserAvatar
@@ -704,22 +688,22 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
               shape="passport"
               className="mb-2"
             />
-            <h4 className="text-sm font-bold text-white truncate max-w-full">
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate max-w-full">
               {filteredRecapList[1].teacherName}
             </h4>
-            <p className="text-xs text-zinc-400 truncate max-w-full">{filteredRecapList[1].position}</p>
-            <div className="mt-2 text-xs font-mono tabular-nums font-semibold text-blue-300">
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-full">{filteredRecapList[1].position}</p>
+            <div className="mt-2 text-xs font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
               {formatMinutesToHours(filteredRecapList[1].totalWorkingMinutes)}
             </div>
-            <div className="text-[10px] text-zinc-500 font-mono mt-0.5">
+            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
               {filteredRecapList[1].totalPresentDays} Hari Hadir · Rata-rata {formatMinutesToShortHours(filteredRecapList[1].avgDailyMinutes)}/hari
             </div>
           </div>
 
           {/* Rank 1 (Top Dedication) */}
-          <div className="card-container-compact border-emerald-500/40 flex flex-col items-center text-center relative overflow-hidden bg-[#18181b] rounded-lg p-4">
-            <span className="px-2.5 py-0.5 bg-emerald-950/70 text-emerald-300 text-[10px] font-mono font-bold uppercase rounded-sm mb-2 flex items-center gap-1.5 border border-emerald-500/50">
-              <Trophy className="w-3 h-3 text-emerald-400" />
+          <div className="ui-card p-5 border-emerald-500/40 flex flex-col items-center text-center relative overflow-hidden shadow-sm">
+            <span className="px-2.5 py-0.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 text-[10px] font-mono font-bold uppercase rounded-full mb-2 flex items-center gap-1.5 border border-emerald-500/30">
+              <Trophy className="w-3 h-3 text-emerald-500" />
               Urutan 01 · Jam Kerja Terbanyak
             </span>
             <UserAvatar
@@ -727,23 +711,23 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
               role="GURU"
               size="lg"
               shape="passport"
-              className="mb-2 border-emerald-400"
+              className="mb-2 border-emerald-500"
             />
-            <h4 className="text-base font-bold text-white truncate max-w-full">
+            <h4 className="text-base font-bold text-slate-900 dark:text-white truncate max-w-full">
               {filteredRecapList[0].teacherName}
             </h4>
-            <p className="text-xs text-emerald-400 font-medium truncate max-w-full">{filteredRecapList[0].position}</p>
-            <div className="mt-2 text-sm font-mono tabular-nums font-bold text-emerald-300">
+            <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium truncate max-w-full">{filteredRecapList[0].position}</p>
+            <div className="mt-2 text-sm font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-300">
               {formatMinutesToHours(filteredRecapList[0].totalWorkingMinutes)}
             </div>
-            <div className="text-[11px] text-zinc-400 font-mono mt-0.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
               {filteredRecapList[0].totalPresentDays} Hari Hadir · Rata-rata {formatMinutesToShortHours(filteredRecapList[0].avgDailyMinutes)}/hari
             </div>
           </div>
 
           {/* Rank 3 */}
-          <div className="card-container-compact flex flex-col items-center text-center relative overflow-hidden bg-[#18181b] border border-zinc-800 rounded-lg p-4">
-            <span className="px-2 py-0.5 bg-zinc-800 text-zinc-300 text-[10px] font-mono font-bold uppercase rounded-sm mb-2 border border-zinc-700">
+          <div className="ui-card p-5 flex flex-col items-center text-center relative overflow-hidden">
+            <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-mono font-bold uppercase rounded-md mb-2 border border-slate-200 dark:border-slate-700">
               Urutan 03
             </span>
             <UserAvatar
@@ -753,14 +737,14 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
               shape="passport"
               className="mb-2"
             />
-            <h4 className="text-sm font-bold text-white truncate max-w-full">
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate max-w-full">
               {filteredRecapList[2].teacherName}
             </h4>
-            <p className="text-xs text-zinc-400 truncate max-w-full">{filteredRecapList[2].position}</p>
-            <div className="mt-2 text-xs font-mono tabular-nums font-semibold text-blue-300">
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-full">{filteredRecapList[2].position}</p>
+            <div className="mt-2 text-xs font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
               {formatMinutesToHours(filteredRecapList[2].totalWorkingMinutes)}
             </div>
-            <div className="text-[10px] text-zinc-500 font-mono mt-0.5">
+            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
               {filteredRecapList[2].totalPresentDays} Hari Hadir · Rata-rata {formatMinutesToShortHours(filteredRecapList[2].avgDailyMinutes)}/hari
             </div>
           </div>
@@ -768,21 +752,21 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
       )}
 
       {/* TABLE DATA PRESENTATION */}
-      <div className="bg-[#18181b] border border-zinc-800 rounded-lg overflow-hidden shadow-sm">
+      <div className="ui-card overflow-hidden">
         
         {/* Table Title Bar */}
-        <div className="px-4 py-3 bg-[#121214] border-b border-zinc-800 flex items-center justify-between text-xs text-zinc-300">
-          <span className="font-bold flex items-center gap-2">
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+          <span className="font-bold flex items-center gap-2 text-slate-800 dark:text-white">
             {viewMode === 'daily' ? (
               <>
-                <CalendarDays className="w-4 h-4 text-blue-400" />
+                <CalendarDays className="w-4 h-4 text-blue-500" />
                 <span>
                   Riwayat Hadir Masuk & Pulang Guru ({dailyDateMode === 'single' ? formatToDDMMYYYY(selectedDate) : `${formatToDDMMYYYY(rangeStartDate)} s/d ${formatToDDMMYYYY(rangeEndDate)}`})
                 </span>
               </>
             ) : (
               <>
-                <TrendingUp className="w-4 h-4 text-emerald-400" />
+                <TrendingUp className="w-4 h-4 text-emerald-500" />
                 <span>
                   Rekapitulasi Akumulasi Jam Kerja Guru (
                   {recapPeriod === 'this_week' 
@@ -793,7 +777,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
               </>
             )}
           </span>
-          <span className="text-zinc-400 font-mono tabular-nums">
+          <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
             Total Data: {viewMode === 'daily' ? filteredDailyList.length : filteredRecapList.length}
           </span>
         </div>
@@ -801,14 +785,14 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
         {/* 1. DAILY ATTENDANCE TABLE */}
         {viewMode === 'daily' && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-zinc-300">
-              <thead className="bg-[#121214] text-zinc-400 uppercase font-semibold border-b border-zinc-800 text-[11px]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
                   <th className="py-3 px-4 text-center w-12">No</th>
                   {dailyDateMode === 'range' && (
                     <th className="py-3 px-4 font-mono">Tanggal</th>
                   )}
-                  <th className="py-3 px-4">Guru / Tenaga Pendidik</th>
+                  <th className="py-3 px-4">Guru / PTK</th>
                   <th className="py-3 px-4">Jabatan / Mapel</th>
                   <th className="py-3 px-4 font-mono">Hadir Masuk</th>
                   <th className="py-3 px-4 font-mono">Hadir Pulang</th>
@@ -816,21 +800,21 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                   <th className="py-3 px-4 text-center">Status Presensi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
                 {filteredDailyList.length === 0 ? (
                   <tr>
-                    <td colSpan={dailyDateMode === 'range' ? 8 : 7} className="py-8 text-center text-zinc-500">
+                    <td colSpan={dailyDateMode === 'range' ? 8 : 7} className="py-12 text-center text-slate-400">
                       Tidak ada data presensi guru yang sesuai dengan kriteria filter.
                     </td>
                   </tr>
                 ) : (
                   filteredDailyList.map((item, idx) => (
-                    <tr key={item.id || `${item.dateFormatted}_${item.teacher.id}`} className="hover:bg-zinc-800/40 transition-colors">
-                      <td className="py-3 px-4 text-center font-mono text-zinc-400 text-xs">
+                    <tr key={item.id || `${item.dateFormatted}_${item.teacher.id}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 px-4 text-center font-mono text-slate-400 text-xs">
                         {String(idx + 1).padStart(2, '0')}
                       </td>
                       {dailyDateMode === 'range' && (
-                        <td className="py-3 px-4 font-mono text-zinc-300 text-xs whitespace-nowrap">
+                        <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300 text-xs whitespace-nowrap">
                           {formatToDDMMYYYY(item.dateFormatted, '/')}
                         </td>
                       )}
@@ -843,22 +827,22 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                             shape="passport"
                           />
                           <div>
-                            <div className="font-semibold text-white">{item.teacher.name}</div>
-                            <div className="text-[11px] text-zinc-400 font-mono">NIP: {item.teacher.nip || '-'}</div>
+                            <div className="font-semibold text-slate-900 dark:text-white">{item.teacher.name}</div>
+                            <div className="text-[11px] text-slate-400 font-mono">NIP: {item.teacher.nip || '-'}</div>
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-zinc-300">{item.teacher.position}</td>
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{item.teacher.position}</td>
                       
                       {/* Jam Masuk & Gerbang */}
                       <td className="py-3 px-4 font-mono">
                         {item.hasCheckedIn ? (
                           <div>
-                            <span className="font-bold text-emerald-400">{item.entryTime} WIB</span>
-                            <div className="text-[10px] text-zinc-500">{item.entryGate}</div>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">{item.entryTime} WIB</span>
+                            <div className="text-[10px] text-slate-400">{item.entryGate}</div>
                           </div>
                         ) : (
-                          <span className="text-zinc-600 font-mono">-</span>
+                          <span className="text-slate-400 font-mono">-</span>
                         )}
                       </td>
 
@@ -866,44 +850,44 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                       <td className="py-3 px-4 font-mono">
                         {item.hasCheckedOut ? (
                           <div>
-                            <span className="font-bold text-blue-400">{item.exitTime} WIB</span>
-                            <div className="text-[10px] text-zinc-500">{item.exitGate}</div>
+                            <span className="font-bold text-blue-600 dark:text-blue-400">{item.exitTime} WIB</span>
+                            <div className="text-[10px] text-slate-400">{item.exitGate}</div>
                           </div>
                         ) : (
-                          <span className="text-zinc-600 font-mono">-</span>
+                          <span className="text-slate-400 font-mono">-</span>
                         )}
                       </td>
 
                       {/* Durasi Jam Kerja */}
                       <td className="py-3 px-4 font-mono">
                         {item.status === 'HADIR_LENGKAP' ? (
-                          <span className="font-bold text-zinc-200">
+                          <span className="font-bold text-slate-900 dark:text-slate-200">
                             {formatMinutesToHours(item.durationMinutes)}
                           </span>
                         ) : item.status === 'HADIR_MASUK' ? (
-                          <span className="text-blue-400 text-[11px] font-semibold italic">
+                          <span className="text-blue-600 dark:text-blue-400 text-[11px] font-semibold italic">
                             Sedang Bertugas
                           </span>
                         ) : (
-                          <span className="text-zinc-600">-</span>
+                          <span className="text-slate-400">-</span>
                         )}
                       </td>
 
                       {/* Status Presensi Badge */}
                       <td className="py-3 px-4 text-center">
                         {item.status === 'HADIR_LENGKAP' ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 rounded text-[11px] font-semibold">
-                            <CheckCircle className="w-3 h-3 text-emerald-400" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 rounded-full text-[11px] font-semibold">
+                            <CheckCircle className="w-3 h-3 text-emerald-500" />
                             Hadir Lengkap
                           </span>
                         ) : item.status === 'HADIR_MASUK' ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-blue-950/70 text-blue-300 border border-blue-500/40 rounded text-[11px] font-semibold">
-                            <Clock className="w-3 h-3 text-blue-400" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/30 rounded-full text-[11px] font-semibold">
+                            <Clock className="w-3 h-3 text-blue-500" />
                             Hadir Masuk
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-zinc-800 text-zinc-400 border border-zinc-700 rounded text-[11px] font-medium">
-                            <HelpCircle className="w-3 h-3 text-zinc-500" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-full text-[11px] font-medium">
+                            <HelpCircle className="w-3 h-3 text-slate-400" />
                             Belum Presensi
                           </span>
                         )}
@@ -919,11 +903,11 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
         {/* 2. RECAPITULATION & WORK HOURS TABLE */}
         {viewMode === 'recap' && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-zinc-300">
-              <thead className="bg-[#121214] text-zinc-400 uppercase font-semibold border-b border-zinc-800 text-[11px]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
                   <th className="py-3 px-4 text-center w-14">Urutan</th>
-                  <th className="py-3 px-4">Guru / Tenaga Pendidik</th>
+                  <th className="py-3 px-4">Guru / PTK</th>
                   <th className="py-3 px-4">Jabatan / Mapel</th>
                   <th className="py-3 px-4 text-center font-mono">Hari Hadir</th>
                   <th className="py-3 px-4 font-mono">Akumulasi Jam Kerja</th>
@@ -932,25 +916,25 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                   <th className="py-3 px-4 font-mono">Jam Pulang Terakhir</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
                 {filteredRecapList.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-zinc-500">
+                    <td colSpan={8} className="py-12 text-center text-slate-400">
                       Belum ada data akumulasi kehadiran pada periode terpilih.
                     </td>
                   </tr>
                 ) : (
                   filteredRecapList.map((item, idx) => (
-                    <tr key={item.teacherId} className="hover:bg-zinc-800/40 transition-colors">
+                    <tr key={item.teacherId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="py-3 px-4 text-center font-bold">
                         {idx === 0 && item.totalWorkingMinutes > 0 ? (
-                          <span className="px-2 py-0.5 bg-emerald-950/70 text-emerald-300 border border-emerald-500/50 rounded-sm font-mono font-bold text-xs">#01</span>
+                          <span className="px-2 py-0.5 bg-emerald-500 text-white rounded font-mono font-bold text-xs">#01</span>
                         ) : idx === 1 && item.totalWorkingMinutes > 0 ? (
-                          <span className="px-2 py-0.5 bg-zinc-800 text-zinc-200 border border-zinc-600 rounded-sm font-mono font-bold text-xs">#02</span>
+                          <span className="px-2 py-0.5 bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded font-mono font-bold text-xs">#02</span>
                         ) : idx === 2 && item.totalWorkingMinutes > 0 ? (
-                          <span className="px-2 py-0.5 bg-amber-950/70 text-amber-300 border border-amber-500/50 rounded-sm font-mono font-bold text-xs">#03</span>
+                          <span className="px-2 py-0.5 bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/50 rounded font-mono font-bold text-xs">#03</span>
                         ) : (
-                          <span className="text-zinc-500 font-mono text-xs">#{String(idx + 1).padStart(2, '0')}</span>
+                          <span className="text-slate-400 font-mono text-xs">#{String(idx + 1).padStart(2, '0')}</span>
                         )}
                       </td>
                       <td className="py-3 px-4">
@@ -962,39 +946,39 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                             shape="passport"
                           />
                           <div>
-                            <div className="font-semibold text-white">{item.teacherName}</div>
-                            <div className="text-[11px] text-zinc-400 font-mono">NIP: {item.nip || '-'}</div>
+                            <div className="font-semibold text-slate-900 dark:text-white">{item.teacherName}</div>
+                            <div className="text-[11px] text-slate-400 font-mono">NIP: {item.nip || '-'}</div>
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-zinc-300">{item.position}</td>
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{item.position}</td>
                       
                       {/* Hari Hadir */}
                       <td className="py-3 px-4 text-center font-mono">
-                        <span className={`font-semibold ${item.totalPresentDays > 0 ? 'text-zinc-200' : 'text-zinc-600'}`}>
+                        <span className={`font-semibold ${item.totalPresentDays > 0 ? 'text-slate-900 dark:text-slate-200' : 'text-slate-400'}`}>
                           {item.totalPresentDays} Hari
                         </span>
                       </td>
 
                       {/* Akumulasi Jam Kerja */}
                       <td className="py-3 px-4 font-mono">
-                        <span className={`font-bold ${item.totalWorkingMinutes > 0 ? 'text-emerald-400' : 'text-zinc-600'}`}>
+                        <span className={`font-bold ${item.totalWorkingMinutes > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
                           {formatMinutesToHours(item.totalWorkingMinutes)}
                         </span>
                       </td>
 
                       {/* Rata-rata per Hari */}
-                      <td className="py-3 px-4 font-mono text-zinc-300">
+                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
                         {item.avgDailyMinutes > 0 ? formatMinutesToHours(item.avgDailyMinutes) : '-'}
                       </td>
 
                       {/* Masuk Terpagi */}
-                      <td className="py-3 px-4 font-mono text-zinc-300">
+                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
                         {item.earliestEntryTime !== '-' ? `${item.earliestEntryTime} WIB` : '-'}
                       </td>
 
                       {/* Pulang Terakhir */}
-                      <td className="py-3 px-4 font-mono text-zinc-300">
+                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
                         {item.latestExitTime !== '-' ? `${item.latestExitTime} WIB` : '-'}
                       </td>
                     </tr>

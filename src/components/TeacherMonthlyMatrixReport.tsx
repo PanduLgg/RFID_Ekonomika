@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Teacher, AttendanceRecord, SchoolSchedule } from '../types';
-import { AttendanceStorage } from '../lib/storage';
+import { AttendanceStorage, isTeacherAttendance } from '../lib/storage';
 import { exportTeacherMonthlyMatrixToExcel, executePrintHtml } from '../lib/exportUtils';
 import { 
   FileSpreadsheet, 
@@ -8,12 +8,8 @@ import {
   Search, 
   CalendarDays, 
   X, 
-  Check, 
   Info,
-  RefreshCw,
-  CloudCheck,
-  Building2,
-  Users
+  RefreshCw
 } from 'lucide-react';
 
 interface TeacherMonthlyMatrixReportProps {
@@ -54,13 +50,14 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
     return () => unsub();
   }, []);
 
-  const activeRecords = useMemo(() => {
-    return AttendanceStorage.getAttendanceRecords();
-  }, [syncVersion, records]);
-
   const activeTeachers = useMemo(() => {
     return AttendanceStorage.getTeachers();
   }, [syncVersion, teachers]);
+
+  const activeRecords = useMemo(() => {
+    const raw = records || (typeof window !== 'undefined' ? AttendanceStorage.getAttendanceRecords() : []);
+    return raw.filter(r => isTeacherAttendance(r, activeTeachers));
+  }, [syncVersion, records, activeTeachers]);
 
   // Total days in selected month
   const totalDays = useMemo(() => {
@@ -96,7 +93,6 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
         (t.position && t.position.toLowerCase().includes(q))
       );
     }
-    // Sort alphabetically by teacher name
     return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'id'));
   }, [activeTeachers, selectedPosition, searchQuery]);
 
@@ -152,7 +148,6 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
     }
   };
 
-  // Month date boundary
   const currentY = today.getFullYear();
   const currentM = today.getMonth() + 1;
   const currentD = today.getDate();
@@ -169,7 +164,6 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
     });
   };
 
-  // Direct print execution via landscape iframe
   const handlePrintDocument = () => {
     setIsPrinting(true);
     const printContent = document.getElementById('teacher-matrix-printable-sheet');
@@ -266,75 +260,79 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5 w-full max-w-full overflow-x-hidden">
       
-      {/* FILTER & CONTROL TOOLBAR */}
-      <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-4 space-y-3 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      {/* Top Page Header (Unboxed on canvas) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
+            <CalendarDays className="w-5 h-5" />
+          </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <CalendarDays className="w-5 h-5 text-emerald-400" />
-                <span>Matriks Presensi Bulanan Guru & PTK</span>
-              </h2>
-              <span className="px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-semibold rounded">
-                Format Blangko 1–31
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                Matriks Presensi Bulanan Guru & PTK
+              </h1>
+              <span className="px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-semibold rounded-full">
+                Format 1–31
               </span>
             </div>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Blangko daftar hadir kalender harian Guru & Tenaga Kependidikan dengan tanda centang kehadiran, rekap ketidakhadiran, dan auto-sync Firestore.
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              Blangko daftar hadir kalender harian Guru & PTK dengan tanda centang kehadiran dan rekapitulasi ketidakhadiran.
             </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Realtime Cloud Sync Status */}
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-zinc-900 border border-zinc-800 rounded-lg text-[11px]">
-              <span className={`w-2 h-2 rounded-full ${isSyncingCloud ? 'bg-amber-400 animate-ping' : 'bg-emerald-400'}`} />
-              <span className="text-zinc-300 font-medium">
-                {isSyncingCloud ? 'Menyinkronkan...' : (lastCloudSyncTime ? `Sinkron: ${lastCloudSyncTime}` : 'Tersinkron Cloud')}
-              </span>
-              <button
-                type="button"
-                onClick={handleManualSync}
-                disabled={isSyncingCloud}
-                title="Sinkronkan Ulang ke Cloud Firestore Sekarang"
-                className="p-1 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white transition-colors cursor-pointer"
-              >
-                <RefreshCw className={`w-3 h-3 ${isSyncingCloud ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs rounded-lg shadow-sm transition-colors cursor-pointer"
-              title="Unduh Rekap Matriks Bulanan Guru Format Excel"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Download Excel (.xlsx)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsPrintModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white font-semibold text-xs rounded-lg border border-zinc-700/60 shadow-sm transition-colors cursor-pointer"
-              title="Buka Pratinjau & Cetak Dokumen PDF (A4 Landscape)"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Cetak / Print PDF</span>
-            </button>
           </div>
         </div>
 
-        {/* Filters */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 pt-2 border-t border-zinc-800/80">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {/* Realtime Cloud Sync Status */}
+          <div className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs shadow-xs">
+            <span className={`w-2 h-2 rounded-full ${isSyncingCloud ? 'bg-amber-500 animate-ping' : 'bg-emerald-500'}`} />
+            <span className="text-slate-600 dark:text-slate-300 font-medium">
+              {isSyncingCloud ? 'Menyinkronkan...' : (lastCloudSyncTime ? `Sinkron: ${lastCloudSyncTime}` : 'Tersinkron Cloud')}
+            </span>
+            <button
+              type="button"
+              onClick={handleManualSync}
+              disabled={isSyncingCloud}
+              title="Sinkronkan Ulang ke Cloud Firestore Sekarang"
+              className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingCloud ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
+            title="Unduh Rekap Matriks Bulanan Guru Format Excel"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Download Excel (.xlsx)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsPrintModalOpen(true)}
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+            title="Buka Pratinjau & Cetak Dokumen PDF (A4 Landscape)"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Cetak / Print PDF</span>
+          </button>
+        </div>
+      </div>
+
+      {/* FILTER & CONTROL TOOLBAR */}
+      <div className="ui-card p-4 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
               Pilih Bulan:
             </label>
             <select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(Number(e.target.value))}
-              className="w-full bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-500 font-medium"
+              className="ui-input w-full cursor-pointer text-xs"
             >
               {MONTH_NAMES.map((name, idx) => (
                 <option key={name} value={idx + 1}>
@@ -345,13 +343,13 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
               Tahun:
             </label>
             <select
               value={selectedYear}
               onChange={(e) => setSelectedYear(Number(e.target.value))}
-              className="w-full bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-500 font-medium"
+              className="ui-input w-full cursor-pointer text-xs"
             >
               {[2024, 2025, 2026, 2027, 2028].map(yr => (
                 <option key={yr} value={yr}>
@@ -362,13 +360,13 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
               Filter Jabatan / Bagian:
             </label>
             <select
               value={selectedPosition}
               onChange={(e) => setSelectedPosition(e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-500 font-medium"
+              className="ui-input w-full cursor-pointer text-xs"
             >
               <option value="ALL">Semua Jabatan ({activeTeachers.length} PTK)</option>
               {uniquePositions.map(pos => {
@@ -383,17 +381,17 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
               Cari Nama / NIP:
             </label>
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-2.5" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari guru (Nama / NIP)..."
-                className="w-full bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg pl-8 pr-3 py-1.5 focus:outline-none focus:border-emerald-500 font-medium"
+                className="ui-input w-full pl-10 pr-3 text-xs"
               />
             </div>
           </div>
@@ -401,69 +399,69 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
       </div>
 
       {/* MATRIX DOCUMENT CONTAINER ON SCREEN */}
-      <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-5 shadow-lg overflow-x-auto">
+      <div className="ui-card p-5 space-y-4 shadow-sm">
         
         {/* Document Header on Screen */}
-        <div className="mb-4 pb-3 border-b border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="pb-3 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-baseline gap-2">
-              <span className="text-xs font-bold text-zinc-400 uppercase w-24">PERIODE</span>
-              <span className="text-xs font-black text-emerald-400">: {monthName.toUpperCase()} {selectedYear}</span>
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase w-24">PERIODE</span>
+              <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">: {monthName.toUpperCase()} {selectedYear}</span>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-xs font-bold text-zinc-400 uppercase w-24">TOTAL PTK</span>
-              <span className="text-xs font-bold text-white">: {filteredTeachers.length} Orang ({effectiveWorkDays} Hari Kerja Efektif)</span>
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase w-24">TOTAL PTK</span>
+              <span className="text-xs font-bold text-slate-900 dark:text-white">: {filteredTeachers.length} Orang ({effectiveWorkDays} Hari Kerja Efektif)</span>
             </div>
           </div>
 
           <div className="text-left sm:text-right">
-            <p className="text-xs font-extrabold text-white tracking-wide uppercase">{schedule.schoolName || 'Sistem Presensi Sekolah'}</p>
-            <p className="text-[11px] text-zinc-400">Blangko Daftar Hadir Bulanan Guru & Tenaga Kependidikan</p>
+            <p className="text-xs font-extrabold text-slate-900 dark:text-white tracking-wide uppercase">{schedule.schoolName || 'Sistem Presensi Sekolah'}</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Blangko Daftar Hadir Bulanan Guru & Tenaga Kependidikan</p>
           </div>
         </div>
 
-        {/* Matrix Table on Screen */}
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse border border-zinc-800 text-[11px] font-sans">
+        {/* Matrix Table on Screen with Sticky Left Columns */}
+        <div className="overflow-x-auto relative">
+          <table className="w-full border-collapse border border-slate-200 dark:border-slate-800 text-[11px] font-sans">
             <thead>
               {/* Row 1 Header */}
-              <tr className="bg-zinc-900 text-zinc-200 font-bold uppercase border-b border-zinc-800">
-                <th rowSpan={2} className="border border-zinc-800 px-1.5 py-2 text-center w-8 text-zinc-300">
+              <tr className="bg-slate-50 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 font-bold uppercase border-b border-slate-200 dark:border-slate-800">
+                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-2 py-2 text-center w-10 sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                   NO
                 </th>
-                <th rowSpan={2} className="border border-zinc-800 px-2 py-2 text-center w-28 text-zinc-300">
+                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-2 py-2 text-center w-28 sticky left-10 z-20 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                   NIP / NUPTK
                 </th>
-                <th rowSpan={2} className="border border-zinc-800 px-3 py-2 text-left min-w-[200px] text-zinc-200">
+                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-3 py-2 text-left min-w-[200px] sticky left-38 z-20 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-[2px_0_4px_rgba(0,0,0,0.04)]">
                   NAMA GURU / PEGAWAI
                 </th>
-                <th rowSpan={2} className="border border-zinc-800 px-2.5 py-2 text-left min-w-[150px] text-zinc-300">
+                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-2.5 py-2 text-left min-w-[150px] text-slate-600 dark:text-slate-300">
                   JABATAN / MAPEL
                 </th>
-                <th rowSpan={2} className="border border-zinc-800 px-1.5 py-2 text-center w-10 text-zinc-300">
+                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-1.5 py-2 text-center w-10 text-slate-600 dark:text-slate-300">
                   L/P
                 </th>
-                <th colSpan={totalDays} className="border border-zinc-800 px-2 py-1.5 text-center font-bold tracking-widest text-zinc-300">
+                <th colSpan={totalDays} className="border border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center font-bold tracking-widest text-slate-600 dark:text-slate-300">
                   TANGGAL
                 </th>
-                <th rowSpan={2} className="border border-zinc-800 px-2 py-2 text-center w-24 bg-zinc-950/70 text-rose-300 leading-tight">
+                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-2 py-2 text-center w-24 bg-slate-100/70 dark:bg-slate-900/60 text-rose-600 dark:text-rose-300 leading-tight">
                   TIDAK MASUK
                 </th>
-                <th rowSpan={2} className="border border-zinc-800 px-2 py-2 text-center w-20 bg-zinc-950/70 text-emerald-300 leading-tight">
+                <th rowSpan={2} className="border border-slate-200 dark:border-slate-800 px-2 py-2 text-center w-20 bg-slate-100/70 dark:bg-slate-900/60 text-emerald-600 dark:text-emerald-300 leading-tight">
                   TOTAL HADIR
                 </th>
               </tr>
 
               {/* Row 2 Header: Days 1..N */}
-              <tr className="bg-zinc-900/90 text-zinc-300 text-[10px] font-bold">
+              <tr className="bg-slate-50/80 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
                 {daysArray.map(d => {
                   const dayOfWeek = new Date(selectedYear, selectedMonth - 1, d).getDay();
                   const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
                   return (
                     <th
                       key={`day-header-${d}`}
-                      className={`border border-zinc-800 px-1 py-1.5 text-center w-6 min-w-[22px] ${
-                        isWeekend ? 'bg-zinc-950 text-zinc-500 font-semibold' : 'bg-zinc-900/60 text-zinc-200'
+                      className={`border border-slate-200 dark:border-slate-800 px-1 py-1 text-center w-6 min-w-[22px] ${
+                        isWeekend ? 'bg-slate-100 dark:bg-slate-900/80 text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-200'
                       }`}
                       title={`Tanggal ${d} ${monthName} (${dayOfWeek === 0 ? 'Minggu' : dayOfWeek === 6 ? 'Sabtu' : 'Hari Kerja'})`}
                     >
@@ -474,12 +472,12 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-zinc-800">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
               {filteredTeachers.length === 0 ? (
                 <tr>
                   <td
                     colSpan={totalDays + 7}
-                    className="border border-zinc-800 py-10 text-center text-zinc-400 font-medium"
+                    className="border border-slate-200 dark:border-slate-800 py-10 text-center text-slate-400 font-medium"
                   >
                     Tidak ada data guru atau tenaga kependidikan yang sesuai dengan filter.
                   </td>
@@ -488,7 +486,7 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                 filteredTeachers.map((teacher, idx) => {
                   const cleanUid = (teacher.rfidUid || '').trim().toUpperCase();
                   const teacherRecords = activeRecords.filter(r => {
-                    const isTch = r.userType === 'TEACHER' || !!r.teacherId;
+                    const isTch = isTeacherAttendance(r, activeTeachers);
                     const matchesId = r.teacherId && r.teacherId === teacher.id;
                     const matchesNip = teacher.nip && r.nip && r.nip.trim() === teacher.nip.trim();
                     const matchesUid = cleanUid && r.rfidUid && r.rfidUid.trim().toUpperCase() === cleanUid;
@@ -503,21 +501,21 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                   return (
                     <tr
                       key={teacher.id}
-                      className="hover:bg-zinc-800/40 transition-colors"
+                      className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      <td className="border border-zinc-800 px-1.5 py-1.5 text-center text-zinc-400 tabular-nums">
+                      <td className="border border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center text-slate-400 tabular-nums sticky left-0 z-10 bg-white dark:bg-[#151F32]">
                         {idx + 1}
                       </td>
-                      <td className="border border-zinc-800 px-2 py-1.5 text-center font-mono font-medium text-emerald-400 tabular-nums">
+                      <td className="border border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center font-mono font-medium text-emerald-600 dark:text-emerald-400 tabular-nums sticky left-10 z-10 bg-white dark:bg-[#151F32]">
                         {nipDisplay}
                       </td>
-                      <td className="border border-zinc-800 px-3 py-1.5 font-semibold text-white truncate">
+                      <td className="border border-slate-200 dark:border-slate-800 px-3 py-1.5 font-semibold text-slate-900 dark:text-white truncate sticky left-38 z-10 bg-white dark:bg-[#151F32] shadow-[2px_0_4px_rgba(0,0,0,0.04)]">
                         {teacher.name}
                       </td>
-                      <td className="border border-zinc-800 px-2.5 py-1.5 text-zinc-300 text-xs truncate">
+                      <td className="border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-slate-600 dark:text-slate-300 text-xs truncate">
                         {teacher.position || 'Guru'}
                       </td>
-                      <td className="border border-zinc-800 px-1.5 py-1.5 text-center font-bold text-zinc-300">
+                      <td className="border border-slate-200 dark:border-slate-800 px-1.5 py-1.5 text-center font-bold text-slate-600 dark:text-slate-300">
                         {teacher.gender || 'L'}
                       </td>
 
@@ -531,7 +529,7 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                           return (
                             <td
                               key={`cell-${teacher.id}-${day}`}
-                              className="border border-zinc-800 bg-[#121214] text-zinc-600 text-center font-mono text-[10px]"
+                              className="border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-slate-300 dark:text-slate-600 text-center font-mono text-[10px]"
                             >
                               -
                             </td>
@@ -553,7 +551,7 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                           return (
                             <td
                               key={`cell-${teacher.id}-${day}`}
-                              className="border border-zinc-800 text-center text-emerald-400 font-bold text-xs hover:bg-emerald-950/20 transition-colors"
+                              className="border border-slate-200 dark:border-slate-800 text-center text-emerald-600 dark:text-emerald-400 font-bold text-xs hover:bg-emerald-500/10 transition-colors"
                               title={tooltipText}
                             >
                               ✓
@@ -566,28 +564,27 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                           return (
                             <td
                               key={`cell-${teacher.id}-${day}`}
-                              className="border border-zinc-800 text-center"
+                              className="border border-slate-200 dark:border-slate-800 text-center"
                               title={isPastOrToday ? `${teacher.name} Tidak Hadir pada ${dateStr}` : `Belum Berlangsung`}
                             >
-                              {/* Empty cell if absent on active day */}
                             </td>
                           );
                         }
                       })}
 
                       {/* Total Tidak Masuk Column */}
-                      <td className="border border-zinc-800 px-2 py-1.5 text-center font-mono font-bold tabular-nums bg-[#121214]">
+                      <td className="border border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center font-mono font-bold tabular-nums bg-slate-50/50 dark:bg-slate-900/30">
                         {absentDaysCount > 0 ? (
-                          <span className={absentDaysCount >= 3 ? 'text-rose-400 font-black' : 'text-amber-300'}>
+                          <span className={absentDaysCount >= 3 ? 'text-rose-600 dark:text-rose-400 font-black' : 'text-amber-600 dark:text-amber-300'}>
                             {absentDaysCount}
                           </span>
                         ) : (
-                          <span className="text-emerald-400 font-medium">0</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-medium">0</span>
                         )}
                       </td>
 
                       {/* Total Hadir Column */}
-                      <td className="border border-zinc-800 px-2 py-1.5 text-center font-mono font-bold tabular-nums bg-[#121214] text-emerald-400">
+                      <td className="border border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center font-mono font-bold tabular-nums bg-slate-50/50 dark:bg-slate-900/30 text-emerald-600 dark:text-emerald-400">
                         {presentDaysCount}
                       </td>
                     </tr>
@@ -599,28 +596,26 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* INTERACTIVE PRINT PREVIEW MODAL (A4 LANDSCAPE PDF / PRINT EXPORT)         */}
-      {/* ========================================================================= */}
+      {/* INTERACTIVE PRINT PREVIEW MODAL */}
       {isPrintModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-          <div className="bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl max-w-6xl w-full max-h-[94vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm animate-view-fade overflow-y-auto">
+          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl max-w-6xl w-full max-h-[94vh] flex flex-col overflow-hidden text-slate-900 dark:text-slate-100">
             
             {/* Modal Top Bar */}
-            <div className="px-5 py-3.5 bg-[#121214] border-b border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-zinc-800 text-zinc-300 border border-zinc-700 rounded-lg">
+            <div className="px-6 py-4 bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center">
                   <Printer className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <span>Pratinjau Cetak Blangko Matriks Bulanan Guru & PTK</span>
-                    <span className="px-2 py-0.5 bg-zinc-800 text-zinc-300 text-[10px] rounded border border-zinc-700 font-medium">
+                    <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] rounded border border-slate-200 dark:border-slate-700 font-medium">
                       A4 Landscape
                     </span>
                   </h3>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
-                    Bulan: <strong className="text-zinc-200">{monthName} {selectedYear}</strong> • Total PTK: <strong className="text-zinc-200">{filteredTeachers.length} Orang</strong>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Bulan: <strong className="text-slate-700 dark:text-slate-200">{monthName} {selectedYear}</strong> • Total PTK: <strong className="text-slate-700 dark:text-slate-200">{filteredTeachers.length} Orang</strong>
                   </p>
                 </div>
               </div>
@@ -630,15 +625,15 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                   type="button"
                   onClick={handlePrintDocument}
                   disabled={isPrinting}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs rounded-lg shadow-md transition-all cursor-pointer"
+                  className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
                 >
                   <Printer className={`w-4 h-4 ${isPrinting ? 'animate-spin' : ''}`} />
-                  <span>{isPrinting ? 'Menyiapkan Dokumen...' : 'Cetak Dokumen Sekarang (Print / PDF)'}</span>
+                  <span>{isPrinting ? 'Menyiapkan Dokumen...' : 'Cetak Dokumen Sekarang'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsPrintModalOpen(false)}
-                  className="p-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                   title="Tutup Pratinjau"
                 >
                   <X className="w-5 h-5" />
@@ -647,19 +642,19 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
             </div>
 
             {/* Modal Scrollable Sheet Preview */}
-            <div className="p-4 sm:p-6 overflow-y-auto flex-1 bg-[#121214]">
-              <div className="mb-3 flex items-center justify-between text-xs text-zinc-400 px-1">
-                <div className="flex items-center gap-1.5 text-amber-300">
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1 bg-slate-100 dark:bg-[#0B1120]">
+              <div className="mb-3 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
+                <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-medium">
                   <Info className="w-4 h-4 shrink-0" />
                   <span>Pratinjau lembar cetak otomatis putih bersih dengan garis tanda tangan manual basah:</span>
                 </div>
-                <span className="font-mono text-[11px] text-zinc-500">Kertas: 297mm x 210mm (Landscape)</span>
+                <span className="font-mono text-[11px] text-slate-400">Kertas: 297mm x 210mm (Landscape)</span>
               </div>
 
-              {/* PRINTABLE SHEET CONTAINER (Used for both preview and hidden iframe print) */}
+              {/* PRINTABLE SHEET CONTAINER */}
               <div 
                 id="teacher-matrix-printable-sheet" 
-                className="bg-white text-slate-950 p-6 sm:p-8 rounded shadow-lg overflow-x-auto font-sans"
+                className="bg-white text-slate-950 p-6 sm:p-8 rounded-xl shadow-md overflow-x-auto font-sans"
               >
                 {/* Header Document */}
                 <div className="header-box mb-3 pb-2 border-b-2 border-slate-900 flex items-start justify-between">
@@ -743,7 +738,7 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                       filteredTeachers.map((teacher, idx) => {
                         const cleanUid = (teacher.rfidUid || '').trim().toUpperCase();
                         const teacherRecords = activeRecords.filter(r => {
-                          const isTch = r.userType === 'TEACHER' || !!r.teacherId;
+                          const isTch = isTeacherAttendance(r, activeTeachers);
                           const matchesId = r.teacherId && r.teacherId === teacher.id;
                           const matchesNip = teacher.nip && r.nip && r.nip.trim() === teacher.nip.trim();
                           const matchesUid = cleanUid && r.rfidUid && r.rfidUid.trim().toUpperCase() === cleanUid;
@@ -814,7 +809,6 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                                     key={`print-cell-${teacher.id}-${day}`}
                                     className="border border-slate-900 text-center"
                                   >
-                                    {/* Empty cell if absent on active day */}
                                   </td>
                                 );
                               }
@@ -838,7 +832,6 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
 
                 {/* SIGNATURES SECTION */}
                 <div className="signatures-container mt-8 pt-4 flex items-start justify-between text-xs text-slate-900">
-                  {/* Left: Kepala Sekolah */}
                   <div className="signature-box text-center w-64">
                     <p className="font-medium">Mengetahui,</p>
                     <p className="font-bold">Kepala Sekolah</p>
@@ -847,7 +840,6 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                     <p className="text-[10px] text-slate-700 font-mono mt-1">NIP. .........................................</p>
                   </div>
 
-                  {/* Right: Petugas Presensi / Guru Piket */}
                   <div className="signature-box text-center w-64">
                     <p className="font-medium">Kota Depok, {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
                     <p className="font-bold">Petugas Presensi / Guru Piket</p>
@@ -861,15 +853,15 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
             </div>
 
             {/* Modal Bottom Actions */}
-            <div className="px-5 py-3 bg-[#121214] border-t border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
-              <p className="text-[11px] text-zinc-400">
-                Tip: Pada dialog cetak peramban, pilih orientasi <strong className="text-zinc-200">Landscape (Mendatar)</strong> dan ukuran kertas <strong className="text-zinc-200">A4</strong>.
+            <div className="px-6 py-4 bg-slate-50/70 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Tip: Pada dialog cetak peramban, pilih orientasi <strong className="text-slate-800 dark:text-slate-200">Landscape (Mendatar)</strong> dan ukuran kertas <strong className="text-slate-800 dark:text-slate-200">A4</strong>.
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setIsPrintModalOpen(false)}
-                  className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                  className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   Tutup
                 </button>
@@ -877,10 +869,10 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                   type="button"
                   onClick={handlePrintDocument}
                   disabled={isPrinting}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs rounded-lg shadow-md transition-all cursor-pointer"
+                  className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Cetak Dokumen (Print / PDF)</span>
+                  <span>Cetak Dokumen Sekarang</span>
                 </button>
               </div>
             </div>

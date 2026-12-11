@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Teacher, Student } from '../types';
+import { Teacher } from '../types';
 import { AttendanceStorage } from '../lib/storage';
 import { checkTeacherDuplicate, normalizeCode } from '../lib/duplicateValidator';
 import * as XLSX from 'xlsx';
@@ -9,15 +9,12 @@ import {
   FileSpreadsheet, 
   Check, 
   X, 
-  CreditCard,
-  Database,
-  Info,
-  UserCheck,
-  FileText,
-  AlertCircle,
-  AlertTriangle,
-  Trash2,
-  CheckCircle2
+  Database, 
+  UserCheck, 
+  FileText, 
+  AlertCircle, 
+  Trash2, 
+  CheckCircle2 
 } from 'lucide-react';
 import { downloadTeacherCsvTemplate, downloadTeacherExcelTemplate } from '../lib/exportUtils';
 
@@ -138,7 +135,6 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
         genderStr = mapping.gender !== -1 ? String(row[mapping.gender] || '').trim() : '';
         phone = mapping.phone !== -1 ? String(row[mapping.phone] || '').trim() : '';
       } else {
-        // Fallback positional detection: check if col 0 is index number
         let offset = 0;
         if (/^\d{1,4}$/.test(String(row[0] || '').trim()) && row.length > 2) {
           offset = 1;
@@ -310,55 +306,56 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm">
-      <div className="modal-dialog-container max-w-4xl w-full flex flex-col max-h-[92vh] overflow-hidden text-zinc-100 shadow-2xl relative bg-[#18181b] border border-zinc-800 rounded-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
+      <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100 max-w-4xl w-full flex flex-col max-h-[92vh]">
         
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 p-4 shrink-0 bg-[#121214]">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-emerald-500/10 text-emerald-400 rounded border border-emerald-500/20">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-200 dark:border-blue-800/40">
               <UserCheck className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white tracking-tight">Import Massal Data Guru & Tenaga Kependidikan</h2>
-              <p className="text-xs text-zinc-400">Dukungan format Excel (.xlsx) dan CSV dengan pemetaan kolom otomatis</p>
+              <h2 className="text-base font-bold">Import Massal Data Guru & PTK</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Dukungan format Excel (.xlsx) dan CSV dengan pemetaan kolom otomatis</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 text-zinc-400 hover:text-white rounded hover:bg-zinc-800 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Action helper & Template download bar */}
-        <div className="p-3.5 bg-[#121214] border-b border-zinc-800 shrink-0">
+        <div className="px-6 py-3 bg-slate-50 dark:bg-[#0B1120] border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
-                <Download className="w-4 h-4 text-emerald-400" />
+              <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                <Download className="w-4 h-4" />
                 <span>Unduh Template Format Rapi (Kolom Terpisah):</span>
               </div>
-              <p className="text-[11px] text-zinc-400 mt-0.5">
-                Gunakan template Excel (.xlsx) atau CSV bertanda titik koma (;) agar kolom terbuka rapi tanpa menumpuk di Kolom A.
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Gunakan template Excel (.xlsx) atau CSV bertanda titik koma (;) agar kolom terbuka rapi tanpa menumpuk di satu kolom.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={downloadTeacherExcelTemplate}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold shadow-xs transition-all cursor-pointer border border-emerald-500/40"
+                className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
               >
-                <FileSpreadsheet className="w-4 h-4" />
+                <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>Template Excel (.xlsx)</span>
               </button>
               <button
                 type="button"
                 onClick={downloadTeacherCsvTemplate}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#18181b] hover:bg-zinc-800 text-zinc-200 border border-zinc-700 rounded text-xs font-medium transition-all cursor-pointer"
+                className="h-8 px-3 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <FileText className="w-4 h-4 text-amber-400" />
+                <FileText className="w-3.5 h-3.5 text-amber-500" />
                 <span>Template CSV (.csv)</span>
               </button>
             </div>
@@ -366,50 +363,50 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
         </div>
 
         {/* Tab selection */}
-        <div className="px-5 pt-3 border-b border-zinc-800 bg-[#121214] flex items-center gap-2 shrink-0">
+        <div className="px-6 pt-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0B1120]/50 flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('file')}
-            className={`px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-t border-x ${
+            className={`px-4 py-2 text-xs font-semibold rounded-t-lg transition-all cursor-pointer flex items-center gap-2 border-t border-x ${
               activeTab === 'file'
-                ? 'bg-[#18181b] border-zinc-700 text-white shadow-sm'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
+                ? 'bg-white dark:bg-[#151F32] border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Upload className="w-4 h-4 text-emerald-400" />
+            <Upload className="w-4 h-4" />
             <span>1. Upload File Excel (.xlsx) / CSV</span>
-            {fileName && <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400"></span>}
+            {fileName && <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('paste')}
-            className={`px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-t border-x ${
+            className={`px-4 py-2 text-xs font-semibold rounded-t-lg transition-all cursor-pointer flex items-center gap-2 border-t border-x ${
               activeTab === 'paste'
-                ? 'bg-[#18181b] border-zinc-700 text-white shadow-sm'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
+                ? 'bg-white dark:bg-[#151F32] border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <FileText className="w-4 h-4 text-amber-400" />
+            <FileText className="w-4 h-4 text-amber-500" />
             <span>2. Salin & Tempel (Paste) dari Excel</span>
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           
           {statusMessage && (
-            <div className={`p-3 rounded text-xs flex items-center gap-2 ${
-              statusMessage.type === 'error' ? 'bg-rose-950/60 border border-rose-800 text-rose-300' : 'bg-emerald-950/60 border border-emerald-800 text-emerald-300'
+            <div className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
+              statusMessage.type === 'error' ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300' : 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
             }`}>
-              {statusMessage.type === 'error' ? <AlertCircle className="w-4 h-4 shrink-0" /> : <Check className="w-4 h-4 shrink-0" />}
+              {statusMessage.type === 'error' ? <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" /> : <Check className="w-4 h-4 shrink-0 text-emerald-500" />}
               <span>{statusMessage.text}</span>
             </div>
           )}
 
           {activeTab === 'file' ? (
             <div className="space-y-3">
-              <label className="border-2 border-dashed border-zinc-700 hover:border-emerald-500 rounded-md p-8 flex flex-col items-center justify-center gap-3 bg-[#121214] hover:bg-zinc-800/40 transition-all cursor-pointer group">
+              <label className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 rounded-xl p-8 flex flex-col items-center justify-center gap-3 bg-slate-50 dark:bg-[#0B1120] hover:bg-slate-100 dark:hover:bg-slate-800/40 transition-all cursor-pointer group">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -417,26 +414,26 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
                   onChange={handleFileUpload}
                   className="hidden"
                 />
-                <div className="w-12 h-12 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center justify-center group-hover:scale-105 transition-transform">
+                <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40 flex items-center justify-center group-hover:scale-105 transition-transform">
                   <Upload className="w-6 h-6" />
                 </div>
                 <div className="text-center">
-                  <p className="text-sm font-semibold text-white">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
                     Pilih File Excel (.xlsx / .xls) atau CSV (.csv)
                   </p>
-                  <p className="text-xs text-zinc-400 mt-1">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     Sistem otomatis memetakan kolom Nama Guru, NIP, Jabatan, RFID, Gender, dan No HP.
                   </p>
                 </div>
               </label>
 
               {fileName && (
-                <div className="flex items-center justify-between p-3 bg-[#121214] border border-emerald-500/40 rounded">
+                <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-[#0B1120] border border-blue-200 dark:border-blue-800/40 rounded-xl">
                   <div className="flex items-center gap-2.5">
-                    <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+                    <FileSpreadsheet className="w-5 h-5 text-blue-600 dark:text-blue-400" />
                     <div>
-                      <span className="text-xs font-semibold text-white">{fileName}</span>
-                      <p className="text-[11px] text-emerald-300 font-mono">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-white">{fileName}</span>
+                      <p className="text-[11px] text-blue-600 dark:text-blue-400 font-mono">
                         {parsedTeachers.length} data guru berhasil diekstrak
                       </p>
                     </div>
@@ -448,7 +445,7 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
                       setParsedTeachers([]);
                       setIsParsed(false);
                     }}
-                    className="p-1.5 text-zinc-400 hover:text-rose-400 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -457,7 +454,7 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
             </div>
           ) : (
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-zinc-300">
+              <label className="ui-label">
                 Salin baris data dari Excel lalu tempelkan (Ctrl+V) di sini:
               </label>
               <textarea
@@ -466,16 +463,15 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
                   setPastedText(e.target.value);
                   parseRawText(e.target.value);
                 }}
-                placeholder="Drs. H. Bambang Sujarwo, M.Pd; 196805121994031005; Kepala Sekolah; 0008451293; L; 081234567890
-Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765432"
+                placeholder="Drs. H. Bambang Sujarwo, M.Pd; 196805121994031005; Kepala Sekolah; 0008451293; L; 081234567890&#10;Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765432"
                 rows={5}
-                className="w-full bg-[#121214] border border-zinc-700 rounded p-3 text-xs text-zinc-200 font-mono focus:outline-none focus:border-emerald-500 resize-y"
+                className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-lg p-3 text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 resize-y"
               />
             </div>
           )}
 
           {/* Auto generation toggles */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#121214] p-3 rounded-md border border-zinc-800 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 dark:bg-[#0B1120] p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -484,9 +480,9 @@ Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765
                   setAutoGenerateRfid(e.target.checked);
                   if (pastedText) parseRawText(pastedText);
                 }}
-                className="rounded bg-zinc-800 border-zinc-700 text-emerald-600 focus:ring-0"
+                className="ui-checkbox"
               />
-              <span className="text-zinc-300">Otomatis buat UID RFID jika kolom kosong</span>
+              <span className="text-slate-700 dark:text-slate-300">Otomatis buat UID RFID jika kolom kosong</span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -496,9 +492,9 @@ Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765
                   setAutoGenerateNip(e.target.checked);
                   if (pastedText) parseRawText(pastedText);
                 }}
-                className="rounded bg-zinc-800 border-zinc-700 text-emerald-600 focus:ring-0"
+                className="ui-checkbox"
               />
-              <span className="text-zinc-300">Otomatis buat NIP jika kolom kosong</span>
+              <span className="text-slate-700 dark:text-slate-300">Otomatis buat NIP jika kolom kosong</span>
             </label>
           </div>
 
@@ -506,16 +502,16 @@ Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765
           {isParsed && (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                <span className="text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-blue-500" />
                   Pratinjau Data ({parsedTeachers.length} Guru / PTK Terdeteksi)
                 </span>
-                <span className="text-zinc-400 text-[11px]">Kolom terpetakan secara otomatis</span>
+                <span className="text-slate-500 dark:text-slate-400 text-[11px]">Kolom terpetakan secara otomatis</span>
               </div>
 
-              <div className="table-container-sharp overflow-hidden max-h-56 overflow-y-auto border border-zinc-800 rounded-lg">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#121214] text-zinc-400 font-semibold sticky top-0 border-b border-zinc-800">
+              <div className="overflow-hidden max-h-56 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 font-semibold sticky top-0 border-b border-slate-200 dark:border-slate-800">
                     <tr>
                       <th className="p-2.5">No</th>
                       <th className="p-2.5">Nama Guru / Gelar</th>
@@ -526,16 +522,16 @@ Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765
                       <th className="p-2.5">No WhatsApp</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-800/60 bg-[#18181b] font-mono tabular-nums text-[11px]">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-[#151F32] font-mono tabular-nums text-[11px]">
                     {parsedTeachers.map((t, idx) => (
-                      <tr key={idx} className="hover:bg-zinc-800/40">
-                        <td className="p-2.5 text-zinc-500 font-sans">{idx + 1}</td>
-                        <td className="p-2.5 text-white font-sans font-medium">{t.name}</td>
-                        <td className="p-2.5 text-zinc-300">{t.nip}</td>
-                        <td className="p-2.5 text-zinc-300 font-sans">{t.position}</td>
-                        <td className="p-2.5 text-emerald-400 font-mono">{t.rfidUid}</td>
-                        <td className="p-2.5 text-zinc-300 font-sans font-semibold">{t.gender}</td>
-                        <td className="p-2.5 text-zinc-400">{t.phone || '-'}</td>
+                      <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <td className="p-2.5 text-slate-500 font-sans">{idx + 1}</td>
+                        <td className="p-2.5 text-slate-900 dark:text-white font-sans font-medium">{t.name}</td>
+                        <td className="p-2.5 text-slate-700 dark:text-slate-300">{t.nip}</td>
+                        <td className="p-2.5 text-slate-700 dark:text-slate-300 font-sans">{t.position}</td>
+                        <td className="p-2.5 text-blue-600 dark:text-blue-400 font-mono font-bold">{t.rfidUid}</td>
+                        <td className="p-2.5 text-slate-700 dark:text-slate-300 font-sans font-semibold">{t.gender}</td>
+                        <td className="p-2.5 text-slate-500 dark:text-slate-400">{t.phone || '-'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -547,15 +543,15 @@ Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765
         </div>
 
         {/* Footer Actions */}
-        <div className="p-3.5 border-t border-zinc-800 bg-[#121214] flex items-center justify-between gap-3 shrink-0">
-          <div className="text-xs text-zinc-400">
-            Total <strong className="text-white">{parsedTeachers.length}</strong> guru siap diimpor ke database
+        <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between gap-3 shrink-0">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            Total <strong className="text-slate-900 dark:text-white">{parsedTeachers.length}</strong> guru siap diimpor ke database
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded text-xs font-medium transition-colors cursor-pointer"
+              className="h-10 px-4 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-sm font-medium transition-colors cursor-pointer"
             >
               Batal
             </button>
@@ -563,7 +559,7 @@ Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765
               type="button"
               onClick={handleConfirmImport}
               disabled={parsedTeachers.length === 0}
-              className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold rounded shadow-xs flex items-center gap-2 cursor-pointer transition-all"
+              className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-medium rounded-lg shadow-sm flex items-center gap-2 cursor-pointer transition-colors"
             >
               <Database className="w-4 h-4" />
               <span>Simpan ({parsedTeachers.length}) Guru ke Database</span>
@@ -575,35 +571,35 @@ Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765
 
       {/* RINGKASAN IMPOR & BARIS DILEWATI */}
       {importSummary && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="modal-dialog-container max-w-lg w-full p-6 space-y-4 bg-[#18181b] border border-zinc-800 rounded-lg shadow-2xl text-left">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-view-fade">
+          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl p-6 max-w-lg w-full space-y-4 text-left">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0 text-amber-400">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 flex items-center justify-center shrink-0 text-amber-600 dark:text-amber-400">
                 <AlertCircle className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-white">Ringkasan Hasil Impor Guru</h3>
-                <p className="text-xs text-zinc-300">
-                  Total {importSummary.totalRows} baris diproses: <span className="text-emerald-400 font-bold">{importSummary.successCount} berhasil disimpan</span>, dan <span className="text-rose-400 font-bold">{importSummary.skippedRows.length} dilewati</span> karena duplikasi kode unik.
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Ringkasan Hasil Impor Guru</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Total {importSummary.totalRows} baris diproses: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{importSummary.successCount} berhasil disimpan</span>, dan <span className="text-rose-600 dark:text-rose-400 font-bold">{importSummary.skippedRows.length} dilewati</span> karena duplikasi kode unik.
                 </p>
               </div>
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-zinc-400 block">Daftar Baris yang Dilewati:</label>
-              <div className="max-h-56 overflow-y-auto space-y-2 pr-1 divide-y divide-zinc-800">
+              <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">Daftar Baris yang Dilewati:</label>
+              <div className="max-h-56 overflow-y-auto space-y-2 pr-1 divide-y divide-slate-200 dark:divide-slate-800">
                 {importSummary.skippedRows.map((item, i) => (
                   <div key={i} className="pt-2 text-xs">
-                    <div className="flex items-center justify-between text-zinc-200 font-semibold">
+                    <div className="flex items-center justify-between text-slate-800 dark:text-slate-200 font-semibold">
                       <span>Baris #{item.rowNumber}: {item.name}</span>
                     </div>
-                    <p className="text-rose-400 text-[11px] mt-0.5">{item.reason}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[11px] mt-0.5">{item.reason}</p>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="flex justify-end pt-3 border-t border-zinc-800">
+            <div className="flex justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => {
@@ -611,7 +607,7 @@ Siti Rahmawati, S.Pd; 198207192008012015; Waka Kurikulum; A34F221C; P; 081298765
                   onSuccess();
                   onClose();
                 }}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-bold cursor-pointer transition-colors shadow-xs"
+                className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium cursor-pointer transition-colors shadow-sm"
               >
                 Selesai & Tutup
               </button>

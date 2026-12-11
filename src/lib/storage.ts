@@ -3,6 +3,7 @@ import {
   Teacher, 
   SchoolSchedule, 
   AttendanceRecord, 
+  PairedDailyAttendance,
   AttendanceType,
   AttendanceStatus,
   GateLocation, 
@@ -87,6 +88,92 @@ export function getIndonesianDayName(dateStr?: string): string {
   const d = dateStr ? new Date(dateStr + 'T00:00:00') : new Date();
   const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
   return days[d.getDay()] || 'Senin';
+}
+
+/**
+ * Helper to identify if an attendance record belongs to a TEACHER / PTK.
+ * Supports legacy data (backward-compatible) where userType wasn't explicitly saved.
+ */
+export function isTeacherAttendance(
+  record: AttendanceRecord | { userType?: string; teacherId?: string; notes?: string; note?: string; studentName?: string; teacherPosition?: string; rfidUid?: string } | null | undefined,
+  teachers?: Teacher[]
+): boolean {
+  if (!record) return false;
+  const uType = String(record.userType || '').toUpperCase();
+  if (uType === 'TEACHER' || uType === 'GURU') return true;
+  if (record.teacherId) return true;
+
+  const notesText = `${record.notes || ''} ${record.note || ''} ${record.studentName || ''} ${record.teacherPosition || ''}`;
+  if (
+    notesText.includes('Guru / Tenaga Pendidik') ||
+    notesText.includes('Presensi Masuk Guru') ||
+    notesText.includes('Presensi Pulang Guru') ||
+    notesText.includes('Guru') ||
+    notesText.includes('PTK')
+  ) {
+    return true;
+  }
+
+  if (teachers && teachers.length > 0) {
+    const cleanUid = (record.rfidUid || '').trim().toUpperCase();
+    if (record.teacherId && teachers.some(t => t.id === record.teacherId)) return true;
+    if (cleanUid && teachers.some(t => t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid)) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Helper to identify if an attendance record belongs to a STUDENT.
+ * Guarantees that teacher records are strictly excluded even in legacy or unassigned states.
+ */
+export function isStudentAttendance(
+  record: AttendanceRecord | { userType?: string; teacherId?: string; studentId?: string; nisn?: string; studentName?: string; notes?: string; note?: string; rfidUid?: string } | null | undefined,
+  students?: Student[]
+): boolean {
+  if (!record) return false;
+  // If it's a teacher record, it can NEVER be a student attendance record
+  if (isTeacherAttendance(record)) return false;
+
+  const uType = String(record.userType || '').toUpperCase();
+  if (uType === 'STUDENT' || uType === 'SISWA') return true;
+
+  // Legacy data fallback without userType:
+  // Must NOT have teacherId and must NOT have teacher note/indication
+  const notesText = `${record.notes || ''} ${record.note || ''}`;
+  if (
+    notesText.includes('Guru / Tenaga Pendidik') ||
+    notesText.includes('Presensi Masuk Guru') ||
+    notesText.includes('Presensi Pulang Guru') ||
+    notesText.includes('PTK')
+  ) {
+    return false;
+  }
+
+  if (record.studentId) {
+    if (students && students.length > 0) {
+      return students.some(s => s.id === record.studentId);
+    }
+    return true;
+  }
+
+  if (students && students.length > 0) {
+    const cleanUid = (record.rfidUid || '').trim().toUpperCase();
+    if (cleanUid && students.some(s => s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid)) {
+      return true;
+    }
+  }
+
+  // If studentName exists and is not unknown / deleted student placeholder
+  if (
+    record.studentName &&
+    record.studentName !== '(Data Siswa Kosong / Terhapus)' &&
+    !record.studentName.toLowerCase().includes('guru')
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 // In-memory fallback for environments where window.localStorage is restricted or throws SecurityError
@@ -2680,11 +2767,13 @@ export class AttendanceStorage {
       const effectiveCooldown = Number(parsed.cooldownSeconds ?? parsed.antiSpamCooldownSeconds ?? 60);
       parsed.cooldownSeconds = effectiveCooldown;
       parsed.antiSpamCooldownSeconds = effectiveCooldown;
-      parsed.deviceSecretPin = parsed.deviceSecretPin || '789012';
       parsed.marqueeTheme = parsed.marqueeTheme || 'emerald';
       parsed.marqueeDisplayMode = parsed.marqueeDisplayMode || 'marquee_scroll';
       parsed.marqueeSpeed = parsed.marqueeSpeed || 'normal';
       parsed.marqueeFontSize = parsed.marqueeFontSize || 'base';
+      parsed.nightLockEnabled = parsed.nightLockEnabled !== false;
+      parsed.nightLockStart = parsed.nightLockStart || '20:00';
+      parsed.nightLockEnd = parsed.nightLockEnd || '05:00';
       return parsed;
     } catch {
       return initialSchedule;
@@ -2698,77 +2787,30 @@ export class AttendanceStorage {
       ...schedule,
       cooldownSeconds: effectiveCooldown,
       antiSpamCooldownSeconds: effectiveCooldown,
-      deviceSecretPin: schedule.deviceSecretPin?.trim() || '789012'
+      nightLockEnabled: schedule.nightLockEnabled !== false,
+      nightLockStart: schedule.nightLockStart || '20:00',
+      nightLockEnd: schedule.nightLockEnd || '05:00'
     };
     localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalizedSchedule));
     this.broadcastSync('SCHEDULE_UPDATED', normalizedSchedule);
     this.syncScheduleToCloud(normalizedSchedule);
   }
 
-  // --- DEVICE AUTHORIZATION (DAILY GATEKEEPER) ---
+  // --- DEVICE AUTHORIZATION (DEPRECATED / REMOVED) ---
   static isDeviceVerifiedToday(): boolean {
-    if (typeof window === 'undefined') return true;
-    try {
-      const explicitLocked = safeStorageGet('attendance_device_explicitly_locked');
-      if (explicitLocked === 'true') {
-        const verifiedDate = safeStorageGet('attendance_device_verified_date');
-        const todayStr = this.getTodayDate();
-        return verifiedDate === todayStr;
-      }
-      // By default in web app, auto-authorize terminal so the monitor is immediately visible & ready
-      const todayStr = this.getTodayDate();
-      safeStorageSet('attendance_device_verified_date', todayStr);
-      return true;
-    } catch {
-      return true;
-    }
+    return true;
   }
 
-  static verifyDevicePin(pin: string): { success: boolean; message: string } {
-    if (typeof window === 'undefined') return { success: false, message: 'Window tidak tersedia.' };
-    const cleanedPin = pin.trim();
-    if (!cleanedPin) {
-      return { success: false, message: 'PIN otorisasi perangkat tidak boleh kosong.' };
-    }
-    const currentSchedule = this.getSchedule();
-    const targetPin = (currentSchedule.deviceSecretPin || '789012').trim();
-
-    if (cleanedPin === targetPin) {
-      const todayStr = this.getTodayDate();
-      safeStorageRemove('attendance_device_explicitly_locked');
-      safeStorageSet('attendance_device_verified_date', todayStr);
-      safeStorageSet('attendance_device_verified_at', new Date().toISOString());
-      this.broadcastSync('DEVICE_AUTH_CHANGED');
-      return { success: true, message: 'Otorisasi perangkat berhasil. Terminal absensi aktif.' };
-    }
-
-    return { 
-      success: false, 
-      message: 'PIN kunci rahasia perangkat tidak sesuai. Pastikan Anda memasukkan 6 digit PIN otorisasi resmi sekolah.' 
-    };
+  static verifyDevicePin(_pin: string): { success: boolean; message: string } {
+    return { success: true, message: 'Terminal absensi aktif.' };
   }
 
   static deauthorizeDevice(): void {
-    if (typeof window === 'undefined') return;
-    try {
-      safeStorageSet('attendance_device_explicitly_locked', 'true');
-      safeStorageRemove('attendance_device_verified_date');
-      safeStorageRemove('attendance_device_verified_at');
-    } catch {}
-    this.broadcastSync('DEVICE_AUTH_CHANGED');
+    // No-op (fitur otorisasi perangkat dihapus)
   }
 
   static getDeviceVerificationInfo(): { isVerified: boolean; verifiedDate?: string; verifiedAt?: string } {
-    if (typeof window === 'undefined') return { isVerified: true };
-    const verifiedDate = safeStorageGet('attendance_device_verified_date') || undefined;
-    const verifiedAt = safeStorageGet('attendance_device_verified_at') || undefined;
-    const todayStr = this.getTodayDate();
-    const explicitLocked = safeStorageGet('attendance_device_explicitly_locked');
-    return {
-      isVerified: explicitLocked !== 'true' || verifiedDate === todayStr,
-      verifiedDate,
-      verifiedAt
-    };
+    return { isVerified: true };
   }
 
   // --- ATTENDANCE RECORDS ---
@@ -2794,6 +2836,24 @@ export class AttendanceStorage {
     } catch {
       return [];
     }
+  }
+
+  static isStudentAttendance(record: AttendanceRecord | PairedDailyAttendance | any, students?: Student[]): boolean {
+    return isStudentAttendance(record, students || this.getStudents());
+  }
+
+  static isTeacherAttendance(record: AttendanceRecord | PairedDailyAttendance | any, teachers?: Teacher[]): boolean {
+    return isTeacherAttendance(record, teachers || this.getTeachers());
+  }
+
+  static getStudentAttendanceRecords(): AttendanceRecord[] {
+    const students = this.getStudents();
+    return this.getAttendanceRecords().filter(r => isStudentAttendance(r, students));
+  }
+
+  static getTeacherAttendanceRecords(): AttendanceRecord[] {
+    const teachers = this.getTeachers();
+    return this.getAttendanceRecords().filter(r => isTeacherAttendance(r, teachers));
   }
 
   static saveAttendanceRecords(records: AttendanceRecord[]) {
@@ -2866,18 +2926,22 @@ export class AttendanceStorage {
     const teachers = this.getTeachers();
     const validStudentUids = new Set(students.map(s => s.rfidUid.trim().toUpperCase()));
     const validStudentIds = new Set(students.map(s => s.id));
-    const validTeacherUids = new Set(teachers.map(t => t.rfidUid.trim().toUpperCase()));
-    const validTeacherIds = new Set(teachers.map(t => t.id));
 
     const allRecords = this.getAttendanceRecords();
     const orphanIds: string[] = [];
 
     const validRecords = allRecords.filter(r => {
+      // TIDAK PERNAH menyentuh atau menghapus record absensi milik Guru/PTK
+      if (isTeacherAttendance(r, teachers)) {
+        return true;
+      }
+
       const uid = (r.rfidUid || '').trim().toUpperCase();
-      const hasValidStudent = (r.studentId && validStudentIds.has(r.studentId)) || (uid && validStudentUids.has(uid)) || (r.studentName && r.studentName.trim().length > 0);
-      const hasValidTeacher = (r.teacherId && validTeacherIds.has(r.teacherId)) || (uid && validTeacherUids.has(uid)) || (r.teacherName && r.teacherName.trim().length > 0);
+      const hasValidStudent = (r.studentId && validStudentIds.has(r.studentId)) || 
+                              (uid && validStudentUids.has(uid)) || 
+                              (r.studentName && r.studentName.trim().length > 0 && r.studentName !== '(Data Siswa Kosong / Terhapus)');
       
-      const isOrphan = !hasValidStudent && !hasValidTeacher;
+      const isOrphan = !hasValidStudent;
       if (isOrphan) {
         orphanIds.push(r.id);
         return false;
@@ -2920,27 +2984,11 @@ export class AttendanceStorage {
       let changed = false;
       const cleanUid = (r.rfidUid || '').trim().toUpperCase();
 
-      // Check student match: fix missing OR outdated typo names/class/nisn
-      if (r.userType !== 'TEACHER') {
-        const match = students.find(s => (s.id && r.studentId && s.id === r.studentId) || (cleanUid && s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid));
-        if (match) {
-          if (r.studentId !== match.id || r.studentName !== match.name || r.studentClass !== match.class || (match.nisn && r.nisn !== match.nisn)) {
-            r.studentId = match.id;
-            r.studentName = match.name;
-            r.nisn = match.nisn || r.nisn;
-            r.studentClass = match.class || r.studentClass;
-            r.userType = 'STUDENT';
-            changed = true;
-          }
-        }
-      }
-
-      // Check teacher match: fix missing OR outdated typo names/nip/position
-      const isTeacherOrUnknown = r.userType === 'TEACHER' || (!r.studentName && r.userType !== 'STUDENT') || !!r.teacherId;
-      if (isTeacherOrUnknown) {
+      if (isTeacherAttendance(r, teachers)) {
+        // Check teacher match: fix missing OR outdated typo names/nip/position
         const match = teachers.find(t => (t.id && r.teacherId && t.id === r.teacherId) || (cleanUid && t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid));
         if (match) {
-          if (r.teacherId !== match.id || r.teacherName !== match.name || (match.nip && r.nip !== match.nip) || (match.position && r.teacherPosition !== match.position)) {
+          if (r.teacherId !== match.id || r.teacherName !== match.name || (match.nip && r.nip !== match.nip) || (match.position && r.teacherPosition !== match.position) || r.userType !== 'TEACHER') {
             r.teacherId = match.id;
             r.teacherName = match.name;
             r.nip = match.nip || r.nip;
@@ -2948,6 +2996,25 @@ export class AttendanceStorage {
             r.userType = 'TEACHER';
             changed = true;
           }
+        } else if (r.userType !== 'TEACHER') {
+          r.userType = 'TEACHER';
+          changed = true;
+        }
+      } else {
+        // Check student match: fix missing OR outdated typo names/class/nisn
+        const match = students.find(s => (s.id && r.studentId && s.id === r.studentId) || (cleanUid && s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid));
+        if (match) {
+          if (r.studentId !== match.id || r.studentName !== match.name || r.studentClass !== match.class || (match.nisn && r.nisn !== match.nisn) || r.userType !== 'STUDENT') {
+            r.studentId = match.id;
+            r.studentName = match.name;
+            r.nisn = match.nisn || r.nisn;
+            r.studentClass = match.class || r.studentClass;
+            r.userType = 'STUDENT';
+            changed = true;
+          }
+        } else if (r.userType !== 'STUDENT') {
+          r.userType = 'STUDENT';
+          changed = true;
         }
       }
 
@@ -3508,17 +3575,30 @@ export class AttendanceStorage {
     const deadlineMins = deadlineH * 60 + deadlineM;
     const exitStartMins = exitStartH * 60 + exitStartM;
 
-    let type: 'MASUK' | 'PULANG' = 'MASUK';
-    if (currentMinutes >= exitStartMins) {
-      type = 'PULANG';
-    }
-
-    // Duplicate Check for Student
+    // Duplicate Check for Student (1 Day = Max 1 Masuk & 1 Pulang)
     const todayRecords = records.filter(r => r.studentId === student.id && r.dateFormatted === todayStr);
     const todayEntry = todayRecords.find(r => r.type === 'MASUK');
     const todayExit = todayRecords.find(r => r.type === 'PULANG');
 
-    if (type === 'MASUK') {
+    // KASUS 1: Siswa sudah memiliki Masuk dan Pulang hari ini (Tap ke-3 dst.)
+    if (todayEntry && todayExit) {
+      return {
+        success: false,
+        userType: 'STUDENT',
+        student,
+        rfidUid: cleanUid,
+        scanTime,
+        reason: 'ALREADY_COMPLETED_TODAY',
+        message: `Absensi Hari Ini Sudah Lengkap (Masuk & Pulang). Masuk: ${todayEntry.timeFormatted}, Pulang: ${todayExit.timeFormatted}.`
+      };
+    }
+
+    const isExitSession = currentMinutes >= exitStartMins;
+    let type: 'MASUK' | 'PULANG' = 'MASUK';
+    let workDurationMinutes: number | undefined = undefined;
+
+    // KASUS 2: Sesi Masuk (currentMinutes < exitStartMins)
+    if (!isExitSession) {
       if (todayEntry) {
         return {
           success: false,
@@ -3526,11 +3606,25 @@ export class AttendanceStorage {
           student,
           rfidUid: cleanUid,
           scanTime,
-          message: `Absensi Anda DITOLAK karena sudah absen MASUK hari ini pada pukul ${todayEntry.timeFormatted} (${todayEntry.gateName}).`,
-          reason: 'ALREADY_CHECKED_IN'
+          reason: 'ALREADY_CHECKED_IN',
+          message: `Anda Sudah Absen Masuk. Sesi Pulang dibuka pukul ${schedule.exitStartTime} WIB.`
         };
       }
+      type = 'MASUK';
     } else {
+      // KASUS 3: Sesi Pulang (currentMinutes >= exitStartMins)
+      if (!todayEntry) {
+        // Siswa belum punya absen masuk pagi
+        return {
+          success: false,
+          userType: 'STUDENT',
+          student,
+          rfidUid: cleanUid,
+          scanTime,
+          reason: 'NO_CHECKIN_FOUND',
+          message: 'Data Absen Masuk Pagi Tidak Ditemukan. Silakan Lapor Guru Piket.'
+        };
+      }
       if (todayExit) {
         return {
           success: false,
@@ -3538,10 +3632,14 @@ export class AttendanceStorage {
           student,
           rfidUid: cleanUid,
           scanTime,
-          message: `Absensi Anda DITOLAK karena sudah absen PULANG hari ini pada pukul ${todayExit.timeFormatted} (${todayExit.gateName}).`,
-          reason: 'ALREADY_CHECKED_OUT'
+          reason: 'ALREADY_CHECKED_OUT',
+          message: `Absensi Anda DITOLAK karena sudah absen PULANG hari ini pada pukul ${todayExit.timeFormatted} (${todayExit.gateName}).`
         };
       }
+      type = 'PULANG';
+      const entryTimeMs = new Date(todayEntry.timestamp).getTime();
+      const diffMins = Math.max(1, Math.round((now.getTime() - entryTimeMs) / 60000));
+      workDurationMinutes = diffMins;
     }
 
     // Calculate Status & Late Minutes
@@ -3557,6 +3655,17 @@ export class AttendanceStorage {
       }
     } else {
       status = 'PULANG';
+    }
+
+    let studentNotes: string | undefined = undefined;
+    if (type === 'MASUK') {
+      if (status === 'TERLAMBAT') {
+        studentNotes = `Terlambat ${lateMinutes} Menit (Batas ${schedule.entryDeadlineTime})`;
+      }
+    } else if (type === 'PULANG' && workDurationMinutes) {
+      const durHours = Math.floor(workDurationMinutes / 60);
+      const durMins = workDurationMinutes % 60;
+      studentNotes = `Presensi Pulang Siswa. Durasi di sekolah: ${durHours > 0 ? `${durHours} jam ` : ''}${durMins} menit`;
     }
 
     // Create New Attendance Record for Student
@@ -3577,7 +3686,8 @@ export class AttendanceStorage {
       gateLocation,
       gateName,
       lateMinutes: lateMinutes > 0 ? lateMinutes : undefined,
-      notes: status === 'TERLAMBAT' ? `Terlambat ${lateMinutes} Menit (Batas ${schedule.entryDeadlineTime})` : undefined
+      workDurationMinutes,
+      notes: studentNotes
     };
 
     const updatedRecords = [newRecord, ...records];
@@ -3628,6 +3738,7 @@ export class AttendanceStorage {
       record: newRecord,
       student,
       lateMinutes,
+      workDurationMinutes,
       rfidUid: cleanUid,
       scanTime,
       arrivalRank,
@@ -3961,7 +4072,7 @@ export class AttendanceStorage {
     const todayStr = this.getTodayDate();
 
     // Filter student records only
-    const todayRecords = records.filter(r => r.dateFormatted === todayStr && (r.userType === 'STUDENT' || (!r.userType && !r.teacherId)));
+    const todayRecords = records.filter(r => r.dateFormatted === todayStr && isStudentAttendance(r, students));
 
     const checkIns = todayRecords.filter(r => r.type === 'MASUK');
     const checkOuts = todayRecords.filter(r => r.type === 'PULANG');
@@ -4001,7 +4112,7 @@ export class AttendanceStorage {
     const todayStr = this.getTodayDate();
 
     // Filter teacher records only
-    const todayRecords = records.filter(r => r.dateFormatted === todayStr && (r.userType === 'TEACHER' || !!r.teacherId));
+    const todayRecords = records.filter(r => r.dateFormatted === todayStr && isTeacherAttendance(r, teachers));
 
     const checkIns = todayRecords.filter(r => r.type === 'MASUK');
     const checkOuts = todayRecords.filter(r => r.type === 'PULANG');
@@ -4031,9 +4142,11 @@ export class AttendanceStorage {
     
     let todayCheckIns = records.filter(r => r.dateFormatted === todayStr && r.type === 'MASUK');
     if (filterType === 'STUDENT') {
-      todayCheckIns = todayCheckIns.filter(r => r.userType === 'STUDENT' || (!r.userType && !r.teacherId));
+      const students = this.getStudents();
+      todayCheckIns = todayCheckIns.filter(r => isStudentAttendance(r, students));
     } else if (filterType === 'TEACHER') {
-      todayCheckIns = todayCheckIns.filter(r => r.userType === 'TEACHER' || !!r.teacherId);
+      const teachers = this.getTeachers();
+      todayCheckIns = todayCheckIns.filter(r => isTeacherAttendance(r, teachers));
     }
 
     const sorted = [...todayCheckIns].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
@@ -4147,7 +4260,7 @@ export class AttendanceStorage {
     // STRICT FILTER: Siswa saja, type MASUK, status TERLAMBAT (atau lateMinutes > 0), dalam rentang tanggal
     const lateStudentRecords = records.filter(r => {
       // Exclude teachers strictly
-      if (r.userType === 'TEACHER' || !!r.teacherId) return false;
+      if (!isStudentAttendance(r, students)) return false;
       if (r.type !== 'MASUK') return false;
       if (r.status !== 'TERLAMBAT' && (!r.lateMinutes || r.lateMinutes <= 0)) return false;
       
@@ -4311,7 +4424,7 @@ export class AttendanceStorage {
 
     // STRICT FILTER: Siswa saja, type MASUK, dalam rentang tanggal
     const checkInRecords = records.filter(r => {
-      if (r.userType === 'TEACHER' || !!r.teacherId) return false;
+      if (!isStudentAttendance(r, students)) return false;
       if (r.type !== 'MASUK') return false;
       
       const recDate = r.dateFormatted || r.timestamp?.split('T')[0];
@@ -4478,7 +4591,7 @@ export class AttendanceStorage {
 
     // STRICT: Hanya Guru, MASUK, status TERLAMBAT atau lateMinutes > 0
     const lateTeacherRecords = records.filter(r => {
-      if (r.userType !== 'TEACHER' && !r.teacherId) return false;
+      if (!isTeacherAttendance(r, teachers)) return false;
       if (r.type !== 'MASUK') return false;
       if (r.status !== 'TERLAMBAT' && (!r.lateMinutes || r.lateMinutes <= 0)) return false;
 
@@ -4627,7 +4740,7 @@ export class AttendanceStorage {
     }
 
     const checkInRecords = records.filter(r => {
-      if (r.userType !== 'TEACHER' && !r.teacherId) return false;
+      if (!isTeacherAttendance(r, teachers)) return false;
       if (r.type !== 'MASUK') return false;
 
       const recDate = r.dateFormatted || r.timestamp?.split('T')[0];
@@ -4772,7 +4885,7 @@ export class AttendanceStorage {
     }
 
     const teacherRecords = records.filter(r => {
-      if (r.userType !== 'TEACHER' && !r.teacherId) return false;
+      if (!isTeacherAttendance(r, teachers)) return false;
       const recDate = r.dateFormatted || r.timestamp?.split('T')[0];
       return recDate >= start && recDate <= end;
     });
@@ -4869,7 +4982,7 @@ export class AttendanceStorage {
     if (isSingleDay) {
       const targetDate = startDate;
       const dateRecords = records.filter(r => 
-        (r.userType === 'TEACHER' || !!r.teacherId) && 
+        isTeacherAttendance(r, teachers) && 
         (r.dateFormatted === targetDate || r.timestamp?.startsWith(targetDate))
       );
 
@@ -4914,7 +5027,7 @@ export class AttendanceStorage {
 
     // Multi-Day Range: Collect all unique dates with teacher attendance or current dates
     const rangeRecords = records.filter(r => {
-      if (r.userType !== 'TEACHER' && !r.teacherId) return false;
+      if (!isTeacherAttendance(r, teachers)) return false;
       const recDate = r.dateFormatted || r.timestamp?.split('T')[0];
       return recDate >= startDate && recDate <= endDate;
     });
@@ -5490,14 +5603,26 @@ export class AttendanceStorage {
   // =========================================================================
   static getTheme(): 'dark' | 'light' {
     const saved = safeStorageGet(STORAGE_KEYS.THEME);
-    if (saved === 'light' || saved === 'dark') {
-      return saved;
+    const currentTheme: 'dark' | 'light' = (saved === 'light' || saved === 'dark') ? saved : 'dark';
+    if (typeof document !== 'undefined') {
+      if (currentTheme === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
     }
-    return 'dark'; // Default: high contrast dark mode
+    return currentTheme;
   }
 
   static setTheme(theme: 'dark' | 'light'): void {
     safeStorageSet(STORAGE_KEYS.THEME, theme);
+    if (typeof document !== 'undefined') {
+      if (theme === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
     this.broadcastSync('THEME_CHANGED', theme);
   }
 }

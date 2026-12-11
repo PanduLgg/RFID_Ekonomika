@@ -20,7 +20,6 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
 }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Close on Escape key press unless currently submitting
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen && !isSubmitting) {
@@ -33,7 +32,6 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isSubmitting, onClose]);
 
-  // Reset submitting state if modal is reopened
   useEffect(() => {
     if (isOpen) {
       setIsSubmitting(false);
@@ -69,7 +67,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="logout-modal-title"
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isSubmitting) {
           onClose();
@@ -77,20 +75,20 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
       }}
     >
       <div
-        className="w-full max-w-md rounded-2xl shadow-2xl border border-zinc-700/80 bg-[#161618] text-zinc-100 p-6 flex flex-col gap-4 animate-in zoom-in-95 duration-200"
+        className="w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#151F32] text-slate-900 dark:text-slate-100 p-6 flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Top Header with Icon and Close Button */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/25 flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/40 flex items-center justify-center shrink-0">
               <LogOut className="w-5 h-5" />
             </div>
             <div>
-              <h3 id="logout-modal-title" className="text-base sm:text-lg font-bold text-white tracking-tight leading-tight">
+              <h3 id="logout-modal-title" className="text-base sm:text-lg font-bold tracking-tight leading-tight">
                 Konfirmasi Keluar Sesi
               </h3>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Verifikasi penghentian sesi akun aktif
               </p>
             </div>
@@ -100,7 +98,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             title="Batal dan tutup dialog"
             aria-label="Tutup"
           >
@@ -110,38 +108,38 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
 
         {/* Informasi Akun Sesi Aktif */}
         {(userName || userRole) && (
-          <div className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0 font-bold text-sm">
+          <div className="bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-xl p-3 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 font-bold text-sm">
               <User className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs sm:text-sm font-bold text-white truncate">
+              <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
                 {userName || 'Pengguna Terautentikasi'}
               </p>
               <div className="flex items-center gap-2 mt-0.5">
-                <span className="px-1.5 py-0.2 rounded text-[10px] font-bold uppercase tracking-wider bg-zinc-800 text-emerald-400 border border-zinc-700">
+                <span className="px-1.5 py-0.2 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                   {formatRoleName(userRole)}
                 </span>
-                <span className="text-[10px] text-zinc-400">Sesi Sedang Aktif</span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400">Sesi Sedang Aktif</span>
               </div>
             </div>
           </div>
         )}
 
         {/* Pesan Utama */}
-        <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
           Apakah Anda yakin ingin mengakhiri sesi saat ini dan keluar dari aplikasi? Anda perlu login kembali untuk mengakses dashboard.
         </p>
 
         {/* Peringatan Tambahan jika masih ada antrean offline */}
         {pendingOfflineCount > 0 && (
-          <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 flex items-start gap-2.5 text-xs text-amber-200">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 rounded-xl p-3 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1">
-              <strong className="font-bold text-amber-300 block">
+              <strong className="font-bold block">
                 Perhatian: {pendingOfflineCount} Data Presensi Offline Belum Terunggah
               </strong>
-              <span className="text-[11px] text-amber-200/90 leading-relaxed block mt-0.5">
+              <span className="text-[11px] text-amber-700/90 dark:text-amber-300/80 leading-relaxed block mt-0.5">
                 Antrean presensi tetap tersimpan aman di penyimpanan lokal perangkat ini dan akan otomatis disinkronkan saat terhubung kembali ke jaringan.
               </span>
             </div>
@@ -149,12 +147,12 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
         )}
 
         {/* Tombol Aksi (Batal & Ya, Keluar) */}
-        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-zinc-800/80">
+        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
           <button
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="px-4 py-2 rounded-xl border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] text-zinc-200 text-xs sm:text-sm font-semibold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Batal
           </button>
@@ -162,7 +160,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
             type="button"
             onClick={handleConfirm}
             disabled={isSubmitting}
-            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-xs sm:text-sm font-bold shadow-md shadow-rose-950/40 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-75 disabled:cursor-wait"
+            className="h-10 px-4 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium shadow-sm transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-75 disabled:cursor-wait"
           >
             {isSubmitting ? (
               <>

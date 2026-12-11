@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AttendanceRecord, AttendanceStats, SchoolSchedule, Student, Teacher, AuthUser, DailyAttendanceRecap } from '../types';
-import { AttendanceStorage } from '../lib/storage';
+import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
 import { 
   exportAttendanceToExcel, 
   exportAttendanceToCSV, 
@@ -18,6 +18,9 @@ import { TeacherMonthlyMatrixReport } from './TeacherMonthlyMatrixReport';
 import { StudentEarlyLeaderboard } from './StudentEarlyLeaderboard';
 import { StudentLateLeaderboard } from './StudentLateLeaderboard';
 import { TeacherLeaderboard } from './TeacherLeaderboard';
+import { StudentLateRecapReport } from './StudentLateRecapReport';
+import { TeacherReports } from './TeacherReports';
+import { ErrorBoundary } from './ErrorBoundary';
 import { SchoolLogo } from './SchoolLogo';
 import { Sidebar } from './Sidebar';
 import { getTabFromPath, getPathFromTab } from '../config/sidebarMenu';
@@ -86,7 +89,31 @@ interface GuruPiketDashboardProps {
   onOpenOfflineModal?: () => void;
   isMuted?: boolean;
   setIsMuted?: (muted: boolean) => void;
+  activeTab?: string;
+  setActiveTab?: (tab: string) => void;
 }
+
+export type GuruPiketTab = 
+  | 'overview' 
+  | 'reports' 
+  | 'monthly_matrix' 
+  | 'late_reports' 
+  | 'teacher_reports' 
+  | 'teacher_monthly_matrix' 
+  | 'leaderboard' 
+  | 'teacher_leaderboard';
+
+export const normalizeGuruTab = (tabId: string): GuruPiketTab => {
+  if (tabId === 'monitoring' || tabId === 'overview') return 'overview';
+  if (tabId === 'reports' || tabId === 'rekap-siswa') return 'reports';
+  if (tabId === 'monthly_matrix') return 'monthly_matrix';
+  if (tabId === 'late_reports') return 'late_reports';
+  if (tabId === 'teacher_reports') return 'teacher_reports';
+  if (tabId === 'teacher_monthly_matrix') return 'teacher_monthly_matrix';
+  if (tabId === 'leaderboard' || tabId === 'leaderboard_early' || tabId === 'leaderboard_late') return 'leaderboard';
+  if (tabId === 'teacher_leaderboard' || tabId === 'riwayat_guru') return 'teacher_leaderboard';
+  return 'overview';
+};
 
 export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
   schedule,
@@ -96,30 +123,30 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
   onOpenKioskMode,
   onOpenOfflineModal,
   isMuted,
-  setIsMuted
+  setIsMuted,
+  activeTab: activeTabProp,
+  setActiveTab: setActiveTabProp
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  type GuruPiketTab = 'monitoring' | 'monthly_matrix' | 'teacher_monthly_matrix' | 'leaderboard_early' | 'leaderboard_late' | 'riwayat_guru';
-
-  const mapSidebarTabToGuruTab = (tabId: string): GuruPiketTab => {
-    if (tabId === 'monthly_matrix') return 'monthly_matrix';
-    if (tabId === 'teacher_monthly_matrix') return 'teacher_monthly_matrix';
-    if (tabId === 'late_reports' || tabId === 'leaderboard_late') return 'leaderboard_late';
-    if (tabId === 'leaderboard' || tabId === 'leaderboard_early') return 'leaderboard_early';
-    if (tabId === 'teacher_leaderboard' || tabId === 'riwayat_guru') return 'riwayat_guru';
-    return 'monitoring';
-  };
-
-  // Main Sidebar Navigation Tabs (Termasuk Riwayat Guru & Matriks Siswa)
-  const [activeMainTab, setActiveMainTab] = useState<GuruPiketTab>(() => {
+  // Main Sidebar Navigation Tabs (Termasuk Rekap Siswa, Matriks, Guru, & Leaderboard)
+  const [internalTab, setInternalTab] = useState<GuruPiketTab>(() => {
+    if (activeTabProp) return normalizeGuruTab(activeTabProp);
     if (typeof window !== 'undefined') {
       const tab = getTabFromPath(window.location.pathname, 'overview');
-      return mapSidebarTabToGuruTab(tab);
+      return normalizeGuruTab(tab);
     }
-    return 'monitoring';
+    return 'overview';
   });
+
+  const activeMainTab = activeTabProp ? normalizeGuruTab(activeTabProp) : internalTab;
+  const setActiveMainTab = (newTab: GuruPiketTab) => {
+    setInternalTab(newTab);
+    if (setActiveTabProp) setActiveTabProp(newTab);
+  };
+
+  const [leaderboardSubTab, setLeaderboardSubTab] = useState<'early' | 'late'>('early');
 
   const [teachers, setTeachers] = useState<Teacher[]>(() => AttendanceStorage.getTeachers());
 
@@ -134,7 +161,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
   // Synchronize active tab with URL location
   useEffect(() => {
     const tab = getTabFromPath(location.pathname, 'overview');
-    const guruTab = mapSidebarTabToGuruTab(tab);
+    const guruTab = normalizeGuruTab(tab);
     if (guruTab !== activeMainTab) {
       setActiveMainTab(guruTab);
     }
@@ -269,11 +296,12 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
     const students = AttendanceStorage.getStudents();
     const allRecords = AttendanceStorage.getAttendanceRecords();
     const todayStr = AttendanceStorage.getTodayDate();
-    const todays = allRecords.filter(r => r.dateFormatted === todayStr);
+    const studentRecords = allRecords.filter(r => isStudentAttendance(r, students));
+    const todays = studentRecords.filter(r => r.dateFormatted === todayStr);
 
     setAllStudents(students);
     setTodayRecords(todays);
-    setAllAttendanceRecords(allRecords);
+    setAllAttendanceRecords(studentRecords);
     setStats(AttendanceStorage.getStatsToday());
     showToast('Data presensi berhasil disinkronkan');
   };
@@ -310,8 +338,8 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
   const filteredPresentRecords = useMemo(() => {
     const q = (searchTerm || '').trim().toLowerCase();
     return todayRecords.filter(rec => {
-      const studentName = rec.studentName || rec.teacherName || '';
-      const studentClass = rec.studentClass || rec.teacherPosition || '';
+      const studentName = rec.studentName || '';
+      const studentClass = rec.studentClass || '';
       const nisn = rec.nisn || '';
 
       const matchesSearch = !q ||
@@ -331,11 +359,11 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
   // Chronological arrival ranking list (Datang Pertama ke Paling Telat)
   const arrivalRanking = useMemo(() => {
     const q = (searchTerm || '').trim().toLowerCase();
-    return AttendanceStorage.getArrivalRankingToday().filter(item => {
+    return AttendanceStorage.getArrivalRankingToday('STUDENT').filter(item => {
       const rec = item?.record;
       if (!rec) return false;
-      const studentName = rec.studentName || rec.teacherName || '';
-      const studentClass = rec.studentClass || rec.teacherPosition || '';
+      const studentName = rec.studentName || '';
+      const studentClass = rec.studentClass || '';
 
       const matchesSearch = !q ||
                             studentName.toLowerCase().includes(q) ||
@@ -605,14 +633,14 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
   return (
     <div className={`h-screen w-full max-w-full flex relative overflow-hidden font-sans transition-colors ${
-      theme === 'light' ? 'theme-light bg-[#f8fafc] text-[#0f172a]' : 'theme-dark bg-[#121214] text-zinc-100'
+      theme === 'light' ? 'theme-light bg-slate-100 text-slate-900' : 'theme-dark dark bg-[#0B1120] text-slate-100'
     }`}>
       
       {/* Centralized Sidebar Panel */}
       <Sidebar
         activeTab={activeMainTab}
         onTabChange={(tabId, path) => {
-          const guruTab = mapSidebarTabToGuruTab(tabId);
+          const guruTab = normalizeGuruTab(tabId);
           setActiveMainTab(guruTab);
           const targetPath = path || getPathFromTab(tabId);
           if (targetPath) navigate(targetPath);
@@ -655,12 +683,10 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
       {/* ========================================================================= */}
       {/* MAIN VIEWPORT WRAPPER (TOPBAR + SCROLLABLE CONTENT)                       */}
       {/* ========================================================================= */}
-      <div className={`flex-1 flex flex-col min-w-0 h-screen overflow-hidden ${theme === 'light' ? 'bg-[#f8fafc]' : 'bg-[#121214]'}`}>
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden ui-canvas">
         
-        {/* TOPBAR HEADER: GOOGLE AI STUDIO MINIMALIST HEADER (PERSIS LAYOUT ADMIN) */}
-        <header className={`sticky top-0 z-30 h-16 backdrop-blur-xs border-b px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 ${
-          theme === 'light' ? 'bg-white/95 border-slate-200' : 'bg-[#18181b]/95 border-zinc-800'
-        }`}>
+        {/* TOPBAR HEADER: STANDARDIZED (PERSIS LAYOUT ADMIN) */}
+        <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
           
           {/* Left: Sidebar Toggle & Large Bold Page Title with Inline Status Pill */}
           <div className="flex items-center gap-3 min-w-0">
@@ -675,55 +701,55 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                 }
               }}
               title={isSidebarOpen && isSidebarPinned ? 'Collapse Menu Samping' : 'Buka Menu Samping'}
-              className={`p-2 rounded-lg border transition-colors cursor-pointer shrink-0 ${
-                theme === 'light'
-                  ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-600 hover:text-stone-900'
-                  : 'bg-zinc-900 border-zinc-800 hover:bg-zinc-800 text-zinc-400 hover:text-white'
-              }`}
+              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
             >
               <Menu className="w-4 h-4" />
             </button>
 
             <div className="flex items-center gap-2.5 min-w-0">
-              <h1 className="text-xl font-bold text-white tracking-tight truncate">
-                {activeMainTab === 'monitoring' && 'Monitoring Presensi Hari Ini'}
+              <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                {activeMainTab === 'overview' && 'Monitoring Presensi Hari Ini'}
+                {activeMainTab === 'reports' && 'Rekap & Data Kehadiran Siswa'}
                 {activeMainTab === 'monthly_matrix' && 'Rekap Matriks Presensi Bulanan Siswa'}
+                {activeMainTab === 'late_reports' && 'Rekap Keterlambatan Siswa'}
+                {activeMainTab === 'teacher_reports' && 'Rekap & Laporan Presensi Guru & PTK'}
                 {activeMainTab === 'teacher_monthly_matrix' && 'Matriks Presensi Bulanan Guru & PTK'}
-                {activeMainTab === 'leaderboard_early' && 'Peringkat Siswa Terpagi & Disiplin'}
-                {activeMainTab === 'leaderboard_late' && 'Peringkat Siswa Sering Terlambat'}
-                {activeMainTab === 'riwayat_guru' && 'Riwayat Kehadiran & Jam Kerja Guru'}
+                {activeMainTab === 'leaderboard' && 'Urutan & Peringkat Siswa'}
+                {activeMainTab === 'teacher_leaderboard' && 'Riwayat Kehadiran & Jam Kerja Guru'}
               </h1>
-              <div className="hidden sm:flex items-center gap-2 text-xs text-zinc-400 shrink-0 font-medium">
-                <span className="text-white font-semibold">{currentSchedule.schoolName || 'Sistem Presensi Sekolah'}</span>
-                <span aria-hidden="true" className="text-zinc-600">/</span>
-                <span className="font-mono text-zinc-400">TA 2026/2027</span>
-                <span aria-hidden="true" className="text-zinc-600">/</span>
-                <span className="text-emerald-400 font-semibold">Guru Piket</span>
+              <div className="hidden sm:flex items-center gap-2 shrink-0 font-medium">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  {currentSchedule.schoolName || 'SMK Ekonomika'}
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  TA 2026/2027
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/10 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/25">
+                  Guru Piket
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Right: Clean minimal action buttons (Persis seperti layout Admin, tombol cetak/ekspor dipindah ke toolbar tabel) */}
+          {/* Right: Clean minimal action buttons */}
           <div className="flex items-center gap-2.5 shrink-0">
-            {/* Audio Mute/Unmute toggle (seperti di Admin & header lama) */}
+            {/* Audio Mute/Unmute toggle */}
             {setIsMuted && (
               <button
                 type="button"
                 onClick={() => setIsMuted(!isMuted)}
-                className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
+                className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0"
                 title={isMuted ? 'Aktifkan Suara Notifikasi' : 'Senyapkan Suara Notifikasi'}
               >
-                {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4" />}
+                {isMuted ? <VolumeX className="w-4 h-4 text-rose-500" /> : <Volume2 className="w-4 h-4" />}
               </button>
             )}
-
-
 
             {/* Refresh / Sinkronisasi Real-time */}
             <button
               type="button"
               onClick={refreshData}
-              className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
+              className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0"
               title="Sinkronisasi Data Real-Time"
             >
               <RefreshCw className="w-4 h-4" />
@@ -732,464 +758,484 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
         </header>
 
         {/* SCROLLABLE VIEWPORT CONTENT */}
-        <main key={activeMainTab} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 animate-view-fade">
+        <main key={activeMainTab} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 max-w-[1600px] mx-auto w-full animate-view-fade">
           
           {/* ========================================================================= */}
           {/* TAB 1: MONITORING HARI INI                                                */}
           {/* ========================================================================= */}
-          {activeMainTab === 'monitoring' && (
-            <div className="space-y-5">
-              
-              {/* SUB-MENU NAVIGASI: 3 PILIHAN KONTEN SESUAI JAWABAN PENGGUNA */}
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-[#18181b] p-2 rounded-xl border border-zinc-800">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setMonitoringSubTab('statistik')}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      monitoringSubTab === 'statistik'
-                        ? 'bg-zinc-800 text-white shadow-xs font-bold'
-                        : 'text-zinc-400 hover:text-white hover:bg-zinc-800/40'
-                    }`}
-                  >
-                    <BarChart3 className="w-3.5 h-3.5 text-blue-400" />
-                    <span>Ringkasan Statistik</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMonitoringSubTab('kehadiran');
-                      setActiveSubTab('sudah_absen');
-                    }}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      monitoringSubTab === 'kehadiran'
-                        ? 'bg-zinc-800 text-white shadow-xs font-bold'
-                        : 'text-zinc-400 hover:text-white hover:bg-zinc-800/40'
-                    }`}
-                  >
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Data Kehadiran</span>
-                    <span className="px-1.5 py-0.2 rounded text-[10px] bg-zinc-700/80 text-zinc-300 font-mono">
-                      {todayRecords.length}
-                    </span>
-                  </button>
-
+          {activeMainTab === 'overview' && (
+            <div key="overview" className="space-y-5 animate-view-fade">
+              {/* Page Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200/60 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                    <Activity className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                      Monitoring Presensi Hari Ini
+                    </h2>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                      Ringkasan kehadiran real-time, tren mingguan, dan rasio kehadiran per kelas hari ini ({formatToDDMMYYYY(new Date())}).
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
-                      setMonitoringSubTab('belum_absen');
-                      setActiveSubTab('belum_absen');
+                      const tab = normalizeGuruTab('reports');
+                      setActiveMainTab(tab);
+                      navigate(getPathFromTab('reports'));
                     }}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      monitoringSubTab === 'belum_absen'
-                        ? 'bg-zinc-800 text-white shadow-xs font-bold'
-                        : 'text-zinc-400 hover:text-white hover:bg-zinc-800/40'
-                    }`}
+                    className="h-10 px-4 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
                   >
-                    <UserX className="w-3.5 h-3.5 text-rose-400" />
-                    <span>Siswa Belum Hadir</span>
-                    <span className="px-1.5 py-0.2 rounded text-[10px] bg-rose-950/80 text-rose-300 border border-rose-800/60 font-mono">
-                      {stats.totalAlpha}
-                    </span>
+                    <FileSpreadsheet className="w-4 h-4" />
+                    <span>Buka Rekap Siswa</span>
                   </button>
                 </div>
+              </div>
 
-                <div className="flex items-center gap-2 px-2 text-xs text-zinc-400 font-mono">
-                  <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400" />
-                  <span>Sesi Presensi: <strong className="text-white">{formatToDDMMYYYY(new Date())}</strong></span>
+              {/* 5 KPI SUMMARY STATS CARDS */}
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                    
+                    {/* Total Siswa */}
+                    <div className="ui-card p-4 sm:p-5 flex flex-col justify-between">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Siswa</span>
+                        <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                          <Users className="w-4 h-4" />
+                        </div>
+                      </div>
+                      <div className="mt-2">
+                        <span className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white font-mono tabular-nums">{stats.totalStudents}</span>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Siswa Terdaftar</p>
+                      </div>
+                    </div>
+
+                    {/* Hadir Tepat Waktu */}
+                    <div className="ui-card p-4 sm:p-5 flex flex-col justify-between">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Tepat Waktu</span>
+                        <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                          <CheckCircle2 className="w-4 h-4" />
+                        </div>
+                      </div>
+                      <div className="mt-2">
+                        <div className="flex items-baseline gap-2 font-mono tabular-nums">
+                          <span className="text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-emerald-400">{stats.totalOnTime}</span>
+                          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">({onTimePercentage}%)</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Sebelum {schedule.entryDeadlineTime}</p>
+                      </div>
+                    </div>
+
+                    {/* Hadir Terlambat */}
+                    <div className="ui-card p-4 sm:p-5 flex flex-col justify-between">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Terlambat</span>
+                        <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                          <AlertTriangle className="w-4 h-4" />
+                        </div>
+                      </div>
+                      <div className="mt-2">
+                        <div className="flex items-baseline gap-2 font-mono tabular-nums">
+                          <span className="text-2xl sm:text-3xl font-bold text-amber-600 dark:text-amber-400">{stats.totalLate}</span>
+                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">({latePercentage}%)</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Lewat {schedule.entryDeadlineTime} WIB</p>
+                      </div>
+                    </div>
+
+                    {/* Belum Absen / Alpha */}
+                    <div className="ui-card p-4 sm:p-5 flex flex-col justify-between">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Belum Absen</span>
+                        <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                          <UserX className="w-4 h-4" />
+                        </div>
+                      </div>
+                      <div className="mt-2">
+                        <div className="flex items-baseline gap-2 font-mono tabular-nums">
+                          <span className="text-2xl sm:text-3xl font-bold text-rose-600 dark:text-rose-400">{stats.totalAlpha}</span>
+                          <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">({alphaPercentage}%)</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Belum Tap Kartu</p>
+                      </div>
+                    </div>
+
+                    {/* Sudah Pulang */}
+                    <div className="ui-card p-4 sm:p-5 flex flex-col justify-between col-span-2 lg:col-span-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sudah Pulang</span>
+                        <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                          <LogOut className="w-4 h-4" />
+                        </div>
+                      </div>
+                      <div className="mt-2">
+                        <span className="text-2xl sm:text-3xl font-bold text-blue-600 dark:text-blue-400 font-mono tabular-nums">{stats.totalCheckoutsToday}</span>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Tap Absen Keluar</p>
+                      </div>
+                    </div>
+
+                  </div>
+
+                  {/* 7-DAY ATTENDANCE TREND CHART */}
+                  <div className="ui-card p-5">
+                    <WeeklyAttendanceBarChart records={allAttendanceRecords} students={allStudents} theme={theme} />
+                  </div>
+
+                  {/* RECHARTS ATTENDANCE PERCENTAGE BAR CHART SECTION */}
+                  <div className="ui-card p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                          <BarChart3 className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                            Grafik Persentase Kehadiran Siswa Hari Ini
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Visualisasi persentase kehadiran keseluruhan dan perbandingan rasio per rombel kelas hari ini.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Toggle Mode: Overall vs By Class */}
+                      <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs self-start sm:self-auto">
+                        <button
+                          onClick={() => setChartViewMode('overall')}
+                          className={`px-3 py-1.5 rounded-md font-bold transition-all cursor-pointer ${
+                            chartViewMode === 'overall'
+                              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          Distribusi Keseluruhan
+                        </button>
+                        <button
+                          onClick={() => setChartViewMode('by_class')}
+                          className={`px-3 py-1.5 rounded-md font-bold transition-all cursor-pointer ${
+                            chartViewMode === 'by_class'
+                              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          Persentase Per Kelas
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Overall Percentage Overview Banner */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between">
+                        <div>
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Tingkat Kehadiran</span>
+                          <p className="text-lg font-bold text-slate-900 dark:text-white mt-0.5 font-mono tabular-nums">{totalPresentPercentage}%</p>
+                        </div>
+                        <div className="px-2 py-0.5 rounded-md text-xs font-semibold font-mono tabular-nums bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                          {stats.totalOnTime + stats.totalLate} / {stats.totalStudents} Siswa
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between">
+                        <div>
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Tingkat Ketepatan Waktu</span>
+                          <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 font-mono tabular-nums">{onTimePercentage}%</p>
+                        </div>
+                        <div className="px-2 py-0.5 rounded-md text-xs font-semibold font-mono tabular-nums bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                          {stats.totalOnTime} Siswa
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between">
+                        <div>
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Tingkat Keterlambatan</span>
+                          <p className="text-lg font-bold text-amber-600 dark:text-amber-400 mt-0.5 font-mono tabular-nums">{latePercentage}%</p>
+                        </div>
+                        <div className="px-2 py-0.5 rounded-md text-xs font-semibold font-mono tabular-nums bg-amber-50 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                          {stats.totalLate} Siswa
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* THE RECHARTS BAR CHART */}
+                    <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-800/20">
+                      {chartViewMode === 'overall' ? (
+                        <div className="h-64 sm:h-72 w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              data={overallPercentageChartData}
+                              margin={{ top: 20, right: 30, left: 10, bottom: 10 }}
+                            >
+                              <CartesianGrid strokeDasharray="3 3" stroke={theme === 'light' ? '#e2e8f0' : '#334155'} vertical={false} />
+                              <XAxis
+                                dataKey="kategori"
+                                stroke={theme === 'light' ? '#94a3b8' : '#64748b'}
+                                tick={{ fill: theme === 'light' ? '#475569' : '#94a3b8', fontSize: 12, fontWeight: 600 }}
+                                axisLine={{ stroke: theme === 'light' ? '#cbd5e1' : '#475569' }}
+                              />
+                              <YAxis
+                                stroke={theme === 'light' ? '#94a3b8' : '#64748b'}
+                                tick={{ fill: theme === 'light' ? '#475569' : '#94a3b8', fontSize: 11 }}
+                                unit="%"
+                                domain={[0, 100]}
+                                axisLine={{ stroke: theme === 'light' ? '#cbd5e1' : '#475569' }}
+                              />
+                              <Tooltip
+                                content={({ active, payload }) => {
+                                  if (active && payload && payload.length) {
+                                    const data = payload[0].payload;
+                                    return (
+                                      <div className="ui-card p-3 shadow-xl text-xs space-y-1">
+                                        <p className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: data.color }} />
+                                          {data.kategori}
+                                        </p>
+                                        <p className="text-slate-700 dark:text-slate-300 font-bold text-sm font-mono tabular-nums">
+                                          {data.jumlah} Siswa ({data.persentase}%)
+                                        </p>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">{data.deskripsi}</p>
+                                      </div>
+                                    );
+                                  }
+                                  return null;
+                                }}
+                              />
+                              <Bar
+                                dataKey="persentase"
+                                radius={[6, 6, 0, 0]}
+                                barSize={48}
+                                label={{
+                                  position: 'top',
+                                  fill: theme === 'light' ? '#334155' : '#f1f5f9',
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  formatter: (val: any) => `${val}%`
+                                }}
+                              >
+                                {overallPercentageChartData.map((entry, index) => (
+                                  <Cell key={`cell-${index}`} fill={entry.color} />
+                                ))}
+                              </Bar>
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      ) : (
+                        <div className="h-64 sm:h-72 w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              data={classPercentageChartData}
+                              margin={{ top: 20, right: 20, left: 10, bottom: 25 }}
+                            >
+                              <CartesianGrid strokeDasharray="3 3" stroke={theme === 'light' ? '#e2e8f0' : '#334155'} vertical={false} />
+                              <XAxis
+                                dataKey="kelas"
+                                stroke={theme === 'light' ? '#94a3b8' : '#64748b'}
+                                tick={{ fill: theme === 'light' ? '#475569' : '#94a3b8', fontSize: 11, fontWeight: 600 }}
+                                interval={0}
+                                angle={-20}
+                                textAnchor="end"
+                                axisLine={{ stroke: theme === 'light' ? '#cbd5e1' : '#475569' }}
+                              />
+                              <YAxis
+                                stroke={theme === 'light' ? '#94a3b8' : '#64748b'}
+                                tick={{ fill: theme === 'light' ? '#475569' : '#94a3b8', fontSize: 11 }}
+                                unit="%"
+                                domain={[0, 100]}
+                                axisLine={{ stroke: theme === 'light' ? '#cbd5e1' : '#475569' }}
+                              />
+                              <Tooltip
+                                content={({ active, payload }) => {
+                                  if (active && payload && payload.length) {
+                                    const data = payload[0].payload;
+                                    return (
+                                      <div className="ui-card p-3 shadow-xl text-xs space-y-1">
+                                        <p className="font-bold text-slate-900 dark:text-white">Kelas {data.kelas}</p>
+                                        <p className="text-blue-600 dark:text-blue-400 font-bold text-sm font-mono tabular-nums">
+                                          Tingkat Kehadiran: {data.persentaseHadir}%
+                                        </p>
+                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5 pt-1 border-t border-slate-200 dark:border-slate-700">
+                                          <p>• Total Hadir: <span className="text-slate-900 dark:text-white font-bold">{data.hadir}</span> / {data.totalSiswa} Siswa</p>
+                                          <p>• Tepat Waktu: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{data.tepatWaktu}</span></p>
+                                          <p>• Terlambat: <span className="text-amber-600 dark:text-amber-400 font-bold">{data.terlambat}</span></p>
+                                        </div>
+                                      </div>
+                                    );
+                                  }
+                                  return null;
+                                }}
+                              />
+                              <Bar
+                                dataKey="persentaseHadir"
+                                fill="#2563eb"
+                                radius={[6, 6, 0, 0]}
+                                barSize={28}
+                                label={{
+                                  position: 'top',
+                                  fill: theme === 'light' ? '#1d4ed8' : '#93c5fd',
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  formatter: (val: any) => `${val}%`
+                                }}
+                              />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* LATE ARRIVALS ALERT PANEL */}
+                  {lateStudentsToday.length > 0 && (
+                    <div className="ui-card p-5 space-y-3 border-amber-300 dark:border-amber-500/40">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-bold text-sm">
+                          <AlertTriangle className="w-4 h-4 text-amber-500" />
+                          <span>Daftar Siswa Terlambat Hari Ini ({lateStudentsToday.length} Siswa)</span>
+                        </div>
+                        <span className="text-xs text-amber-700 dark:text-amber-300/90 font-medium">Batas Masuk: {schedule.entryDeadlineTime} WIB</span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {lateStudentsToday.map(student => (
+                          <div key={student.id} className="p-3 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/30 dark:bg-amber-950/20 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 dark:text-white text-xs truncate">{student.studentName}</p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">{student.studentClass} · {student.gateName}</p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <span className="px-2 py-0.5 rounded text-[11px] font-bold font-mono tabular-nums bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60">
+                                +{student.lateMinutes || 0}m
+                              </span>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">{student.timeFormatted}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+          {/* ========================================================================= */}
+          {/* TAB 2: REKAP SISWA (DATA KEHADIRAN & SISWA BELUM HADIR)                   */}
+          {/* ========================================================================= */}
+          {activeMainTab === 'reports' && (
+            <div key="reports" className="space-y-5 animate-view-fade">
+              {/* Page Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200/60 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                    <FileSpreadsheet className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                      Rekap & Data Kehadiran Siswa
+                    </h2>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                      Daftar lengkap log presensi siswa hari ini, status kedatangan, dan data siswa belum hadir.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Export & Print Action Buttons */}
+                <div className="flex items-center gap-2 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={handleExportCSVContext}
+                    className="h-10 px-3.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium transition-colors shadow-sm cursor-pointer flex items-center gap-1.5"
+                    title="Ekspor data kehadiran saat ini ke CSV"
+                  >
+                    <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <span>CSV</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportExcelContext}
+                    className="h-10 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium transition-colors shadow-sm cursor-pointer flex items-center gap-1.5"
+                    title="Ekspor data kehadiran saat ini ke Excel"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-white" />
+                    <span>Excel</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handlePrintCurrentContext}
+                    className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg text-xs transition-colors shadow-sm cursor-pointer flex items-center gap-1.5"
+                    title="Cetak Laporan Presensi Sesuai Filter"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-white" />
+                    <span>Cetak Laporan</span>
+                  </button>
                 </div>
               </div>
 
-              {/* --------------------------------------------------------------------- */}
-              {/* SUB-VIEW 1: RINGKASAN STATISTIK & GRAFIK                              */}
-              {/* --------------------------------------------------------------------- */}
-              {monitoringSubTab === 'statistik' && (
-                <div key="statistik" className="space-y-6 animate-view-fade">
-                  {/* 5 KPI SUMMARY STATS CARDS */}
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-                
-                {/* Total Siswa */}
-                <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-4 flex flex-col justify-between shadow-xs">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Total Siswa</span>
-                  <div className="mt-3">
-                    <span className="text-2xl font-black text-white font-mono tabular-nums">{stats.totalStudents}</span>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">Siswa Terdaftar</p>
-                  </div>
-                </div>
+              {/* Segmented Sub-Tab Switcher: Sudah Absen vs Belum Absen */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTab('sudah_absen')}
+                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      activeSubTab === 'sudah_absen'
+                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Sudah Absen ({filteredPresentRecords.length})</span>
+                  </button>
 
-                {/* Hadir Tepat Waktu */}
-                <div className="bg-[#18181b] border border-emerald-900/40 rounded-xl p-4 flex flex-col justify-between shadow-xs">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Tepat Waktu</span>
-                  <div className="mt-3">
-                    <div className="flex items-baseline gap-2 font-mono tabular-nums">
-                      <span className="text-2xl font-black text-emerald-400">{stats.totalOnTime}</span>
-                      <span className="text-xs font-bold text-emerald-300">({onTimePercentage}%)</span>
-                    </div>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">Sebelum {schedule.entryDeadlineTime}</p>
-                  </div>
-                </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTab('belum_absen')}
+                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      activeSubTab === 'belum_absen'
+                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <UserX className="w-3.5 h-3.5 text-rose-500" />
+                    <span>Belum Absen / Alpa ({filteredAbsentStudents.length})</span>
+                  </button>
 
-                {/* Hadir Terlambat */}
-                <div className="bg-[#18181b] border border-amber-900/40 rounded-xl p-4 flex flex-col justify-between shadow-xs">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">Terlambat</span>
-                  <div className="mt-3">
-                    <div className="flex items-baseline gap-2 font-mono tabular-nums">
-                      <span className="text-2xl font-black text-amber-400">{stats.totalLate}</span>
-                      <span className="text-xs font-bold text-amber-300">({latePercentage}%)</span>
-                    </div>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">Lewat {schedule.entryDeadlineTime} WIB</p>
-                  </div>
-                </div>
-
-                {/* Belum Absen / Alpha */}
-                <div className="bg-[#18181b] border border-rose-900/40 rounded-xl p-4 flex flex-col justify-between shadow-xs">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-rose-400">Belum Absen</span>
-                  <div className="mt-3">
-                    <div className="flex items-baseline gap-2 font-mono tabular-nums">
-                      <span className="text-2xl font-black text-rose-400">{stats.totalAlpha}</span>
-                      <span className="text-xs font-bold text-rose-300">({alphaPercentage}%)</span>
-                    </div>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">Belum Tap Kartu</p>
-                  </div>
-                </div>
-
-                {/* Sudah Pulang */}
-                <div className="bg-[#18181b] border border-zinc-800 rounded-xl p-4 flex flex-col justify-between shadow-xs col-span-2 lg:col-span-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-blue-400">Sudah Pulang</span>
-                  <div className="mt-3">
-                    <span className="text-2xl font-black text-blue-400 font-mono tabular-nums">{stats.totalCheckoutsToday}</span>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">Tap Absen Keluar</p>
-                  </div>
-                </div>
-
-              </div>
-
-              {/* 7-DAY ATTENDANCE TREND CHART */}
-              <div className={`rounded-xl p-4 sm:p-5 shadow-xs border ${theme === 'light' ? 'bg-white border-slate-200' : 'bg-[#18181b] border-zinc-800/80'}`}>
-                <WeeklyAttendanceBarChart records={allAttendanceRecords} students={allStudents} theme={theme} />
-              </div>
-
-              {/* RECHARTS ATTENDANCE PERCENTAGE BAR CHART SECTION */}
-              <div className={`rounded-xl p-4 sm:p-5 shadow-xs space-y-4 border ${theme === 'light' ? 'bg-white border-slate-200' : 'bg-[#18181b] border-zinc-800/80'}`}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-emerald-950/60 text-emerald-400 border border-emerald-800/50 flex items-center justify-center shrink-0">
-                      <BarChart3 className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-white tracking-tight">
-                        Grafik Persentase Kehadiran Siswa Hari Ini
-                      </h3>
-                      <p className="text-xs text-zinc-400">
-                        Visualisasi persentase kehadiran keseluruhan dan perbandingan rasio per rombel kelas hari ini.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Toggle Mode: Overall vs By Class */}
-                  <div className="flex items-center bg-zinc-900 p-1 rounded-lg border border-zinc-800 text-xs self-start sm:self-auto">
+                  {canViewRanks && (
                     <button
-                      onClick={() => setChartViewMode('overall')}
-                      className={`px-3 py-1.5 rounded-md font-bold transition-all cursor-pointer ${
-                        chartViewMode === 'overall'
-                          ? 'bg-zinc-800 text-white shadow-xs'
-                          : 'text-zinc-400 hover:text-white'
+                      type="button"
+                      onClick={() => setActiveSubTab('urutan_kedatangan')}
+                      className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        activeSubTab === 'urutan_kedatangan'
+                          ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
-                      Distribusi Keseluruhan
+                      <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                      <span>Urutan Datang ({arrivalRanking.length})</span>
                     </button>
-                    <button
-                      onClick={() => setChartViewMode('by_class')}
-                      className={`px-3 py-1.5 rounded-md font-bold transition-all cursor-pointer ${
-                        chartViewMode === 'by_class'
-                          ? 'bg-zinc-800 text-white shadow-xs'
-                          : 'text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      Persentase Per Kelas
-                    </button>
-                  </div>
-                </div>
-
-                {/* Overall Percentage Overview Banner */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-zinc-900/80 border border-zinc-800/80 rounded-lg p-3 flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] font-medium text-zinc-400">Total Tingkat Kehadiran</span>
-                      <p className="text-lg font-black text-white mt-0.5 font-mono tabular-nums">{totalPresentPercentage}%</p>
-                    </div>
-                    <div className="px-2 py-0.5 rounded text-xs font-bold font-mono tabular-nums bg-emerald-950 text-emerald-300 border border-emerald-800/60">
-                      {stats.totalOnTime + stats.totalLate} / {stats.totalStudents} Siswa
-                    </div>
-                  </div>
-
-                  <div className="bg-zinc-900/80 border border-zinc-800/80 rounded-lg p-3 flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] font-medium text-zinc-400">Tingkat Ketepatan Waktu</span>
-                      <p className="text-lg font-black text-emerald-400 mt-0.5 font-mono tabular-nums">{onTimePercentage}%</p>
-                    </div>
-                    <div className="px-2 py-0.5 rounded text-xs font-bold font-mono tabular-nums bg-emerald-950 text-emerald-300 border border-emerald-800/60">
-                      {stats.totalOnTime} Siswa
-                    </div>
-                  </div>
-
-                  <div className="bg-zinc-900/80 border border-zinc-800/80 rounded-lg p-3 flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] font-medium text-zinc-400">Tingkat Keterlambatan</span>
-                      <p className="text-lg font-black text-amber-400 mt-0.5 font-mono tabular-nums">{latePercentage}%</p>
-                    </div>
-                    <div className="px-2 py-0.5 rounded text-xs font-bold font-mono tabular-nums bg-amber-950 text-amber-300 border border-amber-800/60">
-                      {stats.totalLate} Siswa
-                    </div>
-                  </div>
-                </div>
-
-                {/* THE RECHARTS BAR CHART */}
-                <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-lg p-4">
-                  {chartViewMode === 'overall' ? (
-                    <div className="h-64 sm:h-72 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                          data={overallPercentageChartData}
-                          margin={{ top: 20, right: 30, left: 10, bottom: 10 }}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
-                          <XAxis
-                            dataKey="kategori"
-                            stroke="#71717a"
-                            tick={{ fill: '#a1a1aa', fontSize: 12, fontWeight: 700 }}
-                            axisLine={{ stroke: '#3f3f46' }}
-                          />
-                          <YAxis
-                            stroke="#71717a"
-                            tick={{ fill: '#a1a1aa', fontSize: 11 }}
-                            unit="%"
-                            domain={[0, 100]}
-                            axisLine={{ stroke: '#3f3f46' }}
-                          />
-                          <Tooltip
-                            content={({ active, payload }) => {
-                              if (active && payload && payload.length) {
-                                const data = payload[0].payload;
-                                return (
-                                  <div className="bg-zinc-900 border border-zinc-700 p-3 rounded-lg shadow-xl text-xs space-y-1">
-                                    <p className="font-bold text-white flex items-center gap-2">
-                                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: data.color }} />
-                                      {data.kategori}
-                                    </p>
-                                    <p className="text-zinc-300 font-extrabold text-sm font-mono tabular-nums">
-                                      {data.jumlah} Siswa ({data.persentase}%)
-                                    </p>
-                                    <p className="text-[11px] text-zinc-400">{data.deskripsi}</p>
-                                  </div>
-                                );
-                              }
-                              return null;
-                            }}
-                          />
-                          <Bar
-                            dataKey="persentase"
-                            radius={[6, 6, 0, 0]}
-                            barSize={48}
-                            label={{
-                              position: 'top',
-                              fill: '#f4f4f5',
-                              fontSize: 12,
-                              fontWeight: 800,
-                              formatter: (val: any) => `${val}%`
-                            }}
-                          >
-                            {overallPercentageChartData.map((entry, index) => (
-                              <Cell key={`cell-${index}`} fill={entry.color} />
-                            ))}
-                          </Bar>
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  ) : (
-                    <div className="h-64 sm:h-72 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                          data={classPercentageChartData}
-                          margin={{ top: 20, right: 20, left: 10, bottom: 25 }}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
-                          <XAxis
-                            dataKey="kelas"
-                            stroke="#71717a"
-                            tick={{ fill: '#a1a1aa', fontSize: 11, fontWeight: 600 }}
-                            interval={0}
-                            angle={-20}
-                            textAnchor="end"
-                            axisLine={{ stroke: '#3f3f46' }}
-                          />
-                          <YAxis
-                            stroke="#71717a"
-                            tick={{ fill: '#a1a1aa', fontSize: 11 }}
-                            unit="%"
-                            domain={[0, 100]}
-                            axisLine={{ stroke: '#3f3f46' }}
-                          />
-                          <Tooltip
-                            content={({ active, payload }) => {
-                              if (active && payload && payload.length) {
-                                const data = payload[0].payload;
-                                return (
-                                  <div className="bg-zinc-900 border border-zinc-700 p-3 rounded-lg shadow-xl text-xs space-y-1">
-                                    <p className="font-bold text-white">Kelas {data.kelas}</p>
-                                    <p className="text-emerald-400 font-extrabold text-sm font-mono tabular-nums">
-                                      Tingkat Kehadiran: {data.persentaseHadir}%
-                                    </p>
-                                    <div className="text-[11px] text-zinc-400 space-y-0.5 pt-1 border-t border-zinc-800">
-                                      <p>• Total Hadir: <span className="text-white font-bold">{data.hadir}</span> / {data.totalSiswa} Siswa</p>
-                                      <p>• Tepat Waktu: <span className="text-emerald-400 font-bold">{data.tepatWaktu}</span></p>
-                                      <p>• Terlambat: <span className="text-amber-400 font-bold">{data.terlambat}</span></p>
-                                    </div>
-                                  </div>
-                                );
-                              }
-                              return null;
-                            }}
-                          />
-                          <Bar
-                            dataKey="persentaseHadir"
-                            fill="#3b82f6"
-                            radius={[6, 6, 0, 0]}
-                            barSize={28}
-                            label={{
-                              position: 'top',
-                              fill: '#93c5fd',
-                              fontSize: 10,
-                              fontWeight: 700,
-                              formatter: (val: any) => `${val}%`
-                            }}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
                   )}
                 </div>
               </div>
 
-              {/* LATE ARRIVALS ALERT PANEL */}
-              {lateStudentsToday.length > 0 && (
-                <div className="bg-[#18181b] border border-amber-900/50 rounded-xl p-4 sm:p-5 shadow-xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
-                      <AlertTriangle className="w-4 h-4 text-amber-400" />
-                      <span>Daftar Siswa Terlambat Hari Ini ({lateStudentsToday.length} Siswa)</span>
-                    </div>
-                    <span className="text-xs text-amber-300/80 font-medium">Batas Masuk: {schedule.entryDeadlineTime} WIB</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {lateStudentsToday.map(student => (
-                      <div key={student.id} className="bg-zinc-900/90 border border-amber-900/40 rounded-lg p-3 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="font-bold text-white text-xs truncate">{student.studentName}</p>
-                          <p className="text-[11px] text-zinc-400">{student.studentClass} · {student.gateName}</p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <span className="px-2 py-0.5 rounded text-[11px] font-bold font-mono tabular-nums bg-amber-950 text-amber-300 border border-amber-800/60">
-                            +{student.lateMinutes || 0}m
-                          </span>
-                          <p className="text-[10px] text-zinc-400 font-mono mt-0.5">{student.timeFormatted}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-                </div>
-              )}
-
-              {/* --------------------------------------------------------------------- */}
-              {/* SUB-VIEW 2: DATA KEHADIRAN SISWA (TOOLBAR CSV, EXCEL, CETAK)          */}
-              {/* --------------------------------------------------------------------- */}
-              {monitoringSubTab === 'kehadiran' && (
-                <div key="kehadiran" className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-4 sm:p-5 shadow-xs space-y-4 animate-view-fade">
-                  
-                  {/* Top Toolbar: Switcher & Action Buttons (CSV, Excel, Cetak) */}
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-zinc-800/80">
-                    
-                    {/* Segmented Sub-Tab Switcher: Sudah Absen vs Urutan Kedatangan */}
-                    <div className="flex items-center gap-1.5 bg-zinc-900 p-1 rounded-lg border border-zinc-800">
-                      <button
-                        type="button"
-                        onClick={() => setActiveSubTab('sudah_absen')}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                          activeSubTab === 'sudah_absen'
-                            ? 'bg-zinc-800 text-white shadow-xs font-bold'
-                            : 'text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Sudah Absen ({filteredPresentRecords.length})</span>
-                      </button>
-
-                      {canViewRanks && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveSubTab('urutan_kedatangan')}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                            activeSubTab === 'urutan_kedatangan'
-                              ? 'bg-zinc-800 text-white shadow-xs font-bold'
-                              : 'text-zinc-400 hover:text-white'
-                          }`}
-                        >
-                          <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                          <span>Urutan Datang ({arrivalRanking.length})</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Action Buttons: CSV, Excel, Cetak (dipindahkan tepat di atas tabel) */}
-                    <div className="flex items-center gap-2 self-start lg:self-auto">
-                      <button
-                        type="button"
-                        onClick={handleExportCSVContext}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700/80 rounded-lg text-xs font-semibold transition-colors shadow-xs cursor-pointer"
-                        title="Ekspor data kehadiran saat ini ke CSV"
-                      >
-                        <Download className="w-3.5 h-3.5 text-zinc-400" />
-                        <span>CSV</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleExportExcelContext}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-emerald-300 hover:text-emerald-200 border border-emerald-900/60 rounded-lg text-xs font-semibold transition-colors shadow-xs cursor-pointer"
-                        title="Ekspor data kehadiran saat ini ke Excel"
-                      >
-                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Excel</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handlePrintCurrentContext}
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg text-xs transition-colors shadow-sm cursor-pointer"
-                        title="Cetak Laporan Presensi Sesuai Filter"
-                      >
-                        <Printer className="w-3.5 h-3.5 text-white" />
-                        <span>Cetak Laporan</span>
-                      </button>
-                    </div>
-                  </div>
+              {/* Sub-View: Data Kehadiran Siswa */}
+              {activeSubTab !== 'belum_absen' && (
+                <div key="kehadiran" className="ui-card p-5 space-y-4 animate-view-fade">
 
                   {/* Search & Filter Controls */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     
                     {/* Search Input */}
                     <div className="relative flex-1 max-w-md">
-                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5" />
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                       <input
                         type="text"
                         placeholder="Cari nama, NISN, kelas..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500 transition-colors"
+                        className="ui-input w-full pl-9 text-xs"
                       />
                     </div>
 
@@ -1198,7 +1244,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                       <select
                         value={selectedClassFilter}
                         onChange={(e) => setSelectedClassFilter(e.target.value)}
-                        className="bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-blue-500 cursor-pointer transition-colors"
+                        className="ui-input text-xs cursor-pointer"
                       >
                         <option value="ALL">Semua Kelas</option>
                         {uniqueClasses.map(cls => (
@@ -1211,7 +1257,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                           <select
                             value={selectedTypeFilter}
                             onChange={(e) => setSelectedTypeFilter(e.target.value as any)}
-                            className="bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-blue-500 cursor-pointer transition-colors"
+                            className="ui-input text-xs cursor-pointer"
                           >
                             <option value="ALL">Semua Tipe</option>
                             <option value="MASUK">Absen Masuk</option>
@@ -1221,7 +1267,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                           <select
                             value={selectedStatusFilter}
                             onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                            className="bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-blue-500 cursor-pointer transition-colors"
+                            className="ui-input text-xs cursor-pointer"
                           >
                             <option value="ALL">Semua Status</option>
                             <option value="TEPAT_WAKTU">Tepat Waktu</option>
@@ -1235,9 +1281,9 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
                 {/* VIEW 1: SISWA SUDAH ABSEN TABLE */}
                 {activeSubTab === 'sudah_absen' && (
-                  <div className="border border-zinc-800/80 rounded-lg overflow-x-auto">
-                    <table className="w-full text-left text-xs text-zinc-300">
-                      <thead className="bg-zinc-900/90 text-zinc-400 uppercase font-semibold border-b border-zinc-800/80 text-[11px]">
+                  <div className="border border-slate-200/90 dark:border-slate-700/80 rounded-xl overflow-hidden overflow-x-auto">
+                    <table className="w-full text-left text-xs text-slate-700 dark:text-slate-200">
+                      <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80 text-[11px]">
                         <tr>
                           <th className="py-3 px-4">Nama Siswa</th>
                           <th className="py-3 px-4">Kelas</th>
@@ -1249,54 +1295,56 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                           <th className="py-3 px-4">Keterangan</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-800/50 bg-[#18181b]/50">
+                      <tbody className="divide-y divide-slate-200 dark:divide-slate-700/60 font-medium">
                         {filteredPresentRecords.length === 0 ? (
                           <tr>
-                            <td colSpan={8} className="py-10 text-center text-zinc-500">
+                            <td colSpan={8} className="py-10 text-center text-slate-400 dark:text-slate-500">
                               Tidak ada data siswa yang sudah absen untuk kriteria filter ini.
                             </td>
                           </tr>
                         ) : (
                           filteredPresentRecords.map((rec) => (
-                            <tr key={rec.id} className="hover:bg-zinc-800/40 transition-colors">
-                              <td className="py-2.5 px-4 font-bold text-white whitespace-nowrap">
+                            <tr key={rec.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                              <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white whitespace-nowrap">
                                 {rec.studentName}
                               </td>
 
-                              <td className="py-2.5 px-4 font-medium text-zinc-300">
+                              <td className="py-2.5 px-4 font-medium text-slate-600 dark:text-slate-300">
                                 {rec.studentClass}
                               </td>
 
                               <td className="py-2.5 px-4 text-center whitespace-nowrap">
-                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                  rec.type === 'MASUK' ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60' : 'bg-zinc-800 text-zinc-200 border border-zinc-700'
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                  rec.type === 'MASUK'
+                                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
+                                    : 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30'
                                 }`}>
                                   {rec.type}
                                 </span>
                               </td>
 
-                              <td className="py-2.5 px-4 font-mono font-bold text-emerald-400 whitespace-nowrap">
+                              <td className="py-2.5 px-4 font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                                 {rec.type === 'MASUK' ? rec.timeFormatted : '-'}
                               </td>
 
-                              <td className="py-2.5 px-4 font-mono font-medium text-zinc-400 whitespace-nowrap">
+                              <td className="py-2.5 px-4 font-mono font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
                                 {rec.type === 'PULANG' ? rec.timeFormatted : 'Belum Pulang'}
                               </td>
 
                               <td className="py-2.5 px-4 whitespace-nowrap">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-800/80 border border-zinc-700/60 text-zinc-200">
-                                  <MapPin className="w-3 h-3 text-zinc-400" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                                  <MapPin className="w-3 h-3 text-slate-400" />
                                   {rec.gateName}
                                 </span>
                               </td>
 
                               <td className="py-2.5 px-4 whitespace-nowrap">
-                                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-bold ${
+                                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-bold border ${
                                   rec.status === 'TEPAT_WAKTU'
-                                    ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/60'
+                                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
                                     : rec.status === 'TERLAMBAT'
-                                    ? 'bg-amber-950/60 text-amber-400 border border-amber-800/60'
-                                    : 'bg-zinc-800 text-zinc-300 border border-zinc-700'
+                                    ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                                 }`}>
                                   {rec.status === 'TEPAT_WAKTU' && <CheckCircle2 className="w-3.5 h-3.5" />}
                                   {rec.status === 'TERLAMBAT' && <AlertTriangle className="w-3.5 h-3.5" />}
@@ -1304,10 +1352,10 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                                 </span>
                               </td>
 
-                              <td className="py-2.5 px-4 text-zinc-400 text-[11px]">
+                              <td className="py-2.5 px-4 text-slate-500 dark:text-slate-400 text-[11px]">
                                 {rec.notes || '-'}
                                 {rec.isManualOverride && (
-                                  <span className="ml-1 text-[10px] text-blue-400 font-semibold">(Manual Guru)</span>
+                                  <span className="ml-1 text-[10px] text-blue-600 dark:text-blue-400 font-semibold">(Manual Guru)</span>
                                 )}
                               </td>
                             </tr>
@@ -1318,13 +1366,11 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                   </div>
                 )}
 
-
-
                 {/* VIEW 3: URUTAN KEDATANGAN TABLE */}
                 {activeSubTab === 'urutan_kedatangan' && canViewRanks && (
-                  <div className="border border-zinc-800/80 rounded-lg overflow-x-auto">
-                    <table className="w-full text-left text-xs text-zinc-300">
-                      <thead className="bg-zinc-900/90 text-zinc-400 uppercase font-semibold border-b border-zinc-800/80 text-[11px]">
+                  <div className="border border-slate-200/90 dark:border-slate-700/80 rounded-xl overflow-hidden overflow-x-auto">
+                    <table className="w-full text-left text-xs text-slate-700 dark:text-slate-200">
+                      <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80 text-[11px]">
                         <tr>
                           <th className="py-3 px-4 text-center" style={{ width: '60px' }}>Urutan</th>
                           <th className="py-3 px-4">Jam Masuk</th>
@@ -1335,79 +1381,79 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                           <th className="py-3 px-4">Keterangan</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-800/50 bg-[#18181b]/50">
+                      <tbody className="divide-y divide-slate-200 dark:divide-slate-700/60 font-medium">
                         {arrivalRanking.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="py-10 text-center text-zinc-500">
+                            <td colSpan={7} className="py-10 text-center text-slate-400 dark:text-slate-500">
                               Belum ada siswa yang melakukan tap absen masuk hari ini.
                             </td>
                           </tr>
                         ) : (
                           arrivalRanking.map((item) => (
-                            <tr key={item.record.id} className={`hover:bg-zinc-800/40 transition-colors ${
-                              item.rank === 1 ? 'bg-amber-950/20' : item.rank <= 3 ? 'bg-zinc-800/30' : ''
+                            <tr key={item.record.id} className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
+                              item.rank === 1 ? 'bg-amber-50/50 dark:bg-amber-950/20' : item.rank <= 3 ? 'bg-slate-50/60 dark:bg-slate-800/30' : ''
                             }`}>
                               
                               <td className="py-2.5 px-4 text-center whitespace-nowrap">
-                                <span className={`inline-flex items-center justify-center w-6 h-5 rounded-sm font-mono font-bold text-xs ${
+                                <span className={`inline-flex items-center justify-center w-6 h-5 rounded font-mono font-bold text-xs ${
                                   item.rank === 1 ? 'bg-amber-400 text-slate-950 border border-amber-300' :
-                                  item.rank === 2 ? 'bg-zinc-300 text-zinc-950' :
+                                  item.rank === 2 ? 'bg-slate-300 text-slate-950' :
                                   item.rank === 3 ? 'bg-amber-800 text-amber-100' :
-                                  'bg-zinc-800 text-zinc-300 border border-zinc-700'
+                                  'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                                 }`}>
                                   #{item.rank}
                                 </span>
                               </td>
 
-                              <td className="py-2.5 px-4 font-mono font-bold text-amber-300 whitespace-nowrap">
+                              <td className="py-2.5 px-4 font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
                                 {item.record.timeFormatted} WIB
                               </td>
 
-                              <td className="py-2.5 px-4 font-bold text-white whitespace-nowrap">
+                              <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white whitespace-nowrap">
                                 {item.record.studentName}
                               </td>
 
-                              <td className="py-2.5 px-4 font-medium text-zinc-300 whitespace-nowrap">
+                              <td className="py-2.5 px-4 font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                 {item.record.studentClass}
                               </td>
 
                               <td className="py-2.5 px-4 whitespace-nowrap">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-800/80 border border-zinc-700/60 text-zinc-200">
-                                  <MapPin className="w-3 h-3 text-blue-400" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                                  <MapPin className="w-3 h-3 text-blue-500" />
                                   {item.record.gateName}
                                 </span>
                               </td>
 
                               <td className="py-2.5 px-4 whitespace-nowrap">
-                                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-bold ${
+                                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-bold border ${
                                   item.rank === 1
-                                    ? 'bg-amber-950 text-amber-300 border border-amber-800/60'
+                                    ? 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
                                     : !item.isLate
-                                    ? 'bg-emerald-950 text-emerald-400 border border-emerald-800/60'
-                                    : 'bg-rose-950 text-rose-300 border border-rose-800/60'
+                                    ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60'
+                                    : 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
                                 }`}>
                                   {item.rank === 1 && (
                                     <span className="inline-flex items-center gap-1">
-                                      <Award className="w-3.5 h-3.5 text-amber-400" />
+                                      <Award className="w-3.5 h-3.5 text-amber-500" />
                                       #1 TERCEPAT
                                     </span>
                                   )}
                                   {item.rank > 1 && !item.isLate && (
                                     <span className="inline-flex items-center gap-1">
-                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                                       TEPAT WAKTU
                                     </span>
                                   )}
                                   {item.isLate && (
                                     <span className="inline-flex items-center gap-1">
-                                      <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
+                                      <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
                                       TERLAMBAT (+{item.record.lateMinutes}m)
                                     </span>
                                   )}
                                 </span>
                               </td>
 
-                              <td className="py-2.5 px-4 text-zinc-400 text-[11px]">
+                              <td className="py-2.5 px-4 text-slate-500 dark:text-slate-400 text-[11px]">
                                 {item.record.notes || '-'}
                               </td>
 
@@ -1422,25 +1468,23 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
               </div>
               )}
 
-              {/* --------------------------------------------------------------------- */}
-              {/* SUB-VIEW 3: SISWA BELUM HADIR (ALPHA) DEDICATED VIEW                  */}
-              {/* --------------------------------------------------------------------- */}
-              {monitoringSubTab === 'belum_absen' && (
-                <div key="belum_absen" className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-4 sm:p-5 shadow-xs space-y-4 animate-view-fade">
+              {/* Sub-View: Siswa Belum Hadir (Alpa) */}
+              {activeSubTab === 'belum_absen' && (
+                <div key="belum_absen" className="ui-card p-5 space-y-4 animate-view-fade">
                   {/* Top Toolbar */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-800/80">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-rose-950/60 border border-rose-800/50 flex items-center justify-center text-rose-400 shrink-0">
+                      <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
                         <UserX className="w-4 h-4" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-bold text-white tracking-tight flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
                           <span>Daftar Siswa Belum Hadir / Alpa Hari Ini</span>
-                          <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-rose-950 text-rose-300 border border-rose-800/60">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
                             {filteredAbsentStudents.length} Siswa
                           </span>
                         </h3>
-                        <p className="text-xs text-zinc-400">
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
                           Siswa yang belum melakukan presensi kartu RFID masuk pada gerbang sekolah hari ini.
                         </p>
                       </div>
@@ -1449,7 +1493,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                     <button
                       type="button"
                       onClick={handlePrintCurrentContext}
-                      className="flex items-center gap-1.5 px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg text-xs transition-colors shadow-sm cursor-pointer self-start sm:self-auto"
+                      className="h-10 px-4 bg-rose-600 hover:bg-rose-700 text-white font-medium rounded-lg text-xs transition-colors shadow-sm cursor-pointer flex items-center gap-1.5 self-start sm:self-auto"
                       title="Cetak Daftar Siswa Belum Hadir / Alpa"
                     >
                       <Printer className="w-3.5 h-3.5 text-white" />
@@ -1460,20 +1504,20 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                   {/* Filter bar */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="relative flex-1 max-w-md">
-                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5" />
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                       <input
                         type="text"
                         placeholder="Cari nama, NIS, NISN, kelas..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500 transition-colors"
+                        className="ui-input w-full pl-9 text-xs"
                       />
                     </div>
 
                     <select
                       value={selectedClassFilter}
                       onChange={(e) => setSelectedClassFilter(e.target.value)}
-                      className="bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-blue-500 cursor-pointer transition-colors"
+                      className="ui-input text-xs cursor-pointer"
                     >
                       <option value="ALL">Semua Kelas</option>
                       {uniqueClasses.map(cls => (
@@ -1483,9 +1527,9 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                   </div>
 
                   {/* Absent Students Table */}
-                  <div className="border border-zinc-800/80 rounded-lg overflow-x-auto">
-                    <table className="w-full text-left text-xs text-zinc-300">
-                      <thead className="bg-zinc-900/90 text-zinc-400 uppercase font-semibold border-b border-zinc-800/80 text-[11px]">
+                  <div className="border border-slate-200/90 dark:border-slate-700/80 rounded-xl overflow-hidden overflow-x-auto">
+                    <table className="w-full text-left text-xs text-slate-700 dark:text-slate-200">
+                      <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80 text-[11px]">
                         <tr>
                           <th className="py-3 px-4 text-center" style={{ width: '40px' }}>No</th>
                           <th className="py-3 px-4">NIS</th>
@@ -1496,24 +1540,36 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
                           <th className="py-3 px-4">Status Kehadiran</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-800/50 bg-[#18181b]/50">
+                      <tbody className="divide-y divide-slate-200 dark:divide-slate-700/60 font-medium">
                         {filteredAbsentStudents.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="py-10 text-center text-zinc-500">
+                            <td colSpan={7} className="py-10 text-center text-slate-400 dark:text-slate-500">
                               Semua siswa pada kriteria filter ini sudah melakukan presensi hari ini.
                             </td>
                           </tr>
                         ) : (
                           filteredAbsentStudents.map((std, idx) => (
-                            <tr key={std.id} className="hover:bg-zinc-800/40 transition-colors">
-                              <td className="py-2.5 px-4 text-center text-zinc-500 font-mono">{idx + 1}</td>
-                              <td className="py-2.5 px-4 font-mono text-zinc-400">{std.nis || '-'}</td>
-                              <td className="py-2.5 px-4 font-mono text-zinc-400">{std.nisn || '-'}</td>
-                              <td className="py-2.5 px-4 font-bold text-white whitespace-nowrap">{std.name}</td>
-                              <td className="py-2.5 px-4 font-medium text-zinc-300">{std.class}</td>
-                              <td className="py-2.5 px-4 font-mono text-zinc-400">{std.rfidUid || '-'}</td>
+                            <tr key={std.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                              <td className="py-2.5 px-4 text-center text-slate-400 dark:text-slate-500 font-mono">{idx + 1}</td>
+                              <td className="py-2.5 px-4 whitespace-nowrap">
+                                <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                                  {std.nis || '-'}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-4 whitespace-nowrap">
+                                <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                                  {std.nisn || '-'}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white whitespace-nowrap">{std.name}</td>
+                              <td className="py-2.5 px-4 font-medium text-slate-600 dark:text-slate-300">{std.class}</td>
+                              <td className="py-2.5 px-4 whitespace-nowrap">
+                                <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                                  {std.rfidUid || '-'}
+                                </span>
+                              </td>
                               <td className="py-2.5 px-4">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-bold bg-rose-950 text-rose-300 border border-rose-800/60">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-bold bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
                                   <UserX className="w-3.5 h-3.5" />
                                   <span>Belum Presensi / Alpa</span>
                                 </span>
@@ -1532,10 +1588,10 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
           )}
 
           {/* ========================================================================= */}
-          {/* TAB 2: REKAP MATRIKS BULANAN SISWA                                        */}
+          {/* TAB 3: REKAP MATRIKS BULANAN SISWA                                        */}
           {/* ========================================================================= */}
           {activeMainTab === 'monthly_matrix' && (
-            <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-4 sm:p-5 shadow-xs">
+            <div className="ui-card p-5 shadow-xs animate-view-fade">
               <StudentMonthlyMatrixReport
                 students={allStudents}
                 records={allAttendanceRecords}
@@ -1546,10 +1602,46 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
           )}
 
           {/* ========================================================================= */}
-          {/* TAB 2B: REKAP MATRIKS BULANAN GURU & PTK                                   */}
+          {/* TAB 4: REKAP KETERLAMBATAN SISWA                                          */}
+          {/* ========================================================================= */}
+          {activeMainTab === 'late_reports' && (
+            <div className="w-full animate-view-fade">
+              <StudentLateRecapReport
+                students={allStudents}
+                records={allAttendanceRecords}
+                classes={uniqueClasses}
+                schedule={schedule}
+                onNavigateTab={(tab) => {
+                  const gt = normalizeGuruTab(tab);
+                  setActiveMainTab(gt);
+                  navigate(getPathFromTab(tab));
+                }}
+              />
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* TAB 5: REKAP & LAPORAN PRESENSI GURU & PTK                                */}
+          {/* ========================================================================= */}
+          {activeMainTab === 'teacher_reports' && (
+            <div className="w-full animate-view-fade">
+              <TeacherReports
+                schedule={schedule}
+                showToast={showToast}
+                onNavigateTab={(tab) => {
+                  const gt = normalizeGuruTab(tab);
+                  setActiveMainTab(gt);
+                  navigate(getPathFromTab(tab));
+                }}
+              />
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* TAB 6: REKAP MATRIKS BULANAN GURU & PTK                                   */}
           {/* ========================================================================= */}
           {activeMainTab === 'teacher_monthly_matrix' && (
-            <div className="bg-[#18181b] border border-zinc-800/80 rounded-xl p-4 sm:p-5 shadow-xs">
+            <div className="ui-card p-5 shadow-xs animate-view-fade">
               <TeacherMonthlyMatrixReport
                 teachers={teachers}
                 records={allAttendanceRecords}
@@ -1559,35 +1651,56 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
           )}
 
           {/* ========================================================================= */}
-          {/* TAB 3: PERINGKAT SISWA TERPAGI & DISIPLIN (FULL WIDTH DEDICATED VIEW)     */}
+          {/* TAB 7: URUTAN & PERINGKAT SISWA                                           */}
           {/* ========================================================================= */}
-          {activeMainTab === 'leaderboard_early' && (
-            <div className="w-full">
-              <StudentEarlyLeaderboard schedule={schedule} />
+          {activeMainTab === 'leaderboard' && (
+            <div className="space-y-5 animate-view-fade">
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700/80 w-fit">
+                <button
+                  type="button"
+                  onClick={() => setLeaderboardSubTab('early')}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${
+                    leaderboardSubTab === 'early'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Top Siswa Terpagi & Disiplin</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeaderboardSubTab('late')}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${
+                    leaderboardSubTab === 'late'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5 text-rose-500" />
+                  <span>Top Siswa Sering Terlambat</span>
+                </button>
+              </div>
+
+              {leaderboardSubTab === 'early' ? (
+                <StudentEarlyLeaderboard schedule={schedule} />
+              ) : (
+                <StudentLateLeaderboard schedule={schedule} />
+              )}
             </div>
           )}
 
           {/* ========================================================================= */}
-          {/* TAB 4: PERINGKAT SISWA SERING TERLAMBAT (FULL WIDTH DEDICATED VIEW)       */}
+          {/* TAB 8: RIWAYAT KEHADIRAN & JAM KERJA GURU                                 */}
           {/* ========================================================================= */}
-          {activeMainTab === 'leaderboard_late' && (
-            <div className="w-full">
-              <StudentLateLeaderboard schedule={schedule} />
-            </div>
-          )}
-
-          {/* ========================================================================= */}
-          {/* TAB 5: RIWAYAT KEHADIRAN & JAM KERJA GURU (DEDICATED VIEW DUAL FILTER)    */}
-          {/* ========================================================================= */}
-          {activeMainTab === 'riwayat_guru' && (
-            <div className="w-full">
+          {activeMainTab === 'teacher_leaderboard' && (
+            <div className="w-full animate-view-fade">
               <TeacherLeaderboard
                 teachers={teachers}
                 onNavigateTab={(tab) => {
-                  if (tab === 'leaderboard') {
-                    setActiveMainTab('leaderboard_early');
-                    navigate('/peringkat-siswa');
-                  }
+                  const gt = normalizeGuruTab(tab);
+                  setActiveMainTab(gt);
+                  navigate(getPathFromTab(tab));
                 }}
               />
             </div>

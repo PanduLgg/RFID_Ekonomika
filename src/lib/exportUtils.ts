@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { AttendanceRecord, PairedDailyAttendance, Student, Teacher, SchoolSchedule, AlumniStudent } from '../types';
-import { AttendanceStorage } from './storage';
+import { AttendanceStorage, isStudentAttendance, isTeacherAttendance } from './storage';
 import { formatToDDMMYYYY, formatToIndonesianDate, formatToDayDate } from './dateUtils';
 
 export const pairAttendanceRecords = (
@@ -15,16 +15,16 @@ export const pairAttendanceRecords = (
   const students = customStudents || (typeof window !== 'undefined' ? AttendanceStorage.getStudents() : []);
   const teachers = customTeachers || (typeof window !== 'undefined' ? AttendanceStorage.getTeachers() : []);
 
-  // Filter if specified
+  // Filter if specified using robust helpers to prevent leakage between students and teachers
   const filtered = filterType 
-    ? records.filter(r => (filterType === 'TEACHER' ? (r.userType === 'TEACHER' || !!r.teacherId) : (r.userType === 'STUDENT' || (!r.userType && !r.teacherId))))
+    ? records.filter(r => (filterType === 'TEACHER' ? isTeacherAttendance(r, teachers) : isStudentAttendance(r, students)))
     : records;
 
   // Sort chronological
   const sorted = [...filtered].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
   for (const rec of sorted) {
-    const isTeacher = rec.userType === 'TEACHER' || !!r_isTeacher(rec);
+    const isTeacher = isTeacherAttendance(rec, teachers);
     const cleanUid = (rec.rfidUid || '').trim().toUpperCase();
 
     // Auto-Lookup / Heal missing student info
@@ -173,7 +173,7 @@ export const pairAttendanceRecords = (
 };
 
 function r_isTeacher(rec: AttendanceRecord): boolean {
-  return rec.userType === 'TEACHER' || Boolean(rec.teacherId) || Boolean(rec.teacherName);
+  return isTeacherAttendance(rec);
 }
 
 // =========================================================================
@@ -269,9 +269,10 @@ export function aggregateStudentPeriodAttendance(
     : students.filter(s => s.class === targetClass);
 
   const isPaired = items.length > 0 && 'entryTime' in items[0];
-  const pairedList: PairedDailyAttendance[] = isPaired 
+  const pairedList: PairedDailyAttendance[] = (isPaired 
     ? (items as PairedDailyAttendance[]) 
-    : pairAttendanceRecords(items as AttendanceRecord[], 'STUDENT');
+    : pairAttendanceRecords(items as AttendanceRecord[], 'STUDENT', scopedStudents)
+  ).filter(rec => isStudentAttendance(rec as any, students));
 
   const uniqueDates = new Set<string>();
   pairedList.forEach(p => {
@@ -381,9 +382,10 @@ export function aggregateTeacherPeriodAttendance(
   const teachers = customTeachers || (typeof window !== 'undefined' ? AttendanceStorage.getTeachers() : []);
 
   const isPaired = items.length > 0 && 'entryTime' in items[0];
-  const pairedList: PairedDailyAttendance[] = isPaired 
+  const pairedList: PairedDailyAttendance[] = (isPaired 
     ? (items as PairedDailyAttendance[]) 
-    : pairAttendanceRecords(items as AttendanceRecord[], 'TEACHER');
+    : pairAttendanceRecords(items as AttendanceRecord[], 'TEACHER', undefined, teachers)
+  ).filter(rec => isTeacherAttendance(rec as any, teachers));
 
   const uniqueDates = new Set<string>();
   pairedList.forEach(p => {
@@ -541,9 +543,10 @@ export const exportAttendanceToExcel = (
     XLSX.utils.book_append_sheet(workbook, worksheet, periodLabel ? periodLabel.slice(0, 31) : 'Rekap Periode Siswa');
   } else {
     const isPaired = items.length > 0 && 'entryTime' in items[0];
-    const pairedList: PairedDailyAttendance[] = isPaired 
+    const pairedList: PairedDailyAttendance[] = (isPaired 
       ? (items as PairedDailyAttendance[]) 
-      : pairAttendanceRecords(items as AttendanceRecord[], 'STUDENT');
+      : pairAttendanceRecords(items as AttendanceRecord[], 'STUDENT', filterMeta?.customStudents)
+    ).filter(rec => isStudentAttendance(rec as any, filterMeta?.customStudents));
 
     const excelData = pairedList.map((rec, idx) => ({
       'No': idx + 1,
@@ -644,9 +647,10 @@ export const exportTeacherAttendanceToExcel = (
     XLSX.utils.book_append_sheet(workbook, worksheet, periodLabel ? periodLabel.slice(0, 31) : 'Rekap Periode Guru');
   } else {
     const isPaired = items.length > 0 && 'entryTime' in items[0];
-    const pairedList: PairedDailyAttendance[] = isPaired 
+    const pairedList: PairedDailyAttendance[] = (isPaired 
       ? (items as PairedDailyAttendance[]) 
-      : pairAttendanceRecords(items as AttendanceRecord[], 'TEACHER');
+      : pairAttendanceRecords(items as AttendanceRecord[], 'TEACHER')
+    ).filter(rec => isTeacherAttendance(rec as any));
 
     const excelData = pairedList.map((rec, idx) => {
       const durHours = rec.workDurationMinutes ? Math.floor(rec.workDurationMinutes / 60) : 0;
@@ -766,9 +770,10 @@ export const exportAttendanceToCSV = (
     // LOG PRESENSI HARIAN (SEPARATE EXCEL COLUMNS)
     // -------------------------------------------------------------
     const isPaired = items.length > 0 && 'entryTime' in items[0];
-    const pairedList: PairedDailyAttendance[] = isPaired 
+    const pairedList: PairedDailyAttendance[] = (isPaired 
       ? (items as PairedDailyAttendance[]) 
-      : pairAttendanceRecords(items as AttendanceRecord[], 'STUDENT');
+      : pairAttendanceRecords(items as AttendanceRecord[], 'STUDENT', filterMeta?.customStudents)
+    ).filter(rec => isStudentAttendance(rec as any, filterMeta?.customStudents));
 
     const headers = [
       'No',
@@ -870,9 +875,10 @@ export const exportTeacherAttendanceToCSV = (
     csvContent += [headers.map(h => `"${h}"`).join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
   } else {
     const isPaired = items.length > 0 && 'entryTime' in items[0];
-    const pairedList: PairedDailyAttendance[] = isPaired 
+    const pairedList: PairedDailyAttendance[] = (isPaired 
       ? (items as PairedDailyAttendance[]) 
-      : pairAttendanceRecords(items as AttendanceRecord[], 'TEACHER');
+      : pairAttendanceRecords(items as AttendanceRecord[], 'TEACHER')
+    ).filter(rec => isTeacherAttendance(rec as any));
 
     const headers = [
       'No',
@@ -1131,9 +1137,10 @@ export const printAttendanceReport = (
     // CETAK LOG PRESENSI HARIAN
     // -------------------------------------------------------------
     const isPaired = items.length > 0 && 'entryTime' in items[0];
-    const pairedList: PairedDailyAttendance[] = isPaired 
+    const pairedList: PairedDailyAttendance[] = (isPaired 
       ? (items as PairedDailyAttendance[]) 
-      : pairAttendanceRecords(items as AttendanceRecord[], 'STUDENT');
+      : pairAttendanceRecords(items as AttendanceRecord[], 'STUDENT', filterMeta?.customStudents)
+    ).filter(rec => isStudentAttendance(rec as any, filterMeta?.customStudents));
 
     const onTimeCount = filterMeta?.onTimeCount ?? pairedList.filter(r => r.entryStatus === 'TEPAT_WAKTU').length;
     const lateCount = filterMeta?.lateCount ?? pairedList.filter(r => r.entryStatus === 'TERLAMBAT').length;
@@ -1394,9 +1401,10 @@ export const printTeacherAttendanceReport = (
     `;
   } else {
     const isPaired = items.length > 0 && 'entryTime' in items[0];
-    const pairedList: PairedDailyAttendance[] = isPaired 
+    const pairedList: PairedDailyAttendance[] = (isPaired 
       ? (items as PairedDailyAttendance[]) 
-      : pairAttendanceRecords(items as AttendanceRecord[], 'TEACHER');
+      : pairAttendanceRecords(items as AttendanceRecord[], 'TEACHER')
+    ).filter(rec => isTeacherAttendance(rec as any));
 
     const tableRows = pairedList.map((rec, idx) => `
       <tr style="font-size: 11px;">
@@ -1994,8 +2002,8 @@ export const exportMonthlyMatrixToExcel = (params: {
 
   students.forEach((student, idx) => {
     const studentRecords = records.filter(r => 
-      (r.studentId === student.id || (r.nisn && r.nisn === student.nisn) || (student.nis && r.nis === student.nis)) &&
-      (r.userType === 'STUDENT' || !r.userType)
+      isStudentAttendance(r, students) &&
+      (r.studentId === student.id || (r.nisn && r.nisn === student.nisn) || (student.nis && r.nis === student.nis))
     );
 
     let absentCount = 0;
@@ -2102,7 +2110,7 @@ export const exportTeacherMonthlyMatrixToExcel = (params: {
   teachers.forEach((teacher, idx) => {
     const cleanUid = (teacher.rfidUid || '').trim().toUpperCase();
     const teacherRecords = records.filter(r => {
-      const isTch = r.userType === 'TEACHER' || !!r.teacherId;
+      const isTch = isTeacherAttendance(r, teachers);
       const matchesId = r.teacherId && r.teacherId === teacher.id;
       const matchesNip = teacher.nip && r.nip && r.nip.trim() === teacher.nip.trim();
       const matchesUid = cleanUid && r.rfidUid && r.rfidUid.trim().toUpperCase() === cleanUid;

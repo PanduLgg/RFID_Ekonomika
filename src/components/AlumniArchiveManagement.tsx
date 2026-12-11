@@ -11,16 +11,8 @@ import {
   Download, 
   FileSpreadsheet, 
   Trash2, 
-  Plus, 
-  Calendar, 
-  Users, 
-  CheckCircle2, 
-  Clock, 
   RefreshCw,
-  BookOpen,
   Filter,
-  Eye,
-  Info,
   ChevronDown
 } from 'lucide-react';
 
@@ -121,28 +113,28 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
   };
 
   return (
-    <div className="space-y-4">
-      {/* Top Banner & Tab Selector */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-[#18181b] border border-zinc-800 rounded-xl">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-zinc-800 text-zinc-300 border border-zinc-700 flex items-center justify-center shrink-0">
+    <div className="space-y-5 w-full max-w-full overflow-x-hidden">
+      {/* Top Page Header (Unboxed on canvas) */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center shrink-0">
             <Archive className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               Arsip Akademik & Siswa Alumni
-            </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
               Pusat data siswa yang telah lulus sekolah dan riwayat rekapitulasi presensi tahunan yang dibekukan.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-stretch sm:self-auto">
+        <div className="flex items-center gap-2 self-stretch sm:self-auto shrink-0">
           <button
             type="button"
             onClick={refreshData}
-            className="p-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg border border-zinc-700 transition-colors cursor-pointer"
+            className="w-10 h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-colors cursor-pointer"
             title="Muat Ulang Data"
           >
             <RefreshCw className="w-4 h-4" />
@@ -151,7 +143,7 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
           <button
             type="button"
             onClick={onOpenRolloverModal}
-            className="btn-primary-sharp text-xs px-3 py-1.5 flex items-center gap-1.5 shrink-0"
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
           >
             <GraduationCap className="w-4 h-4" />
             <span>Kenaikan Kelas & TA Baru</span>
@@ -159,15 +151,15 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-zinc-800 pb-1">
+      {/* Segmented Tab Switcher */}
+      <div className="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 gap-1">
         <button
           type="button"
           onClick={() => setActiveTab('alumni')}
-          className={`flex items-center gap-2 px-3 py-2 rounded-t-md text-xs font-bold transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
             activeTab === 'alumni'
-              ? 'bg-[#18181b] text-white border-b-2 border-zinc-400'
-              : 'text-zinc-400 hover:text-white hover:bg-zinc-800/40'
+              ? 'bg-white dark:bg-[#151F32] text-slate-900 dark:text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <GraduationCap className="w-4 h-4" />
@@ -177,10 +169,10 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
         <button
           type="button"
           onClick={() => setActiveTab('archives')}
-          className={`flex items-center gap-2 px-3 py-2 rounded-t-md text-xs font-bold transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
             activeTab === 'archives'
-              ? 'bg-[#18181b] text-white border-b-2 border-zinc-400'
-              : 'text-zinc-400 hover:text-white hover:bg-zinc-800/40'
+              ? 'bg-white dark:bg-[#151F32] text-slate-900 dark:text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <Archive className="w-4 h-4" />
@@ -190,21 +182,21 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
 
       {/* TAB 1: DATA SISWA LULUS / ALUMNI */}
       {activeTab === 'alumni' && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {/* Controls Bar */}
-          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 p-3 rounded-lg bg-[#18181b] border border-zinc-800">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="ui-card p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               {/* Year Filter */}
-              <div className="flex items-center gap-1.5 text-xs text-zinc-300">
-                <Filter className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Angkatan:</span>
+              <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <Filter className="w-3.5 h-3.5 text-slate-400" />
+                <span className="font-medium">Angkatan:</span>
                 <select
                   value={selectedGraduationYear}
                   onChange={(e) => {
                     setSelectedGraduationYear(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="px-2.5 py-1.5 bg-[#121214] border border-zinc-700 rounded-lg text-xs text-white focus:outline-none focus:border-zinc-500 cursor-pointer"
+                  className="ui-input h-9 text-xs px-2.5 cursor-pointer"
                 >
                   <option value="ALL">Semua Angkatan</option>
                   {availableGraduationYears.map(yr => (
@@ -214,8 +206,8 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
               </div>
 
               {/* Search */}
-              <div className="relative min-w-[220px]">
-                <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <div className="relative min-w-[240px]">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   placeholder="Cari nama, NISN, kelas..."
@@ -224,7 +216,7 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
                     setSearchQuery(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full pl-8 pr-3 py-1.5 bg-[#121214] border border-zinc-700 rounded-lg text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
+                  className="ui-input w-full pl-10 pr-3 h-9 text-xs"
                 />
               </div>
             </div>
@@ -234,16 +226,12 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
               <button
                 type="button"
                 onClick={() => setIsExportMenuOpen(prev => !prev)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
-                  isExportMenuOpen
-                    ? 'bg-zinc-800 text-white border-zinc-500 shadow-sm'
-                    : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700/80'
-                }`}
+                className="h-9 px-3.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 flex items-center gap-2 transition-all cursor-pointer shadow-xs"
                 title="Ekspor data siswa alumni"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span>Ekspor Alumni</span>
-                <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
               </button>
 
               {isExportMenuOpen && (
@@ -252,19 +240,19 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
                     className="fixed inset-0 z-20" 
                     onClick={() => setIsExportMenuOpen(false)} 
                   />
-                  <div className="absolute right-0 mt-1.5 w-52 bg-zinc-900 border border-zinc-700/80 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
+                  <div className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
                     <button
                       type="button"
                       onClick={() => {
                         setIsExportMenuOpen(false);
                         handleExportExcel();
                       }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white transition-colors text-left cursor-pointer"
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
                     >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <div>
-                        <div className="font-semibold">Download Excel (.xlsx)</div>
-                        <div className="text-[10px] text-zinc-400">Daftar alumni terfilter</div>
+                        <div className="font-semibold text-slate-900 dark:text-white">Download Excel (.xlsx)</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">Daftar alumni terfilter</div>
                       </div>
                     </button>
 
@@ -274,12 +262,12 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
                         setIsExportMenuOpen(false);
                         handleExportCSV();
                       }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white transition-colors text-left cursor-pointer"
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
                     >
-                      <Download className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                      <Download className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                       <div>
-                        <div className="font-semibold">Download CSV</div>
-                        <div className="text-[10px] text-zinc-400">Pemisah koma UTF-8</div>
+                        <div className="font-semibold text-slate-900 dark:text-white">Download CSV</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">Pemisah koma UTF-8</div>
                       </div>
                     </button>
                   </div>
@@ -289,31 +277,31 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
           </div>
 
           {/* Alumni Table */}
-          <div className="border border-zinc-800 rounded-xl overflow-hidden bg-[#121214]">
+          <div className="ui-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-zinc-900 text-zinc-300 border-b border-zinc-800">
+                <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <tr>
-                    <th className="py-2.5 px-3 text-center w-12">No</th>
-                    <th className="py-2.5 px-3">Tahun Kelulusan</th>
-                    <th className="py-2.5 px-3">NISN</th>
-                    <th className="py-2.5 px-3">Nama Lengkap</th>
-                    <th className="py-2.5 px-3">Kelas Terakhir</th>
-                    <th className="py-2.5 px-3 text-center">L/P</th>
-                    <th className="py-2.5 px-3">RFID UID Terakhir</th>
-                    <th className="py-2.5 px-3">Tanggal Lulus</th>
-                    <th className="py-2.5 px-3">Catatan</th>
-                    <th className="py-2.5 px-3 text-center w-16">Aksi</th>
+                    <th className="py-3 px-3 text-center w-12">No</th>
+                    <th className="py-3 px-3">Tahun Kelulusan</th>
+                    <th className="py-3 px-3">NISN</th>
+                    <th className="py-3 px-3">Nama Lengkap</th>
+                    <th className="py-3 px-3">Kelas Terakhir</th>
+                    <th className="py-3 px-3 text-center">L/P</th>
+                    <th className="py-3 px-3">RFID UID Terakhir</th>
+                    <th className="py-3 px-3">Tanggal Lulus</th>
+                    <th className="py-3 px-3">Catatan</th>
+                    <th className="py-3 px-3 text-center w-16">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/60 text-zinc-200">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
                   {filteredAlumni.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="py-10 text-center text-zinc-500">
+                      <td colSpan={10} className="py-12 text-center text-slate-400">
                         {alumniList.length === 0 ? (
                           <div className="space-y-1">
-                            <p className="font-semibold text-zinc-400">Belum ada siswa alumni yang terarsip.</p>
-                            <p className="text-[11px] text-zinc-500">
+                            <p className="font-semibold text-slate-800 dark:text-white">Belum ada siswa alumni yang terarsip.</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
                               Saat tahun ajaran berakhir, jalankan <strong>Kenaikan Kelas & TA Baru</strong> untuk meluluskan siswa kelas XII.
                             </p>
                           </div>
@@ -326,25 +314,25 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
                     paginatedAlumni.map((alm, idx) => {
                       const absoluteIndex = (currentPage - 1) * pageSize + idx + 1;
                       return (
-                        <tr key={alm.id} className="hover:bg-zinc-800/40 transition-colors">
-                          <td className="py-2.5 px-3 text-center font-mono text-zinc-400">{absoluteIndex}</td>
-                          <td className="py-2.5 px-3 font-mono font-bold text-amber-400">{alm.graduationYear}</td>
-                          <td className="py-2.5 px-3 font-mono text-zinc-400">{alm.nisn || '-'}</td>
-                          <td className="py-2.5 px-3 font-semibold text-white">{alm.name}</td>
-                          <td className="py-2.5 px-3 font-mono text-zinc-300">{alm.lastClass}</td>
-                          <td className="py-2.5 px-3 text-center">
-                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${alm.gender === 'L' ? 'bg-zinc-800 text-zinc-300 border border-zinc-700' : 'bg-pink-950/60 text-pink-300 border border-pink-800/50'}`}>
+                        <tr key={alm.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                          <td className="py-3 px-3 text-center font-mono text-slate-400">{absoluteIndex}</td>
+                          <td className="py-3 px-3 font-mono font-bold text-amber-600 dark:text-amber-400">{alm.graduationYear}</td>
+                          <td className="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">{alm.nisn || '-'}</td>
+                          <td className="py-3 px-3 font-semibold text-slate-900 dark:text-white">{alm.name}</td>
+                          <td className="py-3 px-3 font-mono text-slate-700 dark:text-slate-300">{alm.lastClass}</td>
+                          <td className="py-3 px-3 text-center">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${alm.gender === 'L' ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700' : 'bg-pink-500/10 text-pink-600 dark:text-pink-300 border border-pink-500/30'}`}>
                               {alm.gender || '-'}
                             </span>
                           </td>
-                          <td className="py-2.5 px-3 font-mono text-zinc-400">{alm.rfidUid || '-'}</td>
-                          <td className="py-2.5 px-3 font-mono text-zinc-400">{formatToDDMMYYYY(alm.graduatedAt)}</td>
-                          <td className="py-2.5 px-3 text-zinc-400 text-[11px] max-w-[200px] truncate">{alm.notes || '-'}</td>
-                          <td className="py-2.5 px-3 text-center">
+                          <td className="py-3 px-3 font-mono text-slate-500 dark:text-slate-400">{alm.rfidUid || '-'}</td>
+                          <td className="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">{formatToDDMMYYYY(alm.graduatedAt)}</td>
+                          <td className="py-3 px-3 text-slate-500 dark:text-slate-400 text-[11px] max-w-[200px] truncate">{alm.notes || '-'}</td>
+                          <td className="py-3 px-3 text-center">
                             <button
                               type="button"
                               onClick={() => handleDeleteAlumni(alm.id, alm.name)}
-                              className="p-1 rounded text-rose-400 hover:text-white hover:bg-rose-900/40 transition-colors cursor-pointer"
+                              className="w-8 h-8 rounded-lg flex items-center justify-center text-rose-500 hover:text-white hover:bg-rose-600 transition-colors cursor-pointer mx-auto"
                               title="Hapus Dari Arsip"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -376,10 +364,10 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
       {activeTab === 'archives' && (
         <div className="space-y-4">
           {archiveList.length === 0 ? (
-            <div className="p-12 text-center bg-[#18181b] border border-zinc-800 rounded-xl space-y-2">
-              <Archive className="w-10 h-10 text-zinc-500 mx-auto" />
-              <h4 className="text-sm font-bold text-zinc-300">Belum Ada Arsip Rekapitulasi Tahunan</h4>
-              <p className="text-xs text-zinc-500 max-w-md mx-auto">
+            <div className="p-12 text-center ui-card space-y-2">
+              <Archive className="w-10 h-10 text-slate-400 mx-auto" />
+              <h4 className="text-sm font-bold text-slate-800 dark:text-white">Belum Ada Arsip Rekapitulasi Tahunan</h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                 Riwayat tahunan akan otomatis dibekukan dan dicatat di sini setiap kali Anda menjalankan proses Kenaikan Kelas & Pergantian Tahun Ajaran Baru.
               </p>
             </div>
@@ -388,49 +376,49 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
               {archiveList.map((arc) => (
                 <div
                   key={arc.id}
-                  className="p-4 rounded-xl bg-[#18181b] border border-zinc-800 hover:border-zinc-700 transition-all space-y-3 shadow-md"
+                  className="ui-card p-5 hover:border-slate-300 dark:hover:border-slate-600 transition-all space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-white">Tahun Ajaran {arc.academicYear}</span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-zinc-800 text-zinc-300 border border-zinc-700">
+                        <span className="text-sm font-bold text-slate-900 dark:text-white">Tahun Ajaran {arc.academicYear}</span>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                           TA Lampau
                         </span>
                       </div>
-                      <p className="text-[11px] text-zinc-400 mt-0.5">
-                        Diarsipkan pada: {formatToDDMMYYYY(arc.archivedAt)} oleh <strong className="text-zinc-300">{arc.archivedBy}</strong>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Diarsipkan pada: {formatToDDMMYYYY(arc.archivedAt)} oleh <strong className="text-slate-700 dark:text-slate-200">{arc.archivedBy}</strong>
                       </p>
                     </div>
 
-                    <div className="px-2.5 py-1 rounded bg-[#121214] border border-zinc-800 text-right">
-                      <div className="text-[10px] text-zinc-400 uppercase font-bold">Menuju TA</div>
-                      <div className="text-xs font-mono font-bold text-zinc-200">{arc.nextAcademicYear}</div>
+                    <div className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 text-right">
+                      <div className="text-[10px] text-slate-400 uppercase font-bold">Menuju TA</div>
+                      <div className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200">{arc.nextAcademicYear}</div>
                     </div>
                   </div>
 
                   {/* Summary Metric Grid */}
-                  <div className="grid grid-cols-4 gap-2 text-center p-2.5 rounded-lg bg-[#121214] border border-zinc-800/60">
+                  <div className="grid grid-cols-4 gap-2 text-center p-3 rounded-lg bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800">
                     <div>
-                      <div className="text-sm font-bold font-mono text-zinc-200">{arc.totalPromoted}</div>
-                      <div className="text-[9px] text-zinc-400">Naik Kelas</div>
+                      <div className="text-sm font-bold font-mono text-slate-800 dark:text-slate-200">{arc.totalPromoted}</div>
+                      <div className="text-[9px] text-slate-400 uppercase font-medium mt-0.5">Naik Kelas</div>
                     </div>
                     <div>
-                      <div className="text-sm font-bold font-mono text-amber-400">{arc.totalGraduated}</div>
-                      <div className="text-[9px] text-zinc-400">Siswa Lulus</div>
+                      <div className="text-sm font-bold font-mono text-amber-600 dark:text-amber-400">{arc.totalGraduated}</div>
+                      <div className="text-[9px] text-slate-400 uppercase font-medium mt-0.5">Siswa Lulus</div>
                     </div>
                     <div>
-                      <div className="text-sm font-bold font-mono text-emerald-400">{arc.studentRecordsSummary?.totalPresent || 0}</div>
-                      <div className="text-[9px] text-zinc-400">Total Hadir</div>
+                      <div className="text-sm font-bold font-mono text-emerald-600 dark:text-emerald-400">{arc.studentRecordsSummary?.totalPresent || 0}</div>
+                      <div className="text-[9px] text-slate-400 uppercase font-medium mt-0.5">Total Hadir</div>
                     </div>
                     <div>
-                      <div className="text-sm font-bold font-mono text-zinc-300">{arc.totalArchivedRecords}</div>
-                      <div className="text-[9px] text-zinc-400">Log Presensi</div>
+                      <div className="text-sm font-bold font-mono text-slate-600 dark:text-slate-300">{arc.totalArchivedRecords}</div>
+                      <div className="text-[9px] text-slate-400 uppercase font-medium mt-0.5">Log Presensi</div>
                     </div>
                   </div>
 
                   {arc.notes && (
-                    <p className="text-xs text-zinc-400 bg-zinc-900/60 p-2 rounded border border-zinc-800/80 italic">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 italic">
                       "{arc.notes}"
                     </p>
                   )}

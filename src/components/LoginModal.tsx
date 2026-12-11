@@ -42,7 +42,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       const authResult = await AttendanceStorage.authenticateUser(username, password);
 
       if (authResult.success && authResult.user) {
-        // Record login time in storage & cloud
         AttendanceStorage.recordUserLogin(authResult.user.id);
 
         onLoginSuccess({
@@ -65,84 +64,82 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md animate-fade-in">
-      <div className="relative w-full max-w-3xl bg-[#141416] border border-zinc-800 rounded-2xl shadow-2xl shadow-black/95 overflow-hidden flex flex-col md:flex-row text-white">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
+      <div className="relative w-full max-w-3xl bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col md:flex-row text-slate-900 dark:text-slate-100">
         
         {/* Close Button */}
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-700/80 hover:bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer z-20"
+          className="absolute top-4 right-4 w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer z-20"
           title="Tutup dialog autentikasi"
         >
           <X className="w-4 h-4" />
         </button>
 
         {/* LEFT PANEL: School Branding & Visual Identity */}
-        <div className="w-full md:w-5/12 bg-gradient-to-br from-[#18181b] via-[#121214] to-[#0d0d0f] p-6 sm:p-8 flex flex-col justify-between border-b md:border-b-0 md:border-r border-zinc-800/80 relative">
-          {/* Subtle accent glow */}
-          <div className="absolute -top-16 -left-16 w-44 h-44 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-
+        <div className="w-full md:w-5/12 bg-slate-50 dark:bg-[#0B1120] p-6 sm:p-8 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 relative">
           <div className="relative z-10">
             {/* School Logo */}
-            <div className="bg-white px-3.5 py-2 rounded-xl inline-flex items-center justify-center border border-zinc-200/90 shadow-sm mb-4">
+            <div className="bg-white px-3.5 py-2 rounded-xl inline-flex items-center justify-center border border-slate-200 dark:border-slate-700 shadow-sm mb-4">
               <SchoolLogo size="md" variant="full" />
             </div>
 
             <div className="mt-1">
-              <h2 className="text-base sm:text-lg font-black tracking-tight text-white uppercase truncate">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white uppercase truncate">
                 {schoolName}
               </h2>
-              <p className="text-xs font-semibold text-emerald-400 mt-0.5">
+              <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 mt-0.5">
                 Smart RFID Attendance System
               </p>
-              <p className="text-[11px] text-zinc-400 leading-relaxed mt-2.5 font-normal">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed mt-2.5 font-normal">
                 Portal autentikasi petugas piket dan administrator untuk manajemen kehadiran, konfigurasi jadwal gerbang, dan audit log kartu RFID.
               </p>
             </div>
 
             {/* Feature Highlights */}
-            <div className="mt-5 space-y-2.5 pt-4 border-t border-zinc-800/80 hidden sm:block">
-              <div className="flex items-center gap-2 text-xs text-zinc-300">
-                <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <div className="mt-5 space-y-2.5 pt-4 border-t border-slate-200 dark:border-slate-800 hidden sm:block">
+              <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <Shield className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span>Multi-Peran: Administrator Utama & Guru Piket</span>
               </div>
-              <div className="flex items-center gap-2 text-xs text-zinc-300">
-                <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <Lock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span>Enkripsi Sesi & Proteksi Akses Pintu</span>
               </div>
-              <div className="flex items-center gap-2 text-xs text-zinc-300">
-                <Clock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <Clock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span>Sinkronisasi Data Presensi Waktu Nyata</span>
               </div>
             </div>
           </div>
 
           {/* Institutional Trust Note */}
-          <div className="relative z-10 mt-6 pt-4 border-t border-zinc-800/80">
-            <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="relative z-10 mt-6 pt-4 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>Autentikasi Terenkripsi & Terverifikasi</span>
             </div>
           </div>
         </div>
 
         {/* RIGHT PANEL: Authentication Form */}
-        <div className="w-full md:w-7/12 p-6 sm:p-8 bg-[#18181b] flex flex-col justify-between">
+        <div className="w-full md:w-7/12 p-6 sm:p-8 bg-white dark:bg-[#151F32] flex flex-col justify-between">
           <div>
             {/* Header */}
             <div className="mb-6">
-              <h3 className="text-xl font-bold text-white tracking-tight">
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
                 Masuk Petugas & Administrator
               </h3>
-              <p className="text-xs text-zinc-400 mt-1">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                 Silakan masukkan kredensial akun Anda untuk membuka sesi
               </p>
             </div>
 
             {/* Error Alert */}
             {errorMessage && (
-              <div className="mb-4 p-3 bg-rose-950/40 border border-rose-500/50 rounded-lg text-rose-200 text-xs font-medium leading-relaxed flex items-start gap-2.5 animate-shake">
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <div className="mb-4 p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-rose-700 dark:text-rose-300 text-xs font-medium leading-relaxed flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                 <span>{errorMessage}</span>
               </div>
             )}
@@ -150,17 +147,17 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             {/* Form */}
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-zinc-200 mb-1.5">
+                <label className="ui-label">
                   Nama Pengguna
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3" />
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type="text"
                     placeholder="Masukkan nama pengguna akun Anda"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className="w-full bg-[#121214] border border-zinc-700 focus:border-emerald-500 rounded-lg pl-10 pr-4 py-2.5 text-xs text-white placeholder-zinc-500 font-medium transition-all focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
+                    className="ui-input w-full pl-10"
                     required
                     autoFocus
                   />
@@ -168,23 +165,23 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-200 mb-1.5">
+                <label className="ui-label">
                   Kata Sandi
                 </label>
                 <div className="relative">
-                  <KeyRound className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3" />
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     placeholder="Masukkan kata sandi akun Anda"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full bg-[#121214] border border-zinc-700 focus:border-emerald-500 rounded-lg pl-10 pr-10 py-2.5 text-xs text-white placeholder-zinc-500 font-medium transition-all focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
+                    className="ui-input w-full pl-10 pr-10"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-3 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                    className="absolute right-3.5 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
                     title={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -195,7 +192,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full mt-2 py-3 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-xs sm:text-sm rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-lg shadow-emerald-950/40"
+                className="w-full mt-2 h-11 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm"
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>{isLoading ? 'Memeriksa Kredensial...' : 'Masuk ke Akun'}</span>
@@ -203,8 +200,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </form>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-zinc-800 text-center">
-            <p className="text-[11px] text-zinc-400">
+          <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Perlu bantuan akses akun? Hubungi Administrator TI {schoolName}.
             </p>
           </div>

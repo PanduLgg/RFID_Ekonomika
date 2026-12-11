@@ -58,7 +58,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
         alt={name}
         onError={() => setImgError(true)}
         className={`${sizeClasses} ${aspectClass} ${radiusClass} object-cover object-top border ${
-          isTeacher ? 'border-amber-500/40 bg-[#121214]' : 'border-zinc-700 bg-[#121214]'
+          isTeacher ? 'border-amber-300 dark:border-amber-500/40 bg-slate-100 dark:bg-slate-800' : 'border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800'
         } shrink-0 ${className}`}
       />
     );
@@ -68,8 +68,8 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     <div
       className={`${sizeClasses} ${aspectClass} ${radiusClass} flex flex-col items-center justify-center border font-mono font-bold select-none shrink-0 ${
         isTeacher
-          ? 'bg-[#18181b] border-amber-500/40 text-amber-300'
-          : 'bg-[#18181b] border-zinc-700 text-zinc-300'
+          ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-500/40 text-amber-700 dark:text-amber-300'
+          : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
       } ${className}`}
       title={`${name} (${role})`}
     >

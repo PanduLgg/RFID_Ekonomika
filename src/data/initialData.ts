@@ -146,7 +146,9 @@ export const initialSchedule: SchoolSchedule = {
   announcementTextEntry: "SESI MASUK PAGI: Selamat Datang di SMK EKONOMIKA DEPOK. Awali hari dengan penuh semangat dan disiplin. Harap lakukan Tap Kartu RFID pada sensor gerbang.",
   manualGateOverride: false,
   marqueeTheme: "emerald",
-  deviceSecretPin: "789012" // Default 6-digit PIN Otorisasi Perangkat Sekolah
+  nightLockEnabled: true,
+  nightLockStart: "20:00",
+  nightLockEnd: "05:00"
 };
 
 export const initialTeachers: Teacher[] = [

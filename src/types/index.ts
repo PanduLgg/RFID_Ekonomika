@@ -69,7 +69,7 @@ export type AttendanceStatus = 'TEPAT_WAKTU' | 'TERLAMBAT' | 'PULANG' | 'PULANG_
 
 export type AttendanceType = 'MASUK' | 'PULANG';
 
-export type UserRoleType = 'STUDENT' | 'TEACHER';
+export type UserRoleType = 'STUDENT' | 'TEACHER' | 'student' | 'teacher';
 
 export interface Student {
   id: string;
@@ -100,7 +100,7 @@ export interface Teacher {
 
 export interface AttendanceRecord {
   id: string;
-  userType: UserRoleType; // 'STUDENT' | 'TEACHER'
+  userType?: UserRoleType; // 'STUDENT' | 'TEACHER' | 'student' | 'teacher'
   // Student fields
   studentId?: string;
   studentName?: string;
@@ -125,6 +125,7 @@ export interface AttendanceRecord {
   workDurationMinutes?: number;
   arrivalRank?: number;
   notes?: string;
+  note?: string; // Alias for backward compatibility
   isManualOverride?: boolean;
   isEarlyCheckout?: boolean;
   earlyCheckoutReason?: string;
@@ -164,6 +165,7 @@ export interface PairedDailyAttendance {
   // Summary
   summaryStatus: string;
   notes?: string;
+  note?: string;
   isManualOverride?: boolean;
   recordIds?: string[]; // IDs of the underlying AttendanceRecord(s)
   isOrphan?: boolean; // True if no student/teacher matches this UID
@@ -230,9 +232,11 @@ export interface SchoolSchedule {
   kioskClockAccent?: KioskClockAccent; // Warna aksen jam digital Kiosk
   lateToleranceMinutes?: number; // Toleransi keterlambatan (menit)
   kioskPin?: string; // PIN Keamanan Kiosk Screen (Default: 1234)
-  deviceSecretPin?: string; // PIN Rahasia Otorisasi Perangkat 6-Digit (Default: 789012)
   academicYear?: string; // Tahun Ajaran Aktif (e.g. "2025/2026")
   isKioskLocked?: boolean; // Status gembok/kunci layar kiosk terpusat di cloud
+  nightLockEnabled?: boolean; // Mode Kunci Keamanan Malam Anti-Spam (Default: true)
+  nightLockStart?: string; // Jam Mulai Kunci Keamanan Malam (Default: "20:00")
+  nightLockEnd?: string; // Jam Buka Otomatis Pagi (Default: "05:00")
 }
 
 export type LateFollowUpStatus = 

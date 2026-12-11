@@ -10,7 +10,7 @@ import {
   Legend
 } from 'recharts';
 import { AttendanceRecord, Student } from '../types';
-import { AttendanceStorage } from '../lib/storage';
+import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
 import { formatChartDate, formatToDDMMYYYY } from '../lib/dateUtils';
 import { BarChart3, TrendingUp, Clock, Users } from 'lucide-react';
 
@@ -85,8 +85,7 @@ export const WeeklyAttendanceBarChart: React.FC<WeeklyAttendanceBarChartProps> =
 
       // Filter student attendance records for this dateKey
       const dayRecords = records.filter(r => {
-        const isStudent = r.userType === 'STUDENT' || (!r.userType && !r.teacherId);
-        return isStudent && r.dateFormatted === dateKey;
+        return isStudentAttendance(r, students) && r.dateFormatted === dateKey;
       });
 
       // Count unique students by entry status
@@ -149,21 +148,21 @@ export const WeeklyAttendanceBarChart: React.FC<WeeklyAttendanceBarChartProps> =
   }, [chartData]);
 
   return (
-    <div className={`card-container space-y-4 ${className} ${theme === 'light' ? 'bg-white border-slate-200 text-slate-900 shadow-xs' : 'bg-[#18181b] border-zinc-800 text-white'}`}>
+    <div className={`ui-card p-5 space-y-4 ${className}`}>
       {/* Header and Title */}
-      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3 ${theme === 'light' ? 'border-slate-200' : 'border-zinc-800'}`}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 border ${theme === 'light' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'}`}>
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20">
             <BarChart3 className="w-5 h-5" />
           </div>
           <div>
-            <h3 className={`text-sm sm:text-base font-bold tracking-tight flex items-center gap-2 ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
+            <h3 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
               Tren Kehadiran Siswa 7 Hari Terakhir
-              <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${theme === 'light' ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-zinc-800 text-zinc-300 border-zinc-700'}`}>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">
                 DD-MM-YYYY
               </span>
             </h3>
-            <p className={`text-xs ${theme === 'light' ? 'text-slate-500' : 'text-zinc-400'}`}>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Grafik batang bertumpuk membedakan hadir tepat waktu dan terlambat per hari
             </p>
           </div>
@@ -171,26 +170,26 @@ export const WeeklyAttendanceBarChart: React.FC<WeeklyAttendanceBarChartProps> =
 
         {/* Quick Micro Stat Chips */}
         <div className="flex items-center gap-2 flex-wrap">
-          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs border ${theme === 'light' ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
-            <TrendingUp className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-emerald-600' : 'text-emerald-400'}`} />
-            <span className={theme === 'light' ? 'text-slate-500' : 'text-zinc-400'}>Rata-rata:</span>
-            <span className={`font-mono font-bold ${theme === 'light' ? 'text-emerald-700' : 'text-emerald-300'}`}>{stats.avgPercentage}%</span>
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+            <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-slate-500 dark:text-slate-400">Rata-rata:</span>
+            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{stats.avgPercentage}%</span>
           </div>
-          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs border ${theme === 'light' ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
-            <Clock className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-amber-600' : 'text-amber-400'}`} />
-            <span className={theme === 'light' ? 'text-slate-500' : 'text-zinc-400'}>Terlambat:</span>
-            <span className={`font-mono font-bold ${theme === 'light' ? 'text-amber-700' : 'text-amber-300'}`}>{stats.totalWeeklyLate}</span>
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+            <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span className="text-slate-500 dark:text-slate-400">Terlambat:</span>
+            <span className="font-mono font-bold text-amber-700 dark:text-amber-400">{stats.totalWeeklyLate}</span>
           </div>
-          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs border ${theme === 'light' ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-zinc-900 border-zinc-800 text-zinc-300'}`}>
-            <Users className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-blue-600' : 'text-blue-400'}`} />
-            <span className={theme === 'light' ? 'text-slate-500' : 'text-zinc-400'}>Puncak:</span>
-            <span className={`font-mono font-bold ${theme === 'light' ? 'text-slate-800' : 'text-zinc-200'}`}>{stats.highestDate}</span>
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+            <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            <span className="text-slate-500 dark:text-slate-400">Puncak:</span>
+            <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{stats.highestDate}</span>
           </div>
         </div>
       </div>
 
       {/* Recharts Stacked Bar Chart */}
-      <div className={`border rounded-lg p-3 sm:p-4 ${theme === 'light' ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#18181b] border-zinc-800'}`}>
+      <div className="rounded-xl p-3 sm:p-4 bg-slate-50/50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800/80">
         <div className="h-64 sm:h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
@@ -199,22 +198,22 @@ export const WeeklyAttendanceBarChart: React.FC<WeeklyAttendanceBarChartProps> =
             >
               <CartesianGrid
                 strokeDasharray="3 3"
-                stroke={theme === 'light' ? '#e7e5e4' : '#27272a'}
-                opacity={theme === 'light' ? 0.7 : 0.6}
+                stroke={theme === 'light' ? '#E2E8F0' : '#334155'}
+                opacity={0.8}
                 vertical={false}
               />
               <XAxis
                 dataKey="displayDate"
-                stroke={theme === 'light' ? '#78716c' : '#71717a'}
+                stroke={theme === 'light' ? '#64748B' : '#94A3B8'}
                 fontSize={11}
                 tickLine={false}
-                axisLine={{ stroke: theme === 'light' ? '#e7e5e4' : '#27272a' }}
+                axisLine={{ stroke: theme === 'light' ? '#E2E8F0' : '#334155' }}
               />
               <YAxis
-                stroke={theme === 'light' ? '#78716c' : '#71717a'}
+                stroke={theme === 'light' ? '#64748B' : '#94A3B8'}
                 fontSize={11}
                 tickLine={false}
-                axisLine={{ stroke: theme === 'light' ? '#e7e5e4' : '#27272a' }}
+                axisLine={{ stroke: theme === 'light' ? '#E2E8F0' : '#334155' }}
                 allowDecimals={false}
               />
               <Tooltip
@@ -222,29 +221,29 @@ export const WeeklyAttendanceBarChart: React.FC<WeeklyAttendanceBarChartProps> =
                   if (active && payload && payload.length) {
                     const data = payload[0].payload as DailyAttendancePoint;
                     return (
-                      <div className={`${theme === 'light' ? 'bg-white/95 border-stone-200 text-stone-900 shadow-md' : 'bg-zinc-900/95 border-zinc-700 text-zinc-100 shadow-xl'} border rounded-lg p-3 text-xs space-y-1.5 min-w-[190px]`}>
-                        <div className={`font-bold border-b pb-1 flex justify-between items-center ${theme === 'light' ? 'text-stone-900 border-stone-200' : 'text-zinc-200 border-zinc-800'}`}>
+                      <div className={`${theme === 'light' ? 'bg-white border-slate-200 text-slate-900 shadow-lg' : 'bg-[#151F32] border-slate-700 text-slate-100 shadow-xl'} border rounded-xl p-3.5 text-xs space-y-2 min-w-[200px]`}>
+                        <div className="font-bold border-b border-slate-200 dark:border-slate-700 pb-1.5 flex justify-between items-center text-slate-900 dark:text-white">
                           <span>{data.fullDate}</span>
-                          <span className="font-mono text-emerald-500 font-extrabold">{data.percentage}%</span>
+                          <span className="font-mono text-emerald-600 dark:text-emerald-400 font-extrabold">{data.percentage}%</span>
                         </div>
-                        <div className="space-y-1">
-                          <div className={`flex justify-between items-center ${theme === 'light' ? 'text-stone-700' : 'text-zinc-300'}`}>
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between items-center text-slate-700 dark:text-slate-300">
                             <span className="flex items-center gap-1.5">
-                              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
                               Tepat Waktu:
                             </span>
-                            <span className="font-mono font-bold text-emerald-500">{data.onTime} siswa</span>
+                            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">{data.onTime} siswa</span>
                           </div>
-                          <div className={`flex justify-between items-center ${theme === 'light' ? 'text-stone-700' : 'text-zinc-300'}`}>
+                          <div className="flex justify-between items-center text-slate-700 dark:text-slate-300">
                             <span className="flex items-center gap-1.5">
-                              <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
                               Terlambat:
                             </span>
-                            <span className="font-mono font-bold text-amber-500">{data.late} siswa</span>
+                            <span className="font-mono font-bold text-amber-600 dark:text-amber-400">{data.late} siswa</span>
                           </div>
-                          <div className={`flex justify-between items-center border-t pt-1 ${theme === 'light' ? 'text-stone-500 border-stone-200' : 'text-zinc-400 border-zinc-800'}`}>
+                          <div className="flex justify-between items-center border-t border-slate-200 dark:border-slate-700/80 pt-1.5 text-slate-500 dark:text-slate-400">
                             <span>Total Hadir:</span>
-                            <span className={`font-mono font-bold ${theme === 'light' ? 'text-stone-900' : 'text-white'}`}>{data.totalPresent} / {data.totalStudents}</span>
+                            <span className="font-mono font-bold text-slate-900 dark:text-white">{data.totalPresent} / {data.totalStudents}</span>
                           </div>
                         </div>
                       </div>
@@ -259,7 +258,7 @@ export const WeeklyAttendanceBarChart: React.FC<WeeklyAttendanceBarChartProps> =
                 iconType="circle"
                 wrapperStyle={{ paddingBottom: '12px', fontSize: '11px' }}
                 formatter={(val) => (
-                  <span className={`${theme === 'light' ? 'text-stone-700' : 'text-zinc-300'} font-medium text-xs mr-2`}>
+                  <span className="text-slate-700 dark:text-slate-300 font-medium text-xs mr-2">
                     {val}
                   </span>
                 )}

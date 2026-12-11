@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Lock, Unlock, KeyRound, ShieldAlert, X, Check, ShieldCheck, RefreshCw } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Lock, Unlock, KeyRound, ShieldAlert, X, Check } from 'lucide-react';
 import { AttendanceStorage } from '../lib/storage';
 
 interface KioskPinModalProps {
@@ -109,7 +109,6 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
       if (pin.length < 6) {
         const nextPin = pin + val;
         setPin(nextPin);
-        // If 4 digits entered, auto-verify if matches
         if (nextPin.length >= 4 && AttendanceStorage.verifyKioskPin(nextPin)) {
           setTimeout(() => {
             onSuccess();
@@ -167,31 +166,31 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
       <div className="fixed inset-0" onClick={onClose} />
 
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        className="modal-dialog-container relative z-10 w-full max-w-sm p-5 sm:p-6 text-zinc-100 space-y-4 bg-[#18181b] border border-zinc-800 rounded-xl shadow-2xl"
+        className="relative z-10 w-full max-w-sm p-6 text-slate-900 dark:text-slate-100 space-y-4 bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl"
       >
         {/* Close Button */}
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+          className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer absolute top-4 right-4"
         >
-          <X className="w-5 h-5" />
+          <X className="w-4 h-4" />
         </button>
 
         {/* Modal Header */}
         <div className="text-center space-y-1.5 pt-1">
-          <div className="w-12 h-12 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center mx-auto shadow-inner">
+          <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6" />
           </div>
-          <h3 className="text-lg font-black text-white">{displayTitle}</h3>
-          <p className="text-xs text-zinc-400">
+          <h3 className="text-base font-bold">{displayTitle}</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {subtitle ? subtitle : isChangingPin 
               ? 'Atur PIN Keamanan baru untuk mengunci monitor Kiosk.' 
               : 'Masukkan 4-6 digit PIN untuk membuka kontrol atau keluar mode Kiosk.'}
@@ -202,17 +201,17 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
         {!isChangingPin ? (
           <form onSubmit={handleVerify} className="space-y-4">
             {/* PIN Display Boxes */}
-            <div className="bg-[#121214] border border-zinc-800 rounded-sm p-3.5 flex flex-col items-center justify-center space-y-2">
+            <div className="bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 flex flex-col items-center justify-center space-y-2">
               <div className="flex items-center gap-2">
                 {[0, 1, 2, 3].map((idx) => {
                   const hasVal = pin.length > idx;
                   return (
                     <div
                       key={idx}
-                      className={`w-9 h-11 rounded-sm border font-mono font-bold text-base flex items-center justify-center transition-all ${
+                      className={`w-9 h-11 rounded-lg border font-mono font-bold text-base flex items-center justify-center transition-all ${
                         hasVal
-                          ? 'bg-zinc-800 border-zinc-500 text-white'
-                          : 'bg-[#121214] border-zinc-800 text-zinc-600'
+                          ? 'bg-white dark:bg-slate-800 border-blue-500 text-blue-600 dark:text-blue-400 shadow-sm'
+                          : 'bg-slate-100 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-400'
                       }`}
                     >
                       {hasVal ? (showPin ? pin[idx] : '•') : ''}
@@ -221,13 +220,13 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
                 })}
               </div>
 
-              <div className="text-[11px] text-zinc-400 flex items-center gap-2">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
                 <span className="font-mono">{showPin ? `PIN: ${pin || '-'}` : 'PIN Terproteksi'}</span>
                 {pin.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setShowPin(!showPin)}
-                    className="text-[10px] text-zinc-300 hover:text-white font-semibold underline cursor-pointer"
+                    className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
                   >
                     {showPin ? 'Sembunyikan' : 'Lihat'}
                   </button>
@@ -237,8 +236,8 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
 
             {/* Error Message */}
             {errorMessage && (
-              <div className="p-2.5 rounded-sm bg-rose-950/70 border border-rose-500/50 text-rose-300 text-xs font-semibold text-center flex items-center justify-center gap-1.5">
-                <ShieldAlert className="w-4 h-4 shrink-0" />
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-semibold text-center flex items-center justify-center gap-1.5">
+                <ShieldAlert className="w-4 h-4 shrink-0 text-rose-500" />
                 <span>{errorMessage}</span>
               </div>
             )}
@@ -253,12 +252,12 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
                     key={btn}
                     type="button"
                     onClick={() => handleKeypadPress(btn)}
-                    className={`h-10 rounded-sm font-mono font-bold text-sm flex items-center justify-center transition-all cursor-pointer select-none active:scale-98 ${
+                    className={`h-10 rounded-lg font-mono font-semibold text-sm flex items-center justify-center transition-all cursor-pointer select-none active:scale-[0.98] ${
                       isClear
-                        ? 'bg-[#121214] hover:bg-zinc-800 text-rose-400 border border-zinc-800 text-xs'
+                        ? 'bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 text-xs'
                         : isBack
-                        ? 'bg-[#121214] hover:bg-zinc-800 text-amber-400 border border-zinc-800 text-xs'
-                        : 'bg-[#121214] hover:bg-zinc-800 border border-zinc-800 text-white hover:border-zinc-700'
+                        ? 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 text-xs'
+                        : 'bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
                     }`}
                   >
                     {isClear ? 'C' : isBack ? '⌫' : btn}
@@ -271,7 +270,7 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
             <div className="flex flex-col gap-2 pt-1">
               <button
                 type="submit"
-                className="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm rounded-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-10 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm"
               >
                 <Unlock className="w-4 h-4" />
                 <span>Buka Kunci Layar</span>
@@ -284,7 +283,7 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
                     setIsChangingPin(true);
                     setErrorMessage('');
                   }}
-                  className="text-xs text-zinc-400 hover:text-amber-300 text-center py-1 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="text-xs text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 text-center py-1 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>Ganti PIN Keamanan Kiosk</span>
@@ -295,8 +294,8 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
         ) : (
           /* Change PIN Mode */
           <form onSubmit={handleSaveNewPin} className="space-y-3">
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-300">
+            <div className="space-y-1">
+              <label className="ui-label">
                 PIN Lama Saat Ini:
               </label>
               <input
@@ -305,13 +304,13 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 placeholder="PIN Lama (cth: 1234)"
-                className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+                className="ui-input w-full font-mono"
                 required
               />
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-zinc-300">
+            <div className="space-y-1">
+              <label className="ui-label">
                 PIN Baru (4-6 Angka):
               </label>
               <input
@@ -320,13 +319,13 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value)}
                 placeholder="PIN Baru"
-                className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+                className="ui-input w-full font-mono"
                 required
               />
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-zinc-300">
+            <div className="space-y-1">
+              <label className="ui-label">
                 Ulangi PIN Baru:
               </label>
               <input
@@ -335,20 +334,20 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
                 value={confirmNewPin}
                 onChange={(e) => setConfirmNewPin(e.target.value)}
                 placeholder="Konfirmasi PIN Baru"
-                className="w-full bg-[#121214] border border-zinc-700 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+                className="ui-input w-full font-mono"
                 required
               />
             </div>
 
             {errorMessage && (
-              <div className="p-2 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-bold text-center">
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold text-center">
                 {errorMessage}
               </div>
             )}
 
             {successMessage && (
-              <div className="p-2 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold text-center flex items-center justify-center gap-1.5">
-                <Check className="w-4 h-4" />
+              <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold text-center flex items-center justify-center gap-1.5">
+                <Check className="w-4 h-4 text-emerald-600" />
                 <span>{successMessage}</span>
               </div>
             )}
@@ -360,13 +359,13 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
                   setIsChangingPin(false);
                   setErrorMessage('');
                 }}
-                className="flex-1 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold text-xs rounded transition-all cursor-pointer"
+                className="flex-1 h-10 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium rounded-lg transition-colors cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
-                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded shadow-md transition-all cursor-pointer"
+                className="flex-1 h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs rounded-lg shadow-sm transition-colors cursor-pointer"
               >
                 Simpan PIN
               </button>

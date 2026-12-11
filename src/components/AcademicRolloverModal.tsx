@@ -5,13 +5,11 @@ import {
   GraduationCap, 
   ArrowRight, 
   Calendar, 
-  AlertTriangle, 
   CheckCircle2, 
   X, 
   Search, 
   Users, 
   Archive, 
-  FileSpreadsheet, 
   ChevronRight, 
   Info,
   ShieldAlert
@@ -78,7 +76,6 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
   const filteredPromotions = useMemo(() => {
     if (!previewData) return [];
     return previewData.promotions.filter(item => {
-      // Type filter
       if (previewFilter === 'GRADUATED' && !item.isGraduated) return false;
       if (previewFilter === 'PROMOTED_XI' && (item.isGraduated || !item.newClass.startsWith('XI'))) return false;
       if (previewFilter === 'PROMOTED_XII' && (item.isGraduated || !item.newClass.startsWith('XII'))) return false;
@@ -141,25 +138,25 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs">
-      <div className="bg-[#18181b] border border-zinc-800 rounded-xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
+      <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100">
         
         {/* Header Modal */}
-        <div className="p-4 sm:p-5 border-b border-zinc-800 bg-[#121214] flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-zinc-800 text-zinc-300 border border-zinc-700 flex items-center justify-center shrink-0">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40 flex items-center justify-center shrink-0">
               <GraduationCap className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                <h3 className="text-base font-bold">
                   Kenaikan Kelas & Tahun Ajaran Baru
                 </h3>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-zinc-800 text-zinc-300 border border-zinc-700">
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/40 uppercase">
                   Wizard TA
                 </span>
               </div>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Otomatis rombel X → XI, XI → XII, kelulusan Kelas XII, dan pembekuan rekapitulasi.
               </p>
             </div>
@@ -169,84 +166,84 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isProcessing}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Step Progress Tracker */}
-        <div className="px-4 py-2.5 bg-[#18181b] border-b border-zinc-800 flex items-center justify-between text-xs shrink-0">
+        <div className="px-6 py-2.5 bg-slate-50/60 dark:bg-[#0B1120]/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs shrink-0">
           <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto no-scrollbar">
-            <div className={`flex items-center gap-1.5 font-bold ${step >= 1 ? 'text-zinc-200' : 'text-zinc-500'}`}>
-              <span className={`w-5 h-5 rounded-xs font-mono flex items-center justify-center text-[11px] ${step === 1 ? 'bg-zinc-700 text-white shadow-xs' : step > 1 ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-900 text-zinc-500'}`}>
+            <div className={`flex items-center gap-1.5 font-bold ${step >= 1 ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'}`}>
+              <span className={`w-5 h-5 rounded-full font-mono flex items-center justify-center text-[11px] ${step === 1 ? 'bg-blue-600 text-white' : step > 1 ? 'bg-blue-100 dark:bg-blue-950 text-blue-600' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}`}>
                 1
               </span>
               <span className="hidden sm:inline">Tahun Ajaran</span>
             </div>
-            <ChevronRight className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
 
-            <div className={`flex items-center gap-1.5 font-bold ${step >= 2 ? 'text-zinc-200' : 'text-zinc-500'}`}>
-              <span className={`w-5 h-5 rounded-xs font-mono flex items-center justify-center text-[11px] ${step === 2 ? 'bg-zinc-700 text-white shadow-xs' : step > 2 ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-900 text-zinc-500'}`}>
+            <div className={`flex items-center gap-1.5 font-bold ${step >= 2 ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'}`}>
+              <span className={`w-5 h-5 rounded-full font-mono flex items-center justify-center text-[11px] ${step === 2 ? 'bg-blue-600 text-white' : step > 2 ? 'bg-blue-100 dark:bg-blue-950 text-blue-600' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}`}>
                 2
               </span>
               <span className="hidden sm:inline">Pratinjau Kenaikan</span>
             </div>
-            <ChevronRight className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
 
-            <div className={`flex items-center gap-1.5 font-bold ${step >= 3 ? 'text-zinc-200' : 'text-zinc-500'}`}>
-              <span className={`w-5 h-5 rounded-xs font-mono flex items-center justify-center text-[11px] ${step === 3 ? 'bg-zinc-700 text-white shadow-xs' : step > 3 ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-900 text-zinc-500'}`}>
+            <div className={`flex items-center gap-1.5 font-bold ${step >= 3 ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'}`}>
+              <span className={`w-5 h-5 rounded-full font-mono flex items-center justify-center text-[11px] ${step === 3 ? 'bg-blue-600 text-white' : step > 3 ? 'bg-blue-100 dark:bg-blue-950 text-blue-600' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}`}>
                 3
               </span>
               <span className="hidden sm:inline">Konfirmasi</span>
             </div>
-            <ChevronRight className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
 
-            <div className={`flex items-center gap-1.5 font-bold ${step === 4 ? 'text-emerald-400' : 'text-zinc-500'}`}>
-              <span className={`w-5 h-5 rounded-xs font-mono flex items-center justify-center text-[11px] ${step === 4 ? 'bg-emerald-600 text-white' : 'bg-zinc-900 text-zinc-500'}`}>
+            <div className={`flex items-center gap-1.5 font-bold ${step === 4 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+              <span className={`w-5 h-5 rounded-full font-mono flex items-center justify-center text-[11px] ${step === 4 ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}`}>
                 4
               </span>
               <span className="hidden sm:inline">Selesai</span>
             </div>
           </div>
 
-          <span className="text-[11px] font-mono text-zinc-400 shrink-0">
-            TA Aktif: <strong className="text-white">{currentAcademicYear}</strong>
+          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 shrink-0">
+            TA Aktif: <strong className="text-slate-900 dark:text-white">{currentAcademicYear}</strong>
           </span>
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           
           {/* STEP 1: Input Tahun Ajaran Baru */}
           {step === 1 && (
-            <form onSubmit={handleNextStep1} className="space-y-5 max-w-xl mx-auto py-2">
-              <div className="p-4 rounded-xl bg-[#18181b] border border-zinc-800 space-y-3">
-                <div className="flex items-center gap-2 text-zinc-200 text-sm font-bold">
-                  <Calendar className="w-4 h-4 text-emerald-400" />
+            <form onSubmit={handleNextStep1} className="space-y-4 max-w-xl mx-auto py-2">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 space-y-2">
+                <div className="flex items-center gap-2 text-slate-900 dark:text-white text-sm font-bold">
+                  <Calendar className="w-4 h-4 text-blue-500" />
                   <span>Pengaturan Tahun Ajaran Baru</span>
                 </div>
-                <p className="text-xs text-zinc-300 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Menjalankan kenaikan kelas akan memperbarui tingkat kelas seluruh siswa aktif, meluluskan siswa kelas XII ke basis data Alumni, dan membekukan seluruh rekaman absensi tahun ini ke dalam Arsip Akademik.
                 </p>
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  <label className="ui-label">
                     Tahun Ajaran Berjalan Saat Ini
                   </label>
                   <input
                     type="text"
                     disabled
                     value={currentAcademicYear}
-                    className="w-full px-3 py-2 bg-[#121214] border border-zinc-800 rounded-md text-sm text-zinc-400 font-mono"
+                    className="ui-input w-full font-mono opacity-70 cursor-not-allowed"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-200 mb-1.5">
-                    Tahun Ajaran Baru yang Akan Dimulai <span className="text-rose-400">*</span>
+                  <label className="ui-label">
+                    Tahun Ajaran Baru yang Akan Dimulai <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -254,15 +251,15 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                     placeholder="Contoh: 2026/2027"
                     value={nextAcademicYearInput}
                     onChange={(e) => setNextAcademicYearInput(e.target.value)}
-                    className="input-control-sharp w-full font-mono text-sm"
+                    className="ui-input w-full font-mono"
                   />
-                  <p className="text-[11px] text-zinc-400 mt-1">
-                    Gunakan format <code className="text-zinc-300 font-mono">YYYY/YYYY</code> (misal: 2026/2027).
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Gunakan format <code className="font-mono font-bold">YYYY/YYYY</code> (misal: 2026/2027).
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-200 mb-1.5">
+                  <label className="ui-label">
                     Catatan Tambahan untuk Arsip Tahunan (Opsional)
                   </label>
                   <textarea
@@ -270,22 +267,22 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                     placeholder="Contoh: Evaluasi tahunan dan kelulusan Angkatan ke-15 SMK Ekonomika Depok."
                     value={customNotes}
                     onChange={(e) => setCustomNotes(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#121214] border border-zinc-700 rounded-lg text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
+                    className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 text-slate-900 dark:text-slate-100 text-xs placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
                   />
                 </div>
               </div>
 
-              <div className="pt-4 flex items-center justify-between">
+              <div className="pt-4 flex items-center justify-between border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="btn-secondary-sharp text-xs"
+                  className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="btn-primary-sharp text-xs flex items-center gap-2"
+                  className="h-10 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <span>Lanjut ke Pratinjau Kenaikan</span>
                   <ArrowRight className="w-4 h-4" />
@@ -298,49 +295,49 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
           {step === 2 && previewData && (
             <div className="space-y-4">
               {/* Stat Summary Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="p-3 rounded-xl bg-[#18181b] border border-zinc-800">
-                  <div className="flex items-center justify-between text-zinc-400 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold">
                     <span>Naik ke Kelas XI</span>
-                    <Users className="w-3.5 h-3.5 text-zinc-300" />
+                    <Users className="w-4 h-4 text-blue-500" />
                   </div>
-                  <div className="text-xl font-bold font-mono text-zinc-100 mt-1">
+                  <div className="text-xl font-bold font-mono text-slate-900 dark:text-white mt-1">
                     {previewData.toPromoteXI}
                   </div>
-                  <div className="text-[10px] text-zinc-400">Dari Kelas X</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Dari Kelas X</div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#18181b] border border-zinc-800">
-                  <div className="flex items-center justify-between text-zinc-400 text-xs">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold">
                     <span>Naik ke Kelas XII</span>
-                    <Users className="w-3.5 h-3.5 text-zinc-300" />
+                    <Users className="w-4 h-4 text-indigo-500" />
                   </div>
-                  <div className="text-xl font-bold font-mono text-zinc-100 mt-1">
+                  <div className="text-xl font-bold font-mono text-slate-900 dark:text-white mt-1">
                     {previewData.toPromoteXII}
                   </div>
-                  <div className="text-[10px] text-zinc-400">Dari Kelas XI</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Dari Kelas XI</div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#18181b] border border-zinc-800">
-                  <div className="flex items-center justify-between text-zinc-400 text-xs">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold">
                     <span>Lulus ke Alumni</span>
-                    <GraduationCap className="w-3.5 h-3.5 text-amber-400" />
+                    <GraduationCap className="w-4 h-4 text-amber-500" />
                   </div>
-                  <div className="text-xl font-bold font-mono text-amber-300 mt-1">
+                  <div className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-1">
                     {previewData.toGraduate}
                   </div>
-                  <div className="text-[10px] text-zinc-400">Dari Kelas XII</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Dari Kelas XII</div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#18181b] border border-zinc-800">
-                  <div className="flex items-center justify-between text-zinc-400 text-xs">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold">
                     <span>Rekap Absensi Dibekukan</span>
-                    <Archive className="w-3.5 h-3.5 text-emerald-400" />
+                    <Archive className="w-4 h-4 text-emerald-500" />
                   </div>
-                  <div className="text-xl font-bold font-mono text-emerald-300 mt-1">
+                  <div className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
                     {previewData.totalRecordsToArchive}
                   </div>
-                  <div className="text-[10px] text-zinc-400">Rekaman 1 Tahun</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Rekaman 1 Tahun</div>
                 </div>
               </div>
 
@@ -350,10 +347,10 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setPreviewFilter('ALL')}
-                    className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`h-8 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                       previewFilter === 'ALL'
-                        ? 'bg-zinc-700 text-white shadow-xs'
-                        : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
                     }`}
                   >
                     Semua ({previewData.promotions.length})
@@ -361,10 +358,10 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setPreviewFilter('PROMOTED_XI')}
-                    className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`h-8 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                       previewFilter === 'PROMOTED_XI'
-                        ? 'bg-zinc-700 text-white shadow-xs'
-                        : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
                     }`}
                   >
                     Naik ke XI ({previewData.toPromoteXI})
@@ -372,10 +369,10 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setPreviewFilter('PROMOTED_XII')}
-                    className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`h-8 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                       previewFilter === 'PROMOTED_XII'
-                        ? 'bg-zinc-700 text-white shadow-xs'
-                        : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
                     }`}
                   >
                     Naik ke XII ({previewData.toPromoteXII})
@@ -383,10 +380,10 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setPreviewFilter('GRADUATED')}
-                    className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`h-8 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                       previewFilter === 'GRADUATED'
                         ? 'bg-amber-600 text-white shadow-xs'
-                        : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
                     }`}
                   >
                     Lulus XII ({previewData.toGraduate})
@@ -394,60 +391,60 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                 </div>
 
                 <div className="relative min-w-[200px]">
-                  <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder="Cari siswa atau rombel..."
                     value={previewSearch}
                     onChange={(e) => setPreviewSearch(e.target.value)}
-                    className="w-full pl-8 pr-3 py-1.5 bg-[#121214] border border-zinc-700 rounded-lg text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
+                    className="h-8 w-full pl-8 pr-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
                   />
                 </div>
               </div>
 
               {/* Table Pratinjau Kenaikan */}
-              <div className="border border-zinc-800 rounded-xl overflow-hidden bg-[#121214] max-h-72 overflow-y-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-zinc-900 text-zinc-300 border-b border-zinc-800 sticky top-0 z-10">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden max-h-72 overflow-y-auto">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10">
                     <tr>
-                      <th className="py-2 px-3 text-center w-12">No</th>
-                      <th className="py-2 px-3">NISN</th>
-                      <th className="py-2 px-3">Nama Lengkap Siswa</th>
-                      <th className="py-2 px-3">Kelas Lama</th>
-                      <th className="py-2 px-3 text-center">Aksi / Status</th>
-                      <th className="py-2 px-3">Kelas Baru (TA {nextAcademicYearInput})</th>
+                      <th className="py-2.5 px-3 text-center w-12">No</th>
+                      <th className="py-2.5 px-3">NISN</th>
+                      <th className="py-2.5 px-3">Nama Lengkap Siswa</th>
+                      <th className="py-2.5 px-3">Kelas Lama</th>
+                      <th className="py-2.5 px-3 text-center">Aksi / Status</th>
+                      <th className="py-2.5 px-3">Kelas Baru (TA {nextAcademicYearInput})</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-800/60 text-zinc-200 font-sans">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-[#151F32]">
                     {filteredPromotions.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-zinc-500">
+                        <td colSpan={6} className="py-8 text-center text-slate-500">
                           Tidak ada siswa yang sesuai filter pratinjau.
                         </td>
                       </tr>
                     ) : (
                       filteredPromotions.map((item, idx) => (
-                        <tr key={item.student.id} className="hover:bg-zinc-800/40 transition-colors">
-                          <td className="py-2 px-3 text-center font-mono text-zinc-400">{idx + 1}</td>
-                          <td className="py-2 px-3 font-mono text-zinc-400">{item.student.nisn}</td>
-                          <td className="py-2 px-3 font-semibold text-white">{item.student.name}</td>
-                          <td className="py-2 px-3 text-zinc-300 font-mono">{item.oldClass}</td>
+                        <tr key={item.student.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                          <td className="py-2 px-3 text-center font-mono text-slate-500">{idx + 1}</td>
+                          <td className="py-2 px-3 font-mono text-slate-500">{item.student.nisn}</td>
+                          <td className="py-2 px-3 font-bold text-slate-900 dark:text-white">{item.student.name}</td>
+                          <td className="py-2 px-3 text-slate-700 dark:text-slate-300 font-mono">{item.oldClass}</td>
                           <td className="py-2 px-3 text-center">
                             {item.isGraduated ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/40">
                                 Lulus ke Alumni
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
                                 Naik Kelas
                               </span>
                             )}
                           </td>
                           <td className="py-2 px-3 font-bold font-mono">
                             {item.isGraduated ? (
-                              <span className="text-amber-400">ALUMNI ({item.oldClass})</span>
+                              <span className="text-amber-600 dark:text-amber-400">ALUMNI ({item.oldClass})</span>
                             ) : (
-                              <span className="text-zinc-200">{item.newClass}</span>
+                              <span className="text-blue-600 dark:text-blue-400">{item.newClass}</span>
                             )}
                           </td>
                         </tr>
@@ -458,18 +455,18 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
               </div>
 
               {/* Navigation buttons */}
-              <div className="pt-2 flex items-center justify-between">
+              <div className="pt-2 flex items-center justify-between border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="btn-secondary-sharp text-xs"
+                  className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors cursor-pointer"
                 >
                   Kembali
                 </button>
                 <button
                   type="button"
                   onClick={() => setStep(3)}
-                  className="btn-primary-sharp text-xs flex items-center gap-2"
+                  className="h-10 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <span>Lanjut ke Konfirmasi Eksekusi</span>
                   <ArrowRight className="w-4 h-4" />
@@ -481,15 +478,15 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
           {/* STEP 3: Konfirmasi Final & Eksekusi */}
           {step === 3 && previewData && (
             <div className="space-y-4 max-w-xl mx-auto py-2">
-              <div className="p-4 rounded-xl bg-amber-950/40 border border-amber-600/40 space-y-2">
-                <div className="flex items-center gap-2 text-amber-400 text-sm font-bold">
-                  <ShieldAlert className="w-5 h-5" />
+              <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 space-y-2">
+                <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 text-sm font-bold">
+                  <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400" />
                   <span>Konfirmasi Tindakan Tingkat Lanjut</span>
                 </div>
-                <p className="text-xs text-amber-200/90 leading-relaxed">
+                <p className="text-xs text-amber-900/80 dark:text-amber-200/90 leading-relaxed">
                   Harap periksa kembali detail di bawah ini sebelum mengeksekusi. Perubahan ini akan langsung disimpan permanen ke basis data lokal dan Cloud Firestore:
                 </p>
-                <ul className="text-xs text-amber-300/80 space-y-1 list-disc list-inside pt-1">
+                <ul className="text-xs text-amber-800 dark:text-amber-300/80 space-y-1 list-disc list-inside pt-1">
                   <li><strong>{previewData.toPromoteXI + previewData.toPromoteXII} Siswa Aktif</strong> dinaikkan kelasnya (X → XI, XI → XII).</li>
                   <li><strong>{previewData.toGraduate} Siswa Kelas XII</strong> dipindahkan ke data <em>Alumni Sekolah</em>.</li>
                   <li><strong>{previewData.totalRecordsToArchive} Catatan Presensi</strong> dibekukan ke arsip 1 tahun ajaran {currentAcademicYear}.</li>
@@ -498,26 +495,26 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                 </ul>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#18181b] border border-zinc-800">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800">
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={confirmCheckbox}
                     onChange={(e) => setConfirmCheckbox(e.target.checked)}
-                    className="mt-0.5 rounded border-zinc-700 text-emerald-500 focus:ring-emerald-500 w-4 h-4"
+                    className="ui-checkbox mt-0.5"
                   />
-                  <span className="text-xs text-zinc-200 leading-relaxed select-none">
+                  <span className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed select-none">
                     Saya mengonfirmasi bahwa seluruh evaluasi akhir tahun ajaran <strong>{currentAcademicYear}</strong> telah selesai dan menyetujui pelaksanaan kenaikan kelas serta pembekuan arsip untuk tahun ajaran baru <strong>{nextAcademicYearInput}</strong>.
                   </span>
                 </label>
               </div>
 
-              <div className="pt-3 flex items-center justify-between">
+              <div className="pt-3 flex items-center justify-between border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setStep(2)}
                   disabled={isProcessing}
-                  className="btn-secondary-sharp text-xs"
+                  className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors cursor-pointer"
                 >
                   Kembali ke Pratinjau
                 </button>
@@ -525,7 +522,7 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                   type="button"
                   onClick={handleExecuteRollover}
                   disabled={!confirmCheckbox || isProcessing}
-                  className={`btn-primary-sharp text-xs flex items-center gap-2 ${
+                  className={`h-10 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm flex items-center gap-2 transition-colors cursor-pointer ${
                     !confirmCheckbox || isProcessing ? 'opacity-50 cursor-not-allowed' : ''
                   }`}
                 >
@@ -547,44 +544,44 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
 
           {/* STEP 4: Sukses & Navigasi Langkah Selanjutnya */}
           {step === 4 && rolloverResult && (
-            <div className="text-center py-6 space-y-5 max-w-lg mx-auto">
-              <div className="w-14 h-14 rounded-lg bg-zinc-800 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto">
+            <div className="text-center py-6 space-y-4 max-w-lg mx-auto">
+              <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
 
               <div className="space-y-1">
-                <h4 className="text-lg font-bold text-white">
+                <h4 className="text-lg font-bold text-slate-900 dark:text-white">
                   Tahun Ajaran Baru Berhasil Dimulai!
                 </h4>
-                <p className="text-xs text-emerald-300 font-mono">
+                <p className="text-xs text-emerald-600 dark:text-emerald-400 font-mono font-semibold">
                   Tahun Ajaran Aktif: {nextAcademicYearInput}
                 </p>
-                <p className="text-xs text-zinc-400 pt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 pt-1">
                   {rolloverResult.message}
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 text-center p-3 rounded-xl bg-[#18181b] border border-zinc-800">
+              <div className="grid grid-cols-3 gap-2.5 text-center p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800">
                 <div>
-                  <div className="text-lg font-bold font-mono text-zinc-200">{rolloverResult.promotedCount}</div>
-                  <div className="text-[10px] text-zinc-400">Siswa Naik Kelas</div>
+                  <div className="text-lg font-bold font-mono text-slate-900 dark:text-white">{rolloverResult.promotedCount}</div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Siswa Naik Kelas</div>
                 </div>
                 <div>
-                  <div className="text-lg font-bold font-mono text-amber-400">{rolloverResult.graduatedCount}</div>
-                  <div className="text-[10px] text-zinc-400">Siswa Lulus (Alumni)</div>
+                  <div className="text-lg font-bold font-mono text-amber-600 dark:text-amber-400">{rolloverResult.graduatedCount}</div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Siswa Lulus (Alumni)</div>
                 </div>
                 <div>
-                  <div className="text-lg font-bold font-mono text-emerald-400">{rolloverResult.archivedCount}</div>
-                  <div className="text-[10px] text-zinc-400">Presensi Diarsip</div>
+                  <div className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">{rolloverResult.archivedCount}</div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Presensi Diarsip</div>
                 </div>
               </div>
 
-              <div className="p-3 bg-zinc-800/60 rounded-xl border border-zinc-700/60 text-left text-xs text-zinc-300 space-y-1">
-                <div className="font-bold text-zinc-200 flex items-center gap-1.5">
-                  <Info className="w-3.5 h-3.5 text-amber-400" />
+              <div className="p-3.5 bg-slate-50 dark:bg-[#0B1120] rounded-xl border border-slate-200 dark:border-slate-800 text-left text-xs space-y-1">
+                <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Info className="w-3.5 h-3.5 text-blue-500" />
                   <span>Langkah Selanjutnya:</span>
                 </div>
-                <p className="text-[11px] text-zinc-400">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Siswa kelas X baru sekarang dapat dimasukkan atau diimpor melalui menu <strong>Data Siswa</strong>. Seluruh siswa yang naik kelas tetap dapat memindai kartu RFID dengan rombel baru mereka.
                 </p>
               </div>
@@ -597,7 +594,7 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                       onClose();
                       onNavigateToStudents();
                     }}
-                    className="btn-primary-sharp text-xs w-full sm:w-auto"
+                    className="h-10 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer w-full sm:w-auto"
                   >
                     <Users className="w-3.5 h-3.5" />
                     <span>Input Siswa Baru (Kelas X)</span>
@@ -611,9 +608,9 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                       onClose();
                       onNavigateToAlumni();
                     }}
-                    className="btn-secondary-sharp text-xs w-full sm:w-auto"
+                    className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer w-full sm:w-auto"
                   >
-                    <GraduationCap className="w-3.5 h-3.5 text-amber-400" />
+                    <GraduationCap className="w-3.5 h-3.5 text-amber-500" />
                     <span>Lihat Data Alumni & Arsip</span>
                   </button>
                 )}
@@ -621,7 +618,7 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg text-xs font-semibold w-full sm:w-auto transition-colors cursor-pointer"
+                  className="h-10 px-4 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-xs font-medium transition-colors cursor-pointer w-full sm:w-auto"
                 >
                   Selesai & Tutup
                 </button>

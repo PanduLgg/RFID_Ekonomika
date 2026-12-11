@@ -6,14 +6,10 @@ import {
   X, 
   UserX,
   Trash2,
-  ShieldAlert,
-  ClipboardList,
-  CheckCircle2,
-  AlertTriangle
+  Clock
 } from 'lucide-react';
 import { StudentLateRankItem, SchoolSchedule } from '../types';
 import { AttendanceStorage } from '../lib/storage';
-import { LateFollowUpModal, STATUS_LABELS } from './LateFollowUpModal';
 import { formatToDDMMYYYY } from '../lib/dateUtils';
 import { executePrintHtml } from '../lib/exportUtils';
 
@@ -29,8 +25,7 @@ const MONTH_NAMES = [
 ];
 
 export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
-  schedule,
-  standalone = false
+  schedule
 }) => {
   const [syncVersion, setSyncVersion] = useState<number>(0);
   const [period, setPeriod] = useState<'today' | 'this_week' | 'this_month' | 'this_semester' | 'all_time' | 'custom'>('this_month');
@@ -44,9 +39,6 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
   const [customEndDate, setCustomEndDate] = useState<string>(
     new Date().toISOString().split('T')[0]
   );
-
-  // Follow-up modal state
-  const [selectedFollowUpItem, setSelectedFollowUpItem] = useState<StudentLateRankItem | null>(null);
 
   // Subscribe to realtime changes
   useEffect(() => {
@@ -319,22 +311,27 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
   };
 
   return (
-    <div className="space-y-5 w-full">
+    <div className="space-y-5 w-full max-w-full overflow-x-hidden">
       
-      {/* Top Header Card */}
-      <div className="card-container p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
-              Peringkat Siswa Sering Terlambat
-            </h2>
-            <span className="px-2 py-0.5 bg-rose-500/10 text-rose-400 border border-rose-500/20 font-semibold text-[11px] rounded">
-              Khusus Siswa
-            </span>
+      {/* Top Header Card (Unboxed on canvas) */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center justify-center shrink-0">
+            <Clock className="w-5 h-5" />
           </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Akumulasi frekuensi dan durasi keterlambatan siswa untuk evaluasi bimbingan konseling dan wali kelas.
-          </p>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                Peringkat Siswa Sering Terlambat
+              </h1>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                Khusus Siswa
+              </span>
+            </div>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              Akumulasi frekuensi dan durasi keterlambatan siswa untuk evaluasi bimbingan konseling dan wali kelas.
+            </p>
+          </div>
         </div>
 
         {/* Export, Print & Reset Actions */}
@@ -342,26 +339,26 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
           <button
             type="button"
             onClick={handleClearAllAttendance}
-            className="px-3.5 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center gap-2 transition-colors cursor-pointer"
             title="Hapus Semua Riwayat Keterlambatan / Log Presensi (Reset ke 0)"
           >
-            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+            <Trash2 className="w-4 h-4 text-rose-500" />
             <span>Reset Data Terlambat</span>
           </button>
           <button
             type="button"
             onClick={handleExportCSV}
-            className="px-3.5 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 rounded text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
             title="Download Rekap Keterlambatan Siswa ke File CSV / Excel"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <span>Ekspor CSV</span>
           </button>
 
           <button
             type="button"
             onClick={handlePrintLateReport}
-            className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
             title="Cetak Rekap Siswa Terlambat untuk Guru Piket / BK"
           >
             <Printer className="w-4 h-4" />
@@ -370,44 +367,44 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
         </div>
       </div>
 
-      {/* Summary KPI Cards (Clean & Refined) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="card-container-compact">
-          <span className="text-[11px] font-medium text-slate-400 block">Total Siswa Terlambat</span>
-          <div className="text-xl font-bold font-mono tabular-nums text-white mt-1">{summaryStats.totalLateStudents} <span className="text-xs text-slate-400 font-normal">Siswa</span></div>
-          <span className="text-[10px] text-slate-500 font-mono tabular-nums">{summaryStats.totalOccurrences} total kejadian</span>
+      {/* Summary KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="ui-card p-5">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">Total Siswa Terlambat</span>
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1">{summaryStats.totalLateStudents} <span className="text-xs text-slate-400 font-normal">Siswa</span></div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-1 block">{summaryStats.totalOccurrences} total kejadian</span>
         </div>
 
-        <div className="card-container-compact">
-          <span className="text-[11px] font-medium text-rose-300 block">Status Kritis (≥ 5x)</span>
-          <div className="text-xl font-bold font-mono tabular-nums text-rose-400 mt-1">{summaryStats.criticalCount} <span className="text-xs text-rose-300 font-normal">Siswa</span></div>
-          <span className="text-[10px] text-slate-500">Perlu panggilan ortu / BK</span>
+        <div className="ui-card p-5">
+          <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wider block">Status Kritis (≥ 5x)</span>
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-1">{summaryStats.criticalCount} <span className="text-xs text-rose-400 font-normal">Siswa</span></div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Perlu panggilan ortu / BK</span>
         </div>
 
-        <div className="card-container-compact">
-          <span className="text-[11px] font-medium text-amber-300 block">Status Peringatan (3-4x)</span>
-          <div className="text-xl font-bold font-mono tabular-nums text-amber-400 mt-1">{summaryStats.warningCount} <span className="text-xs text-amber-300 font-normal">Siswa</span></div>
-          <span className="text-[10px] text-slate-500">Bimbingan Wali Kelas</span>
+        <div className="ui-card p-5">
+          <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider block">Status Peringatan (3-4x)</span>
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1">{summaryStats.warningCount} <span className="text-xs text-amber-400 font-normal">Siswa</span></div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Bimbingan Wali Kelas</span>
         </div>
 
-        <div className="card-container-compact">
-          <span className="text-[11px] font-medium text-slate-300 block">Akumulasi Menit</span>
-          <div className="text-xl font-bold font-mono tabular-nums text-slate-100 mt-1">+{summaryStats.totalMinutes} <span className="text-xs text-slate-400 font-normal">Mnt</span></div>
-          <span className="text-[10px] text-slate-500 font-mono tabular-nums">Rata-rata: {summaryStats.avgMinutesPerLate} m/kejadian</span>
+        <div className="ui-card p-5">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">Akumulasi Menit</span>
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-1">+{summaryStats.totalMinutes} <span className="text-xs text-slate-400 font-normal">Mnt</span></div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-1 block">Rata-rata: {summaryStats.avgMinutesPerLate} m/kejadian</span>
         </div>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="card-container space-y-4">
+      <div className="ui-card p-4 space-y-4">
         
         {/* Row 1: Period Selection */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3.5">
-          <div className="flex items-center gap-1.5 bg-[#121214] p-1 rounded border border-zinc-700 text-xs font-semibold">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3.5">
+          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700/60 text-xs font-semibold">
             <button
               type="button"
               onClick={() => setPeriod('today')}
-              className={`px-3 py-1.5 rounded transition-colors cursor-pointer ${
-                period === 'today' ? 'bg-rose-600 text-white font-bold' : 'text-zinc-400 hover:text-zinc-200'
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                period === 'today' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Hari Ini
@@ -415,8 +412,8 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
             <button
               type="button"
               onClick={() => setPeriod('this_week')}
-              className={`px-3 py-1.5 rounded transition-colors cursor-pointer ${
-                period === 'this_week' ? 'bg-rose-600 text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                period === 'this_week' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Minggu Ini
@@ -424,8 +421,8 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
             <button
               type="button"
               onClick={() => setPeriod('this_month')}
-              className={`px-3 py-1.5 rounded transition-colors cursor-pointer ${
-                period === 'this_month' ? 'bg-rose-600 text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                period === 'this_month' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Bulan Ini
@@ -433,8 +430,8 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
             <button
               type="button"
               onClick={() => setPeriod('this_semester')}
-              className={`px-3 py-1.5 rounded transition-colors cursor-pointer ${
-                period === 'this_semester' ? 'bg-rose-600 text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                period === 'this_semester' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Semester Ini
@@ -442,8 +439,8 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
             <button
               type="button"
               onClick={() => setPeriod('all_time')}
-              className={`px-3 py-1.5 rounded transition-colors cursor-pointer ${
-                period === 'all_time' ? 'bg-rose-600 text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                period === 'all_time' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Semua Waktu
@@ -451,36 +448,36 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
             <button
               type="button"
               onClick={() => setPeriod('custom')}
-              className={`px-3 py-1.5 rounded transition-colors cursor-pointer ${
-                period === 'custom' ? 'bg-rose-600 text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                period === 'custom' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Kustom
             </button>
           </div>
 
-          <div className="text-xs text-zinc-300 font-medium bg-zinc-900 px-3 py-1.5 rounded-lg border border-zinc-700/80">
-            <span className="text-zinc-400">Periode: </span>
-            <span className="font-semibold text-white">{periodLabel}</span>
+          <div className="text-xs text-slate-600 dark:text-slate-300 font-medium bg-slate-50 dark:bg-slate-900/40 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800">
+            <span className="text-slate-400">Periode: </span>
+            <span className="font-semibold text-slate-900 dark:text-white">{periodLabel}</span>
           </div>
         </div>
 
         {/* Row 2: Custom Dates (if custom) */}
         {period === 'custom' && (
-          <div className="flex items-center gap-3 flex-wrap bg-zinc-900 p-3 rounded-lg border border-zinc-700/80 text-xs">
-            <span className="font-medium text-zinc-400">Rentang Tanggal:</span>
+          <div className="flex items-center gap-3 flex-wrap bg-slate-50 dark:bg-slate-900/40 p-3 rounded-lg border border-slate-200 dark:border-slate-700/80 text-xs">
+            <span className="font-medium text-slate-500 dark:text-slate-400">Rentang Tanggal:</span>
             <input
               type="date"
               value={customStartDate}
               onChange={(e) => setCustomStartDate(e.target.value)}
-              className="bg-zinc-950 border border-zinc-700 rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-rose-500"
+              className="ui-input h-9 text-xs"
             />
-            <span className="text-zinc-500">s/d</span>
+            <span className="text-slate-400">s/d</span>
             <input
               type="date"
               value={customEndDate}
               onChange={(e) => setCustomEndDate(e.target.value)}
-              className="bg-zinc-950 border border-zinc-700 rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-rose-500"
+              className="ui-input h-9 text-xs"
             />
           </div>
         )}
@@ -489,11 +486,11 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           {/* Class Filter */}
           <div>
-            <label className="block text-[11px] font-medium text-zinc-400 mb-1">Pilih Kelas / Rombel:</label>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Pilih Kelas:</label>
             <select
               value={selectedClass}
               onChange={(e) => setSelectedClass(e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500 cursor-pointer"
+              className="ui-input w-full h-10 text-xs px-3 cursor-pointer"
             >
               <option value="ALL">Semua Kelas ({availableClasses.length} Rombel)</option>
               {availableClasses.map(c => (
@@ -504,11 +501,11 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
 
           {/* Urgency Filter */}
           <div>
-            <label className="block text-[11px] font-medium text-zinc-400 mb-1">Status Keterlambatan:</label>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Tingkat Keterlambatan:</label>
             <select
               value={severityFilter}
               onChange={(e) => setSeverityFilter(e.target.value as any)}
-              className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500 cursor-pointer"
+              className="ui-input w-full h-10 text-xs px-3 cursor-pointer"
             >
               <option value="ALL">Semua Tingkat ({rankingData.length} Siswa)</option>
               <option value="CRITICAL">Kritis (≥ 5x Terlambat)</option>
@@ -519,11 +516,11 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
 
           {/* Follow Up Status Filter */}
           <div>
-            <label className="block text-[11px] font-medium text-zinc-400 mb-1">Status Tindak Lanjut:</label>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Status Tindak Lanjut:</label>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500 cursor-pointer"
+              className="ui-input w-full h-10 text-xs px-3 cursor-pointer"
             >
               <option value="ALL">Semua Status Tindak Lanjut</option>
               <option value="BELUM_DITINDAK">Belum Ditindak</option>
@@ -539,21 +536,21 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
 
           {/* Search Bar */}
           <div>
-            <label className="block text-[11px] font-medium text-zinc-400 mb-1">Cari Nama / NISN:</label>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Cari Nama / NISN:</label>
             <div className="relative">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Ketik nama / NISN..."
-                className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
+                className="ui-input w-full pl-10 pr-3 h-10 text-xs"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -565,144 +562,146 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
       </div>
 
       {/* Table Leaderboard Siswa Terlambat */}
-      <div className="table-container-sharp overflow-x-auto">
-        <table className="w-full text-left text-xs text-zinc-300">
-          <thead className="bg-zinc-900 text-zinc-400 uppercase font-semibold text-[11px] border-b border-zinc-800">
-            <tr>
-              <th className="py-3 px-4 text-center w-16">Peringkat</th>
-              <th className="py-3 px-4">Nama Siswa</th>
-              <th className="py-3 px-4">Kelas</th>
-              <th className="py-3 px-4 text-center">Frekuensi</th>
-              <th className="py-3 px-4 text-center">Total Menit</th>
-              <th className="py-3 px-4 text-center">Rata-Rata</th>
-              <th className="py-3 px-4">Terakhir Terlambat</th>
-              <th className="py-3 px-4">Status Tindak Lanjut</th>
-              <th className="py-3 px-4 text-center w-24">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-800/80">
-            {filteredList.length === 0 ? (
+      <div className="ui-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-semibold text-[11px] border-b border-slate-200 dark:border-slate-800">
               <tr>
-                <td colSpan={9} className="py-12 text-center text-slate-500">
-                  <div className="flex flex-col items-center justify-center gap-1.5">
-                    <UserX className="w-6 h-6 text-slate-600" />
-                    <span>Tidak ada catatan siswa terlambat pada filter dan periode ini.</span>
-                  </div>
-                </td>
+                <th className="py-3 px-4 text-center w-16">Peringkat</th>
+                <th className="py-3 px-4">Nama Siswa</th>
+                <th className="py-3 px-4">Kelas</th>
+                <th className="py-3 px-4 text-center">Frekuensi</th>
+                <th className="py-3 px-4 text-center">Total Menit</th>
+                <th className="py-3 px-4 text-center">Rata-Rata</th>
+                <th className="py-3 px-4">Terakhir Terlambat</th>
+                <th className="py-3 px-4">Status Tindak Lanjut</th>
+                <th className="py-3 px-4 text-center w-24">Aksi</th>
               </tr>
-            ) : (
-              filteredList.map((item, idx) => {
-                const isCritical = item.severity === 'CRITICAL';
-                const isWarning = item.severity === 'WARNING';
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
+              {filteredList.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <UserX className="w-6 h-6 text-slate-400" />
+                      <span>Tidak ada catatan siswa terlambat pada filter dan periode ini.</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredList.map((item, idx) => {
+                  const isCritical = item.severity === 'CRITICAL';
+                  const isWarning = item.severity === 'WARNING';
 
-                return (
-                  <tr 
-                    key={item.studentId}
-                    className={`hover:bg-zinc-800/50 transition-colors ${
-                      idx === 0 ? 'bg-rose-500/5' : ''
-                    }`}
-                  >
-                    {/* Rank */}
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <span className={`inline-flex items-center justify-center w-6 h-6 rounded-md font-bold text-xs ${
-                        idx === 0 ? 'bg-rose-500 text-white font-black' :
-                        idx === 1 ? 'bg-zinc-700 text-zinc-200' :
-                        idx === 2 ? 'bg-zinc-800 text-zinc-300 border border-zinc-700' :
-                        'text-zinc-400'
-                      }`}>
-                        #{idx + 1}
-                      </span>
-                    </td>
+                  return (
+                    <tr 
+                      key={item.studentId}
+                      className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
+                        idx === 0 ? 'bg-rose-500/5' : ''
+                      }`}
+                    >
+                      {/* Rank */}
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <span className={`inline-flex items-center justify-center w-6 h-6 rounded-lg font-bold text-xs ${
+                          idx === 0 ? 'bg-rose-600 text-white font-black' :
+                          idx === 1 ? 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200' :
+                          idx === 2 ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/50' :
+                          'text-slate-400'
+                        }`}>
+                          #{idx + 1}
+                        </span>
+                      </td>
 
-                    {/* Student Name */}
-                    <td className="py-3 px-4 font-semibold text-white whitespace-nowrap">
-                      <div>{item.studentName}</div>
-                      <span className="block text-[11px] text-zinc-400 font-mono">
-                        {item.nis ? `NIS: ${item.nis} · ` : ''}NISN: {item.nisn || '-'}
-                      </span>
-                    </td>
+                      {/* Student Name */}
+                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                        <div>{item.studentName}</div>
+                        <span className="block text-[11px] text-slate-400 font-mono">
+                          {item.nis ? `NIS: ${item.nis} · ` : ''}NISN: {item.nisn || '-'}
+                        </span>
+                      </td>
 
-                    {/* Class */}
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="px-2 py-0.5 bg-zinc-800 border border-zinc-700 rounded text-[11px] text-zinc-300 font-medium">
-                        {item.studentClass}
-                      </span>
-                    </td>
+                      {/* Class */}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-xs text-slate-700 dark:text-slate-300 font-medium">
+                          {item.studentClass}
+                        </span>
+                      </td>
 
-                    {/* Late Count */}
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <span className={`inline-block px-2.5 py-0.5 rounded-md font-semibold text-xs ${
-                        isCritical 
-                          ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
-                          : isWarning
-                          ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                          : 'bg-zinc-800 text-zinc-300 border border-zinc-700'
-                      }`}>
-                        {item.lateCount}x
-                      </span>
-                    </td>
+                      {/* Late Count */}
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full font-semibold text-xs ${
+                          isCritical 
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30'
+                            : isWarning
+                            ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                        }`}>
+                          {item.lateCount}x
+                        </span>
+                      </td>
 
-                    {/* Total Late Minutes */}
-                    <td className="py-3 px-4 text-center font-mono font-bold text-amber-300 text-xs whitespace-nowrap">
-                      +{item.totalLateMinutes} m
-                    </td>
+                      {/* Total Late Minutes */}
+                      <td className="py-3 px-4 text-center font-mono font-bold text-amber-600 dark:text-amber-400 text-xs whitespace-nowrap">
+                        +{item.totalLateMinutes} m
+                      </td>
 
-                    {/* Avg Late Minutes */}
-                    <td className="py-3 px-4 text-center font-mono text-zinc-300 text-xs whitespace-nowrap">
-                      ~{item.avgLateMinutes} m
-                    </td>
+                      {/* Avg Late Minutes */}
+                      <td className="py-3 px-4 text-center font-mono text-slate-600 dark:text-slate-300 text-xs whitespace-nowrap">
+                        ~{item.avgLateMinutes} m
+                      </td>
 
-                    {/* Latest Late Date */}
-                    <td className="py-3 px-4 whitespace-nowrap text-zinc-300 text-[11px]">
-                      <div>{formatToDDMMYYYY(item.latestLateDate)}</div>
-                      <div className="text-[10px] text-zinc-500 font-mono">Pkl {item.latestLateTime} WIB</div>
-                    </td>
+                      {/* Latest Late Date */}
+                      <td className="py-3 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300 text-[11px]">
+                        <div>{formatToDDMMYYYY(item.latestLateDate)}</div>
+                        <div className="text-[10px] text-slate-400 font-mono">Pkl {item.latestLateTime} WIB</div>
+                      </td>
 
-                    {/* Severity / Follow Up Status */}
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium ${
-                        isCritical
-                          ? 'bg-rose-500/10 text-rose-300 border border-rose-500/20'
-                          : isWarning
-                          ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
-                          : 'bg-zinc-800 text-zinc-300 border border-zinc-700'
-                      }`}>
-                        {isCritical && 'Panggilan Ortu & BK'}
-                        {isWarning && 'Bimbingan Wali Kelas'}
-                        {!isCritical && !isWarning && 'Monitoring Rutin'}
-                      </span>
-                    </td>
+                      {/* Severity / Follow Up Status */}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${
+                          isCritical
+                            ? 'bg-rose-500/10 text-rose-600 dark:text-rose-300 border border-rose-500/20'
+                            : isWarning
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-500/20'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                        }`}>
+                          {isCritical && 'Panggilan Ortu & BK'}
+                          {isWarning && 'Bimbingan Wali Kelas'}
+                          {!isCritical && !isWarning && 'Monitoring Rutin'}
+                        </span>
+                      </td>
 
-                    {/* Action Button */}
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedStudentDetail(item)}
-                        className="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded-lg text-xs font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
-                        title="Lihat Rincian Jam Keterlambatan Siswa"
-                      >
-                        Detail
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                      {/* Action Button */}
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedStudentDetail(item)}
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-xs font-semibold cursor-pointer"
+                          title="Lihat Rincian Jam Keterlambatan Siswa"
+                        >
+                          Detail
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* DETAIL MODAL FOR SINGLE STUDENT LATE RECORDS */}
       {selectedStudentDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
           <div className="fixed inset-0" onClick={() => setSelectedStudentDetail(null)} />
-          <div className="modal-dialog-container bg-[#18181b] border border-zinc-800 text-zinc-100 relative z-10 w-full max-w-lg p-5 sm:p-6 space-y-4 max-h-[85vh] flex flex-col">
+          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl text-slate-900 dark:text-slate-100 relative z-10 w-full max-w-lg p-6 space-y-4 max-h-[85vh] flex flex-col">
             
             {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <div>
-                <h3 className="text-base font-bold text-white">{selectedStudentDetail.studentName}</h3>
-                <p className="text-xs text-zinc-400 font-mono mt-0.5">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">{selectedStudentDetail.studentName}</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                   Kelas: {selectedStudentDetail.studentClass} • NISN: {selectedStudentDetail.nisn || '-'}
                 </p>
               </div>
@@ -710,51 +709,51 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedStudentDetail(null)}
-                className="p-1.5 rounded text-zinc-400 hover:text-white bg-zinc-800 transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Quick Summary Cards */}
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="bg-[#121214] p-2.5 rounded border border-zinc-700">
-                <span className="text-[10px] text-zinc-400 block">Total Terlambat</span>
-                <span className="text-sm font-bold font-mono tabular-nums text-rose-400">{selectedStudentDetail.lateCount}x</span>
+            <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
+              <div className="bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] text-slate-400 uppercase font-semibold block">Total Terlambat</span>
+                <span className="text-sm font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400">{selectedStudentDetail.lateCount}x</span>
               </div>
-              <div className="bg-[#121214] p-2.5 rounded border border-zinc-700">
-                <span className="text-[10px] text-zinc-400 block">Total Durasi</span>
-                <span className="text-sm font-bold text-amber-300 font-mono tabular-nums">+{selectedStudentDetail.totalLateMinutes} mnt</span>
+              <div className="bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] text-slate-400 uppercase font-semibold block">Total Durasi</span>
+                <span className="text-sm font-bold text-amber-600 dark:text-amber-400 font-mono tabular-nums">+{selectedStudentDetail.totalLateMinutes} mnt</span>
               </div>
-              <div className="bg-[#121214] p-2.5 rounded border border-zinc-700">
-                <span className="text-[10px] text-zinc-400 block">Terlambat Terlama</span>
-                <span className="text-sm font-bold text-zinc-200 font-mono tabular-nums">+{selectedStudentDetail.maxLateMinutes} mnt</span>
+              <div className="bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] text-slate-400 uppercase font-semibold block">Terlambat Terlama</span>
+                <span className="text-sm font-bold text-slate-800 dark:text-slate-200 font-mono tabular-nums">+{selectedStudentDetail.maxLateMinutes} mnt</span>
               </div>
             </div>
 
             {/* Records List */}
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-              <div className="text-xs font-semibold text-zinc-300 mb-1">Riwayat Kejadian Keterlambatan:</div>
+              <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Riwayat Kejadian Keterlambatan:</div>
               {selectedStudentDetail.records.map((rec, i) => (
-                <div key={rec.id || i} className="bg-[#121214] border border-zinc-700 rounded p-3 flex items-center justify-between gap-3 text-xs">
+                <div key={rec.id || i} className="bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 flex items-center justify-between gap-3 text-xs">
                   <div>
-                    <div className="font-medium text-white flex items-center gap-2">
+                    <div className="font-medium text-slate-900 dark:text-white flex items-center gap-2">
                       <span>{formatToDDMMYYYY(rec.dateFormatted)}</span>
-                      <span className="px-1.5 py-0.2 bg-zinc-800 text-zinc-400 text-[10px] rounded border border-zinc-700">
+                      <span className="px-2 py-0.2 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] rounded border border-slate-200 dark:border-slate-700">
                         {rec.gateName || rec.gateLocation || '-'}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
                       Jam Tap: <strong>{rec.timeFormatted} WIB</strong>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <span className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[11px] font-bold font-mono tabular-nums">
+                      <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 text-[11px] font-bold font-mono tabular-nums">
                         +{rec.lateMinutes || 1} Menit
                       </span>
-                      <div className="text-[10px] text-slate-500 mt-0.5 font-mono tabular-nums">
+                      <div className="text-[10px] text-slate-400 mt-0.5 font-mono tabular-nums">
                         Batas: {schedule.entryDeadlineTime}
                       </div>
                     </div>
@@ -762,7 +761,7 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteRecord(rec.id)}
-                        className="p-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20 rounded transition-colors cursor-pointer"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-rose-500 hover:text-white hover:bg-rose-600 transition-colors cursor-pointer"
                         title="Hapus Kejadian Keterlambatan Ini"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -774,11 +773,11 @@ export const StudentLateLeaderboard: React.FC<StudentLateLeaderboardProps> = ({
             </div>
 
             {/* Footer Close */}
-            <div className="pt-2 border-t border-slate-700">
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end">
               <button
                 type="button"
                 onClick={() => setSelectedStudentDetail(null)}
-                className="btn-secondary-sharp w-full"
+                className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Tutup
               </button>

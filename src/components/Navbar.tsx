@@ -105,20 +105,20 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="bg-[#18181b] text-white border-b border-zinc-800 sticky top-0 z-50 shadow-md w-full max-w-full overflow-x-hidden">
+    <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 sticky top-0 z-50 shadow-xs w-full max-w-full overflow-x-hidden text-slate-900 dark:text-white h-16 flex items-center">
       <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-8">
-        <div className="flex items-center justify-between h-14 sm:h-14 py-1.5 gap-1.5 sm:gap-4">
+        <div className="flex items-center justify-between h-16 py-1.5 gap-1.5 sm:gap-4">
           
-          {/* Logo & App Title - Refined Dark Neutral Container */}
+          {/* Logo & App Title */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink">
-            <div className="bg-[#121214] p-1.5 rounded-lg shrink-0 border border-zinc-700 shadow-xs flex items-center justify-center">
+            <div className="bg-white/95 p-1 rounded-lg ring-1 ring-slate-200 dark:ring-white/10 shrink-0 shadow-xs flex items-center justify-center">
               <SchoolLogo size="xs" variant="full" />
             </div>
             <div className="min-w-0 flex flex-col justify-center">
-              <span className="font-bold text-xs sm:text-sm text-zinc-100 tracking-tight uppercase leading-tight select-none truncate">
+              <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white tracking-tight uppercase leading-tight select-none truncate">
                 {schoolName}
               </span>
-              <span className="text-[9px] sm:text-[10px] font-medium text-zinc-400 tracking-wide uppercase leading-tight select-none mt-0.5 truncate">
+              <span className="text-[9px] sm:text-[10px] font-medium text-slate-500 dark:text-slate-400 tracking-wide uppercase leading-tight select-none mt-0.5 truncate">
                 Smart RFID Terminal
               </span>
             </div>
@@ -126,14 +126,14 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Desktop Navigation (Center: Streamlined Mode Switcher) */}
           <div className="hidden md:flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1 bg-[#121214] p-1 rounded-lg border border-zinc-800 shrink-0">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0">
               {currentUser?.role !== 'guru_piket' && (
                 <button
                   onClick={() => setCurrentRole('kiosk')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  className={`h-9 px-3 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer flex items-center justify-center ${
                     currentRole === 'kiosk'
-                      ? 'bg-zinc-700 text-white shadow-xs border border-zinc-600'
-                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700'
                   }`}
                   title="Buka Tampilan Mode Kiosk Tap RFID Pelajar"
                 >
@@ -144,10 +144,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               {currentUser && (
                 <button
                   onClick={() => setCurrentRole(currentUser.role)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  className={`h-9 px-3 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer flex items-center justify-center ${
                     currentRole === currentUser.role
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700'
                   }`}
                 >
                   {currentUser.role === 'admin' ? 'Panel Admin' : 'Guru Piket'}
@@ -162,10 +162,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Real-time Connection & Offline Auto-Save Badge */}
             <button
               onClick={onOpenOfflineModal}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer border shadow-2xs shrink-0 whitespace-nowrap ${
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border shadow-2xs shrink-0 whitespace-nowrap transition-colors cursor-pointer ${
                 syncSummary.isOnline && syncSummary.pendingQueueCount === 0
-                  ? 'bg-emerald-950/30 text-emerald-300 border-emerald-500/30 hover:bg-emerald-950/50'
-                  : 'bg-amber-950/40 text-amber-300 border-amber-500/30 hover:bg-amber-950/60'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/25 hover:bg-emerald-100/70 dark:hover:bg-emerald-500/20'
+                  : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/25 hover:bg-amber-100/70 dark:hover:bg-amber-500/20'
               }`}
               title={
                 syncSummary.isOnline && syncSummary.pendingQueueCount === 0
@@ -173,10 +173,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : `Mode Offline / ${syncSummary.pendingQueueCount} Catatan Menunggu Sinkronisasi.`
               }
             >
-              <span className={`w-1.5 h-1.5 rounded-xs ${syncSummary.isOnline ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-              <span className="hidden sm:inline">{syncSummary.isOnline ? 'Online Cloud' : 'Auto-Save Offline'}</span>
+              <span className={`w-2 h-2 rounded-full ${syncSummary.isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+              <span className="hidden sm:inline font-medium">{syncSummary.isOnline ? 'Cloud Synced' : 'Auto-Save Offline'}</span>
               {syncSummary.pendingQueueCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded text-[10px] font-bold font-mono bg-amber-500/30 text-amber-200">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold font-mono bg-amber-200 dark:bg-amber-500/30 text-amber-800 dark:text-amber-200">
                   {syncSummary.pendingQueueCount}
                 </span>
               )}
@@ -186,7 +186,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {currentUser && (
               <button
                 onClick={onOpenManualCheckin}
-                className="hidden lg:flex items-center px-2.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs font-medium rounded-lg transition-all cursor-pointer"
+                className="hidden lg:flex items-center h-9 px-3 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium rounded-lg transition-all cursor-pointer"
               >
                 Absen Manual
               </button>
@@ -195,17 +195,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Audio Mute Toggle */}
             <button
               onClick={() => setIsMuted(!isMuted)}
-              className="p-1.5 sm:p-2 text-zinc-400 hover:text-zinc-200 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors border border-zinc-700 cursor-pointer shrink-0"
+              className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors border border-slate-200 dark:border-slate-700 cursor-pointer shrink-0"
               title={isMuted ? "Suara Mati" : "Suara Aktif"}
               aria-label="Toggle Audio"
             >
-              {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-zinc-300" />}
+              {isMuted ? <VolumeX className="w-4 h-4 text-rose-500" /> : <Volume2 className="w-4 h-4 text-slate-600 dark:text-slate-300" />}
             </button>
 
             {/* Fullscreen Toggle (Desktop only) */}
             <button
               onClick={toggleFullscreen}
-              className="p-1.5 sm:p-2 text-zinc-400 hover:text-zinc-200 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors border border-zinc-700 hidden sm:block cursor-pointer shrink-0"
+              className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors border border-slate-200 dark:border-slate-700 hidden sm:block cursor-pointer shrink-0"
               title="Layar Penuh"
             >
               {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}

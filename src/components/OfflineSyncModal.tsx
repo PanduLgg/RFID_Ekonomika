@@ -8,15 +8,13 @@ import {
   Download, 
   HardDrive, 
   CheckCircle2, 
-  AlertTriangle, 
   X, 
   Clock, 
   ShieldCheck, 
   FileSpreadsheet,
   Layers,
   ToggleLeft,
-  ToggleRight,
-  Database
+  ToggleRight
 } from 'lucide-react';
 
 interface OfflineSyncModalProps {
@@ -99,61 +97,62 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm">
-      <div className="modal-dialog-container bg-[#18181b] border border-zinc-800 max-w-4xl w-full flex flex-col max-h-[92vh] overflow-hidden text-zinc-100 shadow-2xl relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
+      <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl max-w-4xl w-full flex flex-col max-h-[92vh] overflow-hidden text-slate-900 dark:text-slate-100 shadow-2xl relative">
         
         {/* HEADER */}
-        <div className="flex items-center justify-between border-b border-zinc-800 p-4 shrink-0 bg-[#121214]">
-          <div className="flex items-center gap-3">
-            <div className={`w-9 h-9 rounded flex items-center justify-center border ${
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
               summary.isOnline 
-                ? 'bg-emerald-950/40 text-emerald-400 border-emerald-500/30' 
-                : 'bg-amber-950/40 text-amber-400 border-amber-500/30'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40' 
+                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800/40'
             }`}>
-              {summary.isOnline ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
+              {summary.isOnline ? <Wifi className="w-5 h-5" /> : <WifiOff className="w-5 h-5" />}
             </div>
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+              <h3 className="text-base font-bold flex items-center gap-2">
                 <span>Manajemen Auto-Save & Sinkronisasi Offline</span>
                 {summary.pendingQueueCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-950/40 text-amber-300 border border-amber-600/40">
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/40">
                     {summary.pendingQueueCount} Tertunda
                   </span>
                 )}
               </h3>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Pencatatan absensi tetap beroperasi normal tanpa internet. Data otomatis tersimpan di perangkat dan diunggah saat online.
               </p>
             </div>
           </div>
           <button 
+            type="button"
             onClick={onClose} 
-            className="p-1.5 text-zinc-400 hover:text-white rounded bg-zinc-800 hover:bg-zinc-700 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* BODY */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
 
           {/* STATUS CARDS GRID */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             
             {/* Card 1: Status Koneksi */}
-            <div className={`card-container-compact ${
+            <div className={`p-4 rounded-xl border ${
               summary.isOnline 
-                ? 'border-emerald-500/30 text-emerald-300' 
-                : 'border-amber-500/30 text-amber-300'
+                ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300' 
+                : 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/40 text-amber-800 dark:text-amber-300'
             }`}>
               <div className="flex items-center justify-between text-xs font-semibold mb-1">
                 <span>Status Koneksi Basis Data</span>
-                {summary.isOnline ? <Wifi className="w-4 h-4 text-emerald-400" /> : <WifiOff className="w-4 h-4 text-amber-400" />}
+                {summary.isOnline ? <Wifi className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> : <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
               </div>
-              <div className="text-sm font-bold text-white">
+              <div className="text-base font-bold text-slate-900 dark:text-white">
                 {summary.isOnline ? 'Daring (Terhubung)' : 'Mode Luring Mandiri'}
               </div>
-              <p className="text-[11px] text-slate-300 mt-1 leading-snug">
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-snug">
                 {summary.isOnline 
                   ? 'Koneksi Firestore aktif. Catatan presensi waktu nyata multi-layar berfungsi penuh.' 
                   : 'Internet terputus. Sistem penyimpanan otomatis luring mengamankan setiap pemindaian ke memori lokal.'}
@@ -161,30 +160,30 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
             </div>
 
             {/* Card 2: Antrian Data */}
-            <div className="card-container-compact">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-300 mb-1">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
                 <span>Antrean Unggah Luring</span>
                 <HardDrive className="w-4 h-4 text-slate-400" />
               </div>
-              <div className="text-sm font-bold text-white font-mono tabular-nums">
+              <div className="text-base font-bold text-slate-900 dark:text-white font-mono tabular-nums">
                 {summary.pendingQueueCount} Catatan Menunggu
               </div>
-              <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
                 Tersimpan aman di penyimpanan lokal perangkat browser. Tidak akan hilang jika halaman dimuat ulang.
               </p>
             </div>
 
             {/* Card 3: Waktu Sinkronisasi Terakhir */}
-            <div className="card-container-compact">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-300 mb-1">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
                 <span>Sinkronisasi Terakhir</span>
                 <Clock className="w-4 h-4 text-slate-400" />
               </div>
-              <div className="text-sm font-bold text-white font-mono tabular-nums">
+              <div className="text-base font-bold text-slate-900 dark:text-white font-mono tabular-nums">
                 {summary.lastSyncTime || 'Belum ada'}
               </div>
-              <p className="text-[11px] text-slate-400 mt-1 leading-snug">
-                Pemeriksaan otomatis berjalan setiap 20 detik saat koneksi internet aktif.
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                Pemeriksaan otomatis berjalan secara berkala saat koneksi internet aktif.
               </p>
             </div>
 
@@ -192,14 +191,15 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
 
           {/* NOTIFICATION MESSAGE */}
           {statusMessage && (
-            <div className="p-3 bg-[#121214] border border-zinc-800 rounded text-xs text-zinc-200 flex items-center justify-between gap-2">
+            <div className="p-3.5 bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>{statusMessage}</span>
               </div>
               <button 
+                type="button"
                 onClick={() => setStatusMessage(null)}
-                className="text-zinc-400 hover:text-white p-1"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -207,22 +207,22 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
           )}
 
           {/* SIMULATION & CONTROLS TOOLBAR */}
-          <div className="card-container-compact flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={handleToggleSimulateOffline}
-                className="flex items-center gap-2 text-xs font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
+                className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
               >
                 {summary.isSimulatedOffline ? (
-                  <ToggleRight className="w-5 h-5 text-amber-400" />
+                  <ToggleRight className="w-6 h-6 text-amber-500" />
                 ) : (
-                  <ToggleLeft className="w-5 h-5 text-slate-500" />
+                  <ToggleLeft className="w-6 h-6 text-slate-400" />
                 )}
-                <span>Simulasi Mode Offline (Untuk Uji Coba)</span>
+                <span>Simulasi Mode Offline (Uji Coba)</span>
               </button>
               {summary.isSimulatedOffline && (
-                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-950/40 text-amber-300 border border-amber-600/40 font-mono">
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/40 font-mono">
                   Uji Coba Aktif
                 </span>
               )}
@@ -233,7 +233,7 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
                 type="button"
                 onClick={handleForceSync}
                 disabled={isSyncing || summary.pendingQueueCount === 0 || !summary.isOnline}
-                className="flex items-center gap-2 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white rounded text-xs font-semibold transition-all cursor-pointer shadow-xs"
+                className="h-9 px-3.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer shadow-sm"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
                 <span>{isSyncing ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'}</span>
@@ -242,10 +242,10 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadBackupJson}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white rounded text-xs font-medium border border-zinc-700 transition-all cursor-pointer"
+                className="h-9 px-3.5 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                 title="Unduh seluruh data presensi dan antrean lokal sebagai cadangan darurat (.json)"
               >
-                <Download className="w-3.5 h-3.5 text-emerald-400" />
+                <Download className="w-3.5 h-3.5 text-blue-500" />
                 <span>Cadangan JSON</span>
               </button>
 
@@ -253,10 +253,10 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadQueueCsv}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white rounded text-xs font-medium border border-zinc-700 transition-all cursor-pointer"
+                  className="h-9 px-3.5 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                   title="Unduh daftar catatan yang dicatat saat luring dalam format CSV"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-zinc-300" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />
                   <span>Ekspor CSV Antrean</span>
                 </button>
               )}
@@ -266,20 +266,20 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
           {/* TABLE OF PENDING OFFLINE QUEUE ITEMS */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-semibold text-white flex items-center gap-2">
-                <Layers className="w-4 h-4 text-emerald-400" />
+              <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Layers className="w-4 h-4 text-blue-500" />
                 <span>Rincian Data yang Tercatat Offline ({queue.length})</span>
               </h4>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 Otomatis diunggah saat koneksi internet sekolah pulih
               </span>
             </div>
 
             {queue.length > 0 ? (
-              <div className="table-container-sharp overflow-hidden">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
                 <div className="max-h-64 overflow-y-auto">
                   <table className="w-full text-left text-xs border-collapse">
-                    <thead className="bg-[#121214] text-zinc-400 uppercase text-[10px] font-semibold tracking-wider sticky top-0 z-10 border-b border-zinc-800">
+                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 uppercase text-[10px] font-semibold tracking-wider sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800">
                       <tr>
                         <th className="p-2.5 w-10 text-center">No</th>
                         <th className="p-2.5">Waktu Tap</th>
@@ -291,45 +291,45 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
                         <th className="p-2.5 text-center">Status Sinkron</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800 text-zinc-200">
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-[#151F32]">
                       {queue.map((item, idx) => {
                         const rec = item.payload as AttendanceRecord;
                         return (
-                          <tr key={item.id} className="hover:bg-zinc-800/40 transition-colors">
-                            <td className="p-2.5 text-center text-zinc-500 font-mono text-[11px] tabular-nums">{idx + 1}</td>
-                            <td className="p-2.5 font-mono text-zinc-300 text-[11px] tabular-nums">
+                          <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                            <td className="p-2.5 text-center text-slate-400 font-mono text-[11px] tabular-nums">{idx + 1}</td>
+                            <td className="p-2.5 font-mono text-slate-700 dark:text-slate-300 text-[11px] tabular-nums">
                               {rec.timeFormatted || rec.timestamp?.split('T')[1]?.substring(0, 8) || '-'}
                             </td>
                             <td className="p-2.5">
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold font-mono bg-zinc-800 text-zinc-300 border border-zinc-700">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold font-mono bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                                 {rec.userType === 'TEACHER' ? 'Guru / PTK' : 'Siswa'}
                               </span>
                             </td>
-                            <td className="p-2.5 font-semibold text-white">
+                            <td className="p-2.5 font-bold text-slate-900 dark:text-white">
                               {rec.studentName || rec.teacherName || '-'}
-                              <span className="block font-mono text-[10px] text-zinc-400 font-normal">
+                              <span className="block font-mono text-[10px] text-slate-500 dark:text-slate-400 font-normal">
                                 {rec.nisn || rec.nip || rec.rfidUid}
                               </span>
                             </td>
-                            <td className="p-2.5 text-zinc-300">
+                            <td className="p-2.5 text-slate-700 dark:text-slate-300">
                               {rec.studentClass || rec.teacherPosition || '-'}
                             </td>
                             <td className="p-2.5">
                               <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold font-mono ${
                                 rec.status === 'TEPAT_WAKTU'
-                                  ? 'bg-emerald-950/40 text-emerald-300 border border-emerald-600/40'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
                                   : rec.status === 'TERLAMBAT'
-                                    ? 'bg-amber-950/40 text-amber-300 border border-amber-600/40'
-                                    : 'bg-zinc-800 text-zinc-300 border border-zinc-700'
+                                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/40'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                               }`}>
                                 {rec.status || 'HADIR'}
                               </span>
                             </td>
-                            <td className="p-2.5 text-zinc-400 text-[11px]">
+                            <td className="p-2.5 text-slate-500 dark:text-slate-400 text-[11px]">
                               {rec.gateName || '-'}
                             </td>
                             <td className="p-2.5 text-center">
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-950/40 text-amber-300 border border-amber-600/40 flex items-center justify-center gap-1 font-mono">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/40 inline-flex items-center justify-center gap-1 font-mono">
                                 <Clock className="w-2.5 h-2.5" />
                                 <span>Menunggu</span>
                               </span>
@@ -342,10 +342,10 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="card-container-compact bg-[#121214] border border-zinc-800 text-center py-6 space-y-1.5">
-                <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-                <h5 className="text-xs font-semibold text-white">Semua Data Telah Tersinkronkan</h5>
-                <p className="text-xs text-zinc-400 max-w-md mx-auto">
+              <div className="p-6 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 text-center space-y-1.5">
+                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
+                <h5 className="text-xs font-bold text-slate-900 dark:text-white">Semua Data Telah Tersinkronkan</h5>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                   Tidak ada catatan presensi yang tertunda. Setiap pemindaian baru akan tersimpan otomatis baik saat jaringan daring maupun luring.
                 </p>
               </div>
@@ -353,10 +353,10 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
           </div>
 
           {/* EDUCATIONAL SECURITY FOOTNOTE */}
-          <div className="card-container-compact bg-[#121214] border border-zinc-800 flex items-start gap-2.5 text-[11px] text-zinc-400">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 flex items-start gap-2.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <ShieldCheck className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
             <div>
-              <strong className="text-zinc-300 font-semibold block mb-0.5">Keamanan Data Tanpa Khawatir Jaringan Putus</strong>
+              <strong className="text-slate-800 dark:text-slate-200 font-semibold block mb-0.5">Keamanan Data Tanpa Khawatir Jaringan Putus</strong>
               Sistem presensi SMK Ekonomika menggunakan arsitektur mandiri luring (<em>Offline-First</em>). Seluruh mesin pembaca kartu RFID tetap mencatat jam, menit, detik pemindaian kartu, serta menghitung keterlambatan secara mandiri. Saat koneksi internet kembali stabil, data akan diselaraskan ke basis data pusat tanpa risiko data tertimpa atau hilang.
             </div>
           </div>
@@ -364,16 +364,16 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
         </div>
 
         {/* FOOTER */}
-        <div className="p-3.5 border-t border-zinc-800 bg-[#121214] flex items-center justify-between shrink-0">
-          <div className="text-xs text-zinc-400 flex items-center gap-2">
-            <span className={`w-1.5 h-1.5 rounded-2xs ${summary.isOnline ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
+        <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between shrink-0">
+          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+            <span className={`w-2 h-2 rounded-full ${summary.isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
             <span>{summary.isOnline ? 'Cloud Firestore Aktif' : 'Penyimpanan Luring Lokal Aktif'}</span>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded text-xs font-semibold border border-zinc-700 transition-colors cursor-pointer"
+            className="h-10 px-4 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-sm font-medium transition-colors cursor-pointer"
           >
             Tutup
           </button>

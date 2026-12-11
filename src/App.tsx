@@ -16,9 +16,9 @@ import { DayRolloverModal } from './components/DayRolloverModal';
 import { OfflineSyncModal } from './components/OfflineSyncModal';
 import { OfflineSyncPromptModal } from './components/OfflineSyncPromptModal';
 import { LogoutConfirmModal } from './components/LogoutConfirmModal';
-import { DeviceGatekeeperScreen } from './components/DeviceGatekeeperScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CalendarCheck2, Database, X, ArrowRight, ShieldCheck, WifiOff } from 'lucide-react';
+import { getTabFromPath, getPathFromTab } from './config/sidebarMenu';
 
 export default function App() {
   const navigate = useNavigate();
@@ -34,9 +34,6 @@ export default function App() {
   const [selectedGate, setSelectedGate] = useState<GateLocation>('pintu_depan');
   const [schedule, setSchedule] = useState<SchoolSchedule>(initialScheduleState());
   const [isMuted, setIsMuted] = useState<boolean>(false);
-
-  // Device Gatekeeper state (Daily 6-digit Secret PIN authorization)
-  const [isDeviceAuthorized, setIsDeviceAuthorized] = useState<boolean>(() => AttendanceStorage.isDeviceVerifiedToday());
 
   // Modals state
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
@@ -90,7 +87,6 @@ export default function App() {
     AttendanceStorage.autoHealAttendanceRecords();
 
     const handleFocusOrVisibility = () => {
-      setIsDeviceAuthorized(AttendanceStorage.isDeviceVerifiedToday());
       const res = AttendanceStorage.checkAndProcessDayRollover();
       if (res.rolledOver && res.previousDate) {
         const recap = AttendanceStorage.getDailyRecapByDate(res.previousDate);
@@ -120,9 +116,6 @@ export default function App() {
       if (evt.type === 'SCHEDULE_UPDATED' || evt.type === 'BACKUP_RESTORED') {
         const newSched = (evt.payload as SchoolSchedule) || AttendanceStorage.getSchedule();
         setSchedule(newSched);
-      }
-      if (evt.type === 'DAY_CHANGED' || evt.type === 'DEVICE_AUTH_CHANGED') {
-        setIsDeviceAuthorized(AttendanceStorage.isDeviceVerifiedToday());
       }
       if (evt.type === 'DAY_CHANGED') {
         const payload = evt.payload as { previousDate?: string; newDate?: string; recap?: DailyAttendanceRecap } | undefined;
@@ -272,18 +265,9 @@ export default function App() {
     }
   };
 
-  const handleLockDevice = () => {
-    AttendanceStorage.deauthorizeDevice();
-    setIsDeviceAuthorized(false);
-    setCurrentRole('kiosk');
-    setCurrentUser(null);
-    navigate('/login');
-  };
-
   const handleLoginSuccess = (user: AuthUser) => {
     setCurrentUser(user);
     setCurrentRole(user.role);
-    setIsDeviceAuthorized(true);
     setIsLoginModalOpen(false);
     navigate('/dashboard');
   };
@@ -304,7 +288,7 @@ export default function App() {
     <div className="h-screen w-screen overflow-hidden bg-[#121214] font-sans text-zinc-100 selection:bg-emerald-600 selection:text-white flex flex-col">
       
       {/* Top Navigation Bar (Hidden in Kiosk mode, Admin, and Guru Piket; both dashboards have their own unified topbar and sidebar layouts) */}
-      {isDeviceAuthorized && location.pathname !== '/login' && location.pathname !== '/kiosk' && (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'guru_piket' && currentUser.role !== 'kesiswaan')) && (
+      {location.pathname !== '/login' && location.pathname !== '/kiosk' && (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'guru_piket' && currentUser.role !== 'kesiswaan')) && (
         <Navbar
           currentRole={currentRole}
           setCurrentRole={handleRoleChangeRequest}
@@ -322,7 +306,7 @@ export default function App() {
       )}
 
       {/* Offline Status Alert Banner */}
-      {isDeviceAuthorized && (!syncSummary.isOnline || syncSummary.pendingQueueCount > 0) && (
+      {(!syncSummary.isOnline || syncSummary.pendingQueueCount > 0) && (
         <aside
           aria-label="Status Mode Auto-Save Offline"
           className="bg-amber-950/90 border-b border-amber-500/40 px-3 sm:px-4 py-2 flex items-center justify-between text-xs text-amber-200 z-40 backdrop-blur-xs shrink-0"
@@ -345,19 +329,7 @@ export default function App() {
       {/* Main View Router */}
       <main className="flex-1 min-h-0 overflow-hidden">
         <ErrorBoundary fallbackTitle="Tampilan Mengalami Kendala">
-          {!isDeviceAuthorized ? (
-            <div key="gatekeeper" className="h-full w-full overflow-hidden animate-view-fade">
-              <DeviceGatekeeperScreen
-                schoolName={schedule.schoolName || 'Sistem Presensi Sekolah'}
-                onVerified={() => {
-                  setIsDeviceAuthorized(true);
-                  navigate('/kiosk');
-                }}
-                onOpenLoginModal={() => navigate('/login')}
-              />
-            </div>
-          ) : (
-            <Routes>
+          <Routes>
               {/* Root Navigation: Directs to /kiosk when opening default app URL */}
               <Route
                 path="/"
@@ -447,6 +419,11 @@ export default function App() {
                           onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
                           isMuted={isMuted}
                           setIsMuted={setIsMuted}
+                          activeTab={getTabFromPath(location.pathname, 'overview')}
+                          setActiveTab={(tab) => {
+                            const p = getPathFromTab(tab);
+                            if (p) navigate(p);
+                          }}
                         />
                       </div>
                     )
@@ -460,7 +437,6 @@ export default function App() {
                 element={<Navigate to="/kiosk" replace />}
               />
             </Routes>
-          )}
         </ErrorBoundary>
       </main>
 

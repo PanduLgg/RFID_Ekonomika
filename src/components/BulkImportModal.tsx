@@ -19,8 +19,7 @@ import {
   Plus,
   Trash2,
   Table,
-  CheckCircle2,
-  RefreshCw
+  CheckCircle2
 } from 'lucide-react';
 
 interface BulkImportModalProps {
@@ -113,8 +112,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     return `000${Math.floor(10000000 + Math.random() * 90000000)}`;
   };
 
-  // Smart Column Header Mapper:
-  // Detects which column index belongs to which property based on header text
+  // Smart Column Header Mapper
   const detectColumnMapping = (headerRow: string[]) => {
     const mapping = {
       no: -1,
@@ -151,7 +149,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     return mapping;
   };
 
-  // Parse raw matrix of rows (from Excel sheet_to_json or parsed CSV lines)
+  // Parse raw matrix of rows
   const processRawMatrix = (matrix: (string | number)[][], sourceDesc = '') => {
     if (!matrix || matrix.length === 0) {
       setRows([]);
@@ -161,7 +159,6 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     const available = masterClasses.length > 0 ? masterClasses : AttendanceStorage.getClasses();
     const fallbackClass = available[0] || 'X MIPA 1';
 
-    // Detect if first row is header
     const firstRowStr = matrix[0].map(cell => (cell ?? '').toString().trim());
     const isFirstRowHeader = firstRowStr.some(cell => {
       const lower = cell.toLowerCase();
@@ -192,7 +189,6 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
       const row = matrix[r];
       if (!row || row.length === 0) continue;
 
-      // Check if row is completely blank
       const hasAnyValue = row.some(c => c !== undefined && c !== null && String(c).trim() !== '');
       if (!hasAnyValue) continue;
 
@@ -205,7 +201,6 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
       let phone = '';
 
       if (isFirstRowHeader && mapping.name !== -1) {
-        // Use detected header mappings
         name = mapping.name !== -1 ? String(row[mapping.name] || '').trim() : '';
         nis = mapping.nis !== -1 ? String(row[mapping.nis] || '').trim() : '';
         nisn = mapping.nisn !== -1 ? String(row[mapping.nisn] || '').trim() : '';
@@ -214,14 +209,11 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         genderStr = mapping.gender !== -1 ? String(row[mapping.gender] || '').trim() : '';
         phone = mapping.phone !== -1 ? String(row[mapping.phone] || '').trim() : '';
       } else {
-        // Positional fallback:
-        // Check if column 0 looks like an index number (1, 2, 3...)
         let offset = 0;
         if (/^\d{1,4}$/.test(String(row[0] || '').trim()) && row.length > 2) {
           offset = 1;
         }
 
-        // If template has 8 columns: No, NIS, Nama, NISN, Kelas, RFID, Gender, Phone
         if (row.length >= offset + 7) {
           nis = String(row[offset] || '').trim();
           name = String(row[offset + 1] || '').trim();
@@ -239,7 +231,6 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
           phone = String(row[offset + 5] || '').trim();
         }
 
-        // If nisn column actually contains class-like string, shift values
         if (nisn && (nisn.includes('MIPA') || nisn.includes('IPS') || nisn.includes('X') || nisn.includes('XI') || nisn.includes('XII') || nisn.includes('TKJ') || nisn.includes('RPL'))) {
           rawClass = nisn;
           nisn = '';
@@ -290,13 +281,10 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
 
       let cols: string[] = [];
       if (trimmed.includes('\t')) {
-        // Tab separated (copy-paste from Excel / Google Sheets)
         cols = trimmed.split('\t').map(c => c.trim().replace(/^"|"$/g, ''));
       } else if (trimmed.includes(';')) {
-        // Semicolon separated (Indonesian Excel CSV)
         cols = trimmed.split(';').map(c => c.trim().replace(/^"|"$/g, ''));
       } else {
-        // Comma separated
         cols = trimmed.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
       }
 
@@ -322,7 +310,6 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
           const workbook = XLSX.read(buffer, { type: 'array' });
           const firstSheetName = workbook.SheetNames[0];
           const worksheet = workbook.Sheets[firstSheetName];
-          // Get matrix of values
           const matrix = XLSX.utils.sheet_to_json<(string | number)[]>(worksheet, { header: 1 });
           processRawMatrix(matrix, `${file.name} (${matrix.length} baris)`);
         } catch (err) {
@@ -335,7 +322,6 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
       };
       reader.readAsArrayBuffer(file);
     } else {
-      // Text / CSV
       const reader = new FileReader();
       reader.onload = (evt) => {
         const content = evt.target?.result as string;
@@ -487,7 +473,6 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         phone: r.phone ? r.phone.trim() : undefined
       };
 
-      // Cek duplikasi kode unik terhadap data yang sudah ada + baris lain dalam batch ini
       const dupCheck = checkStudentDuplicate(candidateStudent, accumulatorStudents, currentTeachers);
       if (dupCheck.blocked) {
         skippedRows.push({
@@ -504,17 +489,14 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
       }
     });
 
-    // Auto-register new classes into Master Data
     if (newClassesToRegister.length > 0) {
       AttendanceStorage.addClasses(newClassesToRegister);
     }
 
-    // Persist all successful students to database
     if (successCount > 0) {
       await AttendanceStorage.saveStudents(accumulatorStudents);
     }
 
-    // Jika ada baris duplikat yang dilewati, tampilkan dialog ringkasan
     if (skippedRows.length > 0) {
       setImportSummary({
         totalRows: validRows.length,
@@ -528,39 +510,40 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm">
-      <div className="modal-dialog-container max-w-5xl w-full flex flex-col max-h-[94vh] overflow-hidden text-zinc-100 shadow-2xl relative bg-[#18181b] border border-zinc-800 rounded-lg">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
+      <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100 max-w-5xl w-full flex flex-col max-h-[94vh]">
         
         {/* HEADER */}
-        <div className="flex items-center justify-between border-b border-zinc-800 p-4 shrink-0 bg-[#121214]">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-200 dark:border-blue-800/40">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">Import Massal & Template Siswa Per Kolom</h3>
-              <p className="text-xs text-zinc-400">
+              <h3 className="text-base font-bold">Import Massal & Template Siswa</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Pilih format Excel (.xlsx) atau CSV dengan pemisahan kolom rapi untuk data nama, NISN, kelas, dan RFID.
               </p>
             </div>
           </div>
           <button 
+            type="button"
             onClick={onClose} 
-            className="p-1.5 text-zinc-400 hover:text-white rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* TEMPLATE DOWNLOAD ACTION BAR */}
-        <div className="p-3.5 bg-[#18181b] border-b border-zinc-800 shrink-0">
+        <div className="px-6 py-3 bg-slate-50 dark:bg-[#0B1120] border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
-                <Download className="w-4 h-4 text-emerald-400" />
+              <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                <Download className="w-4 h-4" />
                 <span>Unduh Template Siap Pakai (Data Terpisah Antar Kolom):</span>
               </div>
-              <p className="text-[11px] text-zinc-400 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Pilih template Excel (.xlsx) agar setiap data otomatis berada di kolom terpisah tanpa perlu konversi teks.
               </p>
             </div>
@@ -569,20 +552,18 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => downloadStudentExcelTemplate(masterClasses)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold shadow-xs transition-all cursor-pointer border border-emerald-500/40"
-                title="Unduh Template Microsoft Excel (.xlsx) dengan kolom terpisah dan lembar petunjuk"
+                className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
               >
-                <FileSpreadsheet className="w-4 h-4" />
+                <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>Template Excel (.xlsx)</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => downloadStudentCsvTemplate(masterClasses)}
-                className="flex items-center gap-2 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white rounded-lg text-xs font-bold border border-zinc-700 transition-all cursor-pointer"
-                title="Unduh Template CSV dengan encoding UTF-8 BOM"
+                className="h-8 px-3 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <FileText className="w-4 h-4 text-amber-400" />
+                <FileText className="w-3.5 h-3.5 text-amber-500" />
                 <span>Template CSV (.csv)</span>
               </button>
             </div>
@@ -590,20 +571,20 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         </div>
 
         {/* MASTER CLASSES REFERENCE STRIP */}
-        <div className="px-5 py-2.5 bg-[#121214] border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 text-xs font-bold text-zinc-300">
-            <GraduationCap className="w-4 h-4 text-emerald-400" />
+        <div className="px-6 py-2.5 bg-slate-50/60 dark:bg-[#0B1120]/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <GraduationCap className="w-4 h-4 text-blue-600 dark:text-blue-400" />
             <span>Master Data Kelas ({masterClasses.length} Terdaftar):</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {masterClasses.slice(0, 7).map(c => (
-              <span key={c} className="px-2 py-0.5 bg-zinc-800 text-zinc-300 border border-zinc-700 rounded-md text-[10px] font-semibold">
+              <span key={c} className="px-2 py-0.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded text-[11px] font-medium">
                 {c}
               </span>
             ))}
             {masterClasses.length > 7 && (
-              <span className="text-[10px] text-zinc-400 font-bold">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                 +{masterClasses.length - 7} lainnya
               </span>
             )}
@@ -611,31 +592,31 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         </div>
 
         {/* INPUT METHOD NAVIGATION TABS */}
-        <div className="px-5 pt-3 border-b border-zinc-800 bg-[#121214] flex items-center gap-2 shrink-0">
+        <div className="px-6 pt-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0B1120]/50 flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('file')}
-            className={`px-4 py-2.5 text-xs font-black rounded-t-lg transition-all cursor-pointer flex items-center gap-2 border-t border-x ${
+            className={`px-4 py-2 text-xs font-semibold rounded-t-lg transition-all cursor-pointer flex items-center gap-2 border-t border-x ${
               activeTab === 'file'
-                ? 'bg-[#18181b] border-zinc-700 text-white shadow-sm'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
+                ? 'bg-white dark:bg-[#151F32] border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Upload className="w-4 h-4 text-zinc-400" />
+            <Upload className="w-4 h-4" />
             <span>1. Upload File Excel (.xlsx) / CSV</span>
-            {fileName && <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400"></span>}
+            {fileName && <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('paste')}
-            className={`px-4 py-2.5 text-xs font-black rounded-t-lg transition-all cursor-pointer flex items-center gap-2 border-t border-x ${
+            className={`px-4 py-2 text-xs font-semibold rounded-t-lg transition-all cursor-pointer flex items-center gap-2 border-t border-x ${
               activeTab === 'paste'
-                ? 'bg-[#18181b] border-zinc-700 text-white shadow-sm'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
+                ? 'bg-white dark:bg-[#151F32] border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <FileText className="w-4 h-4 text-amber-400" />
+            <FileText className="w-4 h-4 text-amber-500" />
             <span>2. Salin & Tempel (Paste) dari Excel</span>
           </button>
 
@@ -647,16 +628,16 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                 handleAddMultipleEmptyRows(3);
               }
             }}
-            className={`px-4 py-2.5 text-xs font-black rounded-t-lg transition-all cursor-pointer flex items-center gap-2 border-t border-x ${
+            className={`px-4 py-2 text-xs font-semibold rounded-t-lg transition-all cursor-pointer flex items-center gap-2 border-t border-x ${
               activeTab === 'table'
-                ? 'bg-[#18181b] border-zinc-700 text-white shadow-sm'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
+                ? 'bg-white dark:bg-[#151F32] border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Table className="w-4 h-4 text-emerald-400" />
+            <Table className="w-4 h-4 text-emerald-500" />
             <span>3. Input Langsung di Tabel Per Kolom</span>
             {rows.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-sm font-mono text-[10px] bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 font-bold">
+              <span className="px-1.5 py-0.2 rounded font-mono text-[10px] bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 font-bold">
                 {rows.length}
               </span>
             )}
@@ -664,13 +645,13 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         </div>
 
         {/* TAB PANELS & CONTENT BODY */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
 
           {statusMessage && (
-            <div className={`p-3 rounded text-xs flex items-center gap-2 ${
-              statusMessage.type === 'error' ? 'bg-rose-950/60 border border-rose-800 text-rose-300' : 'bg-emerald-950/60 border border-emerald-800 text-emerald-300'
+            <div className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
+              statusMessage.type === 'error' ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300' : 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
             }`}>
-              {statusMessage.type === 'error' ? <AlertCircle className="w-4 h-4 shrink-0" /> : <Check className="w-4 h-4 shrink-0" />}
+              {statusMessage.type === 'error' ? <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" /> : <Check className="w-4 h-4 shrink-0 text-emerald-500" />}
               <span>{statusMessage.text}</span>
             </div>
           )}
@@ -678,7 +659,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
           {/* TAB 1: FILE UPLOAD */}
           {activeTab === 'file' && (
             <div className="space-y-4">
-              <label className="border-2 border-dashed border-zinc-700 hover:border-emerald-500 rounded-md p-8 flex flex-col items-center justify-center gap-3 bg-[#121214] hover:bg-[#18181b] transition-all cursor-pointer group">
+              <label className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 rounded-xl p-8 flex flex-col items-center justify-center gap-3 bg-slate-50 dark:bg-[#0B1120] hover:bg-slate-100 dark:hover:bg-slate-800/40 transition-all cursor-pointer group">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -686,29 +667,29 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                   onChange={handleFileUpload}
                   className="hidden"
                 />
-                <div className="w-12 h-12 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center justify-center group-hover:scale-105 transition-transform">
+                <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40 flex items-center justify-center group-hover:scale-105 transition-transform">
                   <Upload className="w-6 h-6" />
                 </div>
                 <div className="text-center">
-                  <p className="text-sm font-semibold text-white">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
                     Klik untuk Memilih File atau Tarik (Drop) File ke Sini
                   </p>
-                  <p className="text-xs text-zinc-400 mt-1">
-                    Mendukung format file <strong className="text-emerald-400">Excel (.xlsx, .xls)</strong> dan <strong className="text-zinc-300">CSV (.csv, .tsv, .txt)</strong>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Mendukung format file <strong className="text-emerald-600 dark:text-emerald-400">Excel (.xlsx, .xls)</strong> dan <strong className="text-slate-700 dark:text-slate-300">CSV (.csv, .tsv, .txt)</strong>
                   </p>
-                  <p className="text-[11px] text-zinc-500 mt-1">
+                  <p className="text-[11px] text-slate-400 mt-1">
                     Sistem otomatis mengenali dan memetakan kolom Nama, NISN, Kelas, RFID, Gender, dan No HP.
                   </p>
                 </div>
               </label>
 
               {fileName && (
-                <div className="flex items-center justify-between p-3 bg-[#121214] border border-emerald-500/40 rounded">
+                <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-[#0B1120] border border-blue-200 dark:border-blue-800/40 rounded-xl">
                   <div className="flex items-center gap-2.5">
-                    <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+                    <FileSpreadsheet className="w-5 h-5 text-blue-600 dark:text-blue-400" />
                     <div>
-                      <span className="text-xs font-semibold text-white">{fileName}</span>
-                      <p className="text-[11px] text-emerald-300 font-mono">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-white">{fileName}</span>
+                      <p className="text-[11px] text-blue-600 dark:text-blue-400 font-mono">
                         {rows.length} baris data berhasil diekstrak ke dalam kolom terpisah
                       </p>
                     </div>
@@ -719,7 +700,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                       setFileName('');
                       setRows([]);
                     }}
-                    className="p-1.5 text-zinc-400 hover:text-rose-400 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                     title="Hapus file"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -733,11 +714,11 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
           {activeTab === 'paste' && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-emerald-400" />
+                <label className="ui-label flex items-center gap-1.5 mb-0">
+                  <FileText className="w-4 h-4 text-blue-500" />
                   <span>Tempelkan (Paste) Teks dari Excel / Google Sheets:</span>
                 </label>
-                <span className="text-[11px] text-zinc-400">
+                <span className="text-[11px] text-slate-400">
                   Tip: Cukup blok baris di Excel, tekan Ctrl+C, lalu tekan Ctrl+V di kotak ini
                 </span>
               </div>
@@ -749,20 +730,20 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                   setPastedText(e.target.value);
                   parseRawText(e.target.value);
                 }}
-                placeholder={`Contoh data yang di-copy dari Excel (kolom terpisah):\nAhmad Fauzi\t0068492011\t${masterClasses[0] || 'X MIPA 1'}\t0008451293\tL\t081234567890\nSiti Nurhaliza\t0072849102\t${masterClasses[0] || 'X MIPA 1'}\tA34F221C\tP\t081298765432\nBudi Santoso\t0061928475\t${masterClasses[1] || 'X MIPA 2'}\t0009988771\tL\t085611223344`}
-                className="w-full bg-[#121214] border border-zinc-700 rounded p-2.5 text-xs font-mono text-zinc-200 focus:outline-none focus:border-emerald-500 leading-relaxed placeholder-zinc-600"
+                placeholder={`Contoh data yang di-copy dari Excel (kolom terpisah):\nAhmad Fauzi\t0068492011\t${masterClasses[0] || 'X MIPA 1'}\t0008451293\tL\t081234567890\nSiti Nurhaliza\t0072849102\t${masterClasses[0] || 'X MIPA 1'}\tA34F221C\tP\t081298765432`}
+                className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-lg p-3 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 leading-relaxed placeholder:text-slate-400 dark:placeholder:text-slate-500"
               />
             </div>
           )}
 
           {/* TAB 3: DIRECT TABLE INPUT HEADER TOOLBAR */}
           {activeTab === 'table' && (
-            <div className="card-container-compact flex flex-wrap items-center justify-between gap-2 bg-[#121214] border border-zinc-800 p-2.5 rounded-lg">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 p-3 rounded-xl">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleAddEmptyRow}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold transition-all cursor-pointer shadow-xs"
+                  className="h-8 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Tambah 1 Baris</span>
@@ -770,14 +751,14 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleAddMultipleEmptyRows(5)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white rounded text-xs font-medium border border-zinc-700 transition-all cursor-pointer"
+                  className="h-8 px-3 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Tambah 5 Baris</span>
                 </button>
               </div>
 
-              <div className="text-[11px] text-zinc-400">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
                 Isi data langsung per sel kolom di bawah layaknya spreadsheet.
               </div>
             </div>
@@ -785,12 +766,12 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
 
           {/* BULK TOOLBAR: AUTO-GENERATE & BATCH CLASS SETTER */}
           {rows.length > 0 && (
-            <div className="card-container-compact space-y-2 bg-[#121214] border border-zinc-800 p-2.5 rounded-lg">
+            <div className="space-y-2 bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 p-3.5 rounded-xl">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {/* Batch Class Assign */}
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-zinc-300 flex items-center gap-1">
-                    <Layers className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                    <Layers className="w-3.5 h-3.5 text-blue-500" />
                     Set Kelas Semua Siswa:
                   </span>
                   <select
@@ -799,7 +780,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                       setSelectedBatchClass(e.target.value);
                       handleApplyClassToAll(e.target.value);
                     }}
-                    className="bg-zinc-800 border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-white font-bold focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    className="h-8 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 text-xs text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/40 cursor-pointer"
                   >
                     {masterClasses.map(c => (
                       <option key={c} value={c}>{c}</option>
@@ -812,7 +793,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                   <button
                     type="button"
                     onClick={handleFillMissingNisn}
-                    className="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-[11px] font-bold border border-zinc-700 transition-all cursor-pointer"
+                    className="h-8 px-2.5 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer"
                     title="Isi NISN acak untuk baris yang masih kosong"
                   >
                     <span>Isi NISN Kosong</span>
@@ -821,7 +802,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                   <button
                     type="button"
                     onClick={handleFillMissingRfid}
-                    className="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-amber-300 rounded-lg text-[11px] font-bold border border-zinc-700 transition-all cursor-pointer"
+                    className="h-8 px-2.5 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-amber-700 dark:text-amber-400 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer"
                     title="Isi RFID acak untuk baris yang masih kosong"
                   >
                     <span>Isi RFID Kosong</span>
@@ -830,7 +811,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                   <button
                     type="button"
                     onClick={handleClearAllRows}
-                    className="px-2.5 py-1 text-rose-400 hover:text-white hover:bg-rose-950/60 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+                    className="h-8 px-2.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg text-xs font-medium transition-colors cursor-pointer border border-rose-200 dark:border-rose-900/40"
                   >
                     Kosongkan Tabel
                   </button>
@@ -838,22 +819,22 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
               </div>
 
               {/* Checkbox auto options */}
-              <div className="flex flex-wrap items-center gap-4 pt-1 border-t border-zinc-800 text-[11px] text-zinc-400">
-                <label className="flex items-center gap-1.5 cursor-pointer">
+              <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={autoGenerateNisn}
                     onChange={(e) => setAutoGenerateNisn(e.target.checked)}
-                    className="rounded border-zinc-700 text-emerald-600 focus:ring-0"
+                    className="ui-checkbox"
                   />
                   <span>Auto-generate NISN saat menambah baris baru</span>
                 </label>
-                <label className="flex items-center gap-1.5 cursor-pointer">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={autoGenerateRfid}
                     onChange={(e) => setAutoGenerateRfid(e.target.checked)}
-                    className="rounded border-zinc-700 text-emerald-600 focus:ring-0"
+                    className="ui-checkbox"
                   />
                   <span>Auto-generate RFID saat menambah baris baru</span>
                 </label>
@@ -866,8 +847,8 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <h4 className="text-xs font-black text-white flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                     <span>Daftar Siswa Per Kolom ({rows.length} Siswa Siap Diimpor)</span>
                   </h4>
                 </div>
@@ -875,11 +856,11 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                 {/* Filter by class */}
                 {masterClasses.length > 0 && (
                   <div className="flex items-center gap-2 text-xs">
-                    <span className="text-zinc-400 font-semibold">Tampilkan Kelas:</span>
+                    <span className="text-slate-500 dark:text-slate-400 font-medium">Tampilkan Kelas:</span>
                     <select
                       value={filterClass}
                       onChange={(e) => setFilterClass(e.target.value)}
-                      className="bg-[#121214] border border-zinc-700 rounded-lg px-2 py-1 text-xs text-white font-bold"
+                      className="h-8 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 text-xs text-slate-900 dark:text-white font-medium focus:outline-none"
                     >
                       <option value="ALL">Semua Kelas ({rows.length})</option>
                       {masterClasses.map(c => {
@@ -896,10 +877,10 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
               </div>
 
               {/* STRICT SEPARATE COLUMN TABLE */}
-              <div className="table-container-sharp overflow-hidden">
+              <div className="overflow-hidden border border-slate-200 dark:border-slate-800 rounded-xl">
                 <div className="max-h-[380px] overflow-y-auto">
                   <table className="w-full text-left text-xs border-collapse">
-                    <thead className="bg-zinc-800 text-zinc-300 uppercase text-[10px] font-black tracking-wider sticky top-0 z-10 border-b border-zinc-700">
+                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800">
                       <tr>
                         <th className="p-2.5 w-10 text-center">No</th>
                         <th className="p-2.5 min-w-[180px]">Nama Lengkap Siswa *</th>
@@ -911,16 +892,16 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                         <th className="p-2.5 w-12 text-center">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800 font-medium">
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-[#151F32] font-medium">
                       {filteredRows.map((row, idx) => {
                         const isDupNisn = checkDuplicateNisn(row.id, row.nisn);
                         const isDupRfid = checkDuplicateRfid(row.id, row.rfidUid);
                         const isClassRegistered = masterClasses.includes(row.class);
 
                         return (
-                          <tr key={row.id} className="hover:bg-zinc-800/40 transition-colors">
+                          <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                             {/* Column 1: No */}
-                            <td className="p-2 text-center text-zinc-500 font-mono text-[11px]">
+                            <td className="p-2 text-center text-slate-400 font-mono text-[11px]">
                               {idx + 1}
                             </td>
 
@@ -931,7 +912,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                                 value={row.name}
                                 onChange={(e) => handleUpdateRow(row.id, 'name', e.target.value)}
                                 placeholder="Nama lengkap siswa"
-                                className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-white font-bold focus:outline-none focus:border-emerald-500"
+                                className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-white font-bold focus:outline-none focus:ring-1 focus:ring-blue-500"
                               />
                             </td>
 
@@ -943,15 +924,15 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                                   value={row.nisn}
                                   onChange={(e) => handleUpdateRow(row.id, 'nisn', e.target.value)}
                                   placeholder="10 digit NISN"
-                                  className={`w-full bg-[#121214] border rounded-lg px-2.5 py-1 text-xs font-mono font-bold focus:outline-none ${
+                                  className={`w-full bg-slate-50 dark:bg-slate-800/90 border rounded-lg px-2.5 py-1 text-xs font-mono font-bold focus:outline-none ${
                                     isDupNisn 
-                                      ? 'border-rose-500 text-rose-300' 
-                                      : 'border-zinc-700 text-zinc-200 focus:border-emerald-500'
+                                      ? 'border-rose-500 text-rose-600 dark:text-rose-400' 
+                                      : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:border-blue-500'
                                   }`}
                                 />
                                 {isDupNisn && (
                                   <span 
-                                    className="absolute right-2 top-1.5 text-rose-400"
+                                    className="absolute right-2 top-1.5 text-rose-500"
                                     title="Peringatan: NISN duplikat dengan siswa lain atau database"
                                   >
                                     <AlertTriangle className="w-3.5 h-3.5" />
@@ -963,33 +944,31 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                             {/* Column 4: Kelas */}
                             <td className="p-2">
                               {masterClasses.length > 0 ? (
-                                <div className="space-y-1">
-                                  <select
-                                    value={row.class}
-                                    onChange={(e) => handleUpdateRow(row.id, 'class', e.target.value)}
-                                    className={`w-full text-xs font-bold rounded-lg px-2 py-1 border transition-colors cursor-pointer ${
-                                      isClassRegistered
-                                        ? 'bg-zinc-800 text-zinc-200 border-zinc-700 focus:border-emerald-500'
-                                        : 'bg-amber-950/60 text-amber-200 border-amber-700/80 focus:border-amber-500'
-                                    }`}
-                                  >
-                                    {!isClassRegistered && row.class && (
-                                      <option value={row.class}>+ {row.class} (Kelas Baru)</option>
-                                    )}
-                                    {masterClasses.map((cls) => (
-                                      <option key={cls} value={cls}>
-                                        {cls}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
+                                <select
+                                  value={row.class}
+                                  onChange={(e) => handleUpdateRow(row.id, 'class', e.target.value)}
+                                  className={`w-full text-xs font-bold rounded-lg px-2 py-1 border transition-colors cursor-pointer ${
+                                    isClassRegistered
+                                      ? 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 focus:border-blue-500'
+                                      : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700/80 focus:border-amber-500'
+                                  }`}
+                                >
+                                  {!isClassRegistered && row.class && (
+                                    <option value={row.class}>+ {row.class} (Kelas Baru)</option>
+                                  )}
+                                  {masterClasses.map((cls) => (
+                                    <option key={cls} value={cls}>
+                                      {cls}
+                                    </option>
+                                  ))}
+                                </select>
                               ) : (
                                 <input
                                   type="text"
                                   value={row.class}
                                   onChange={(e) => handleUpdateRow(row.id, 'class', e.target.value)}
                                   placeholder="Contoh: X MIPA 1"
-                                  className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-zinc-200 font-bold focus:outline-none focus:border-emerald-500"
+                                  className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:border-blue-500"
                                 />
                               )}
                             </td>
@@ -1002,15 +981,15 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                                   value={row.rfidUid}
                                   onChange={(e) => handleUpdateRow(row.id, 'rfidUid', e.target.value)}
                                   placeholder="UID Kartu RFID"
-                                  className={`w-full bg-[#121214] border rounded-lg px-2.5 py-1 text-xs font-mono font-bold focus:outline-none ${
+                                  className={`w-full bg-slate-50 dark:bg-slate-800/90 border rounded-lg px-2.5 py-1 text-xs font-mono font-bold focus:outline-none ${
                                     isDupRfid 
-                                      ? 'border-rose-500 text-rose-300' 
-                                      : 'border-zinc-700 text-amber-300 focus:border-amber-500'
+                                      ? 'border-rose-500 text-rose-600 dark:text-rose-400' 
+                                      : 'border-slate-300 dark:border-slate-700 text-blue-600 dark:text-blue-400 focus:border-blue-500'
                                   }`}
                                 />
                                 {isDupRfid && (
                                   <span 
-                                    className="absolute right-2 top-1.5 text-rose-400"
+                                    className="absolute right-2 top-1.5 text-rose-500"
                                     title="Peringatan: RFID UID duplikat dengan siswa lain atau database"
                                   >
                                     <AlertTriangle className="w-3.5 h-3.5" />
@@ -1024,10 +1003,10 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleUpdateRow(row.id, 'gender', row.gender === 'L' ? 'P' : 'L')}
-                                className={`w-8 h-7 rounded-lg text-xs font-black transition-all cursor-pointer border ${
+                                className={`w-8 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
                                   row.gender === 'P'
-                                    ? 'bg-pink-950/60 text-pink-300 border-pink-700/60'
-                                    : 'bg-zinc-800 text-zinc-200 border-zinc-700'
+                                    ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                    : 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 border-blue-200 dark:border-blue-800'
                                 }`}
                                 title="Klik untuk beralih Laki-laki / Perempuan"
                               >
@@ -1042,7 +1021,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                                 value={row.phone || ''}
                                 onChange={(e) => handleUpdateRow(row.id, 'phone', e.target.value)}
                                 placeholder="08xxxxxxxxxx"
-                                className="w-full bg-[#121214] border border-zinc-700 rounded-lg px-2 py-1 text-xs font-mono text-zinc-300 focus:outline-none focus:border-emerald-500"
+                                className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500"
                               />
                             </td>
 
@@ -1051,7 +1030,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleDeleteRow(row.id)}
-                                className="p-1 text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+                                className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                                 title="Hapus baris siswa ini"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1064,35 +1043,35 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                   </table>
                 </div>
 
-                {/* Table Footer Bar: Add Row Action */}
-                <div className="p-2 bg-[#121214] border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
+                {/* Table Footer Bar */}
+                <div className="p-3 bg-slate-50 dark:bg-[#0B1120] border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                   <button
                     type="button"
                     onClick={handleAddEmptyRow}
-                    className="flex items-center gap-1.5 px-3 py-1 bg-zinc-800 hover:bg-zinc-750 text-zinc-200 hover:text-white rounded-lg text-xs font-bold border border-zinc-700 cursor-pointer transition-colors"
+                    className="h-8 px-3 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 cursor-pointer flex items-center gap-1.5 transition-colors"
                   >
-                    <Plus className="w-3.5 h-3.5 text-emerald-400" />
+                    <Plus className="w-3.5 h-3.5 text-blue-500" />
                     <span>+ Tambah Baris Siswa</span>
                   </button>
 
                   <span className="text-[11px]">
-                    Total <strong className="text-white">{rows.length}</strong> siswa siap diproses ke database
+                    Total <strong className="text-slate-900 dark:text-white">{rows.length}</strong> siswa siap diproses ke database
                   </span>
                 </div>
               </div>
             </div>
           ) : (
-            <div className="text-center py-8 bg-[#121214] border border-dashed border-zinc-800 rounded p-6 card-container">
-              <FileSpreadsheet className="w-8 h-8 text-zinc-500 mx-auto mb-2" />
-              <h4 className="text-sm font-semibold text-zinc-200">Belum Ada Data Siswa Dimasukkan</h4>
-              <p className="text-xs text-zinc-400 mt-1 max-w-md mx-auto">
+            <div className="text-center py-10 bg-slate-50 dark:bg-[#0B1120] border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-6">
+              <FileSpreadsheet className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+              <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Belum Ada Data Siswa Dimasukkan</h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
                 Silakan upload file template Excel (.xlsx), tempel data dari spreadsheet, atau klik tombol di bawah untuk mengisi langsung per kolom.
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 <button
                   type="button"
                   onClick={() => downloadStudentExcelTemplate(masterClasses)}
-                  className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
+                  className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Unduh Template Excel</span>
@@ -1103,7 +1082,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                     setActiveTab('table');
                     handleAddMultipleEmptyRows(5);
                   }}
-                  className="px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-xs font-medium border border-zinc-700 transition-all cursor-pointer flex items-center gap-1.5"
+                  className="h-9 px-3.5 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Isi Langsung di Tabel (5 Baris)</span>
@@ -1115,17 +1094,17 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         </div>
 
         {/* MODAL FOOTER */}
-        <div className="p-3.5 border-t border-zinc-800 bg-[#121214] flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="text-xs text-zinc-400 flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-2xs bg-emerald-400"></span>
+        <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
             <span>Data akan otomatis tersinkronisasi ke Cloud Firestore & LocalStorage</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded border border-zinc-700 text-xs font-medium transition-colors cursor-pointer"
+              className="h-10 px-4 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-sm font-medium transition-colors cursor-pointer"
             >
               Batal
             </button>
@@ -1134,7 +1113,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
               type="button"
               onClick={handleConfirmImport}
               disabled={rows.filter(r => r.name.trim() !== '').length === 0}
-              className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold rounded shadow-xs flex items-center gap-2 cursor-pointer transition-all"
+              className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-medium rounded-lg shadow-sm flex items-center gap-2 cursor-pointer transition-colors"
             >
               <Database className="w-4 h-4" />
               <span>Simpan ({rows.filter(r => r.name.trim() !== '').length}) Siswa ke Database</span>
@@ -1146,35 +1125,35 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
 
       {/* RINGKASAN IMPOR & BARIS DILEWATI */}
       {importSummary && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="modal-dialog-container max-w-lg w-full p-6 space-y-4 bg-[#18181b] border border-zinc-800 rounded-lg shadow-2xl text-left">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-view-fade">
+          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl p-6 max-w-lg w-full space-y-4 text-left">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0 text-amber-400">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 flex items-center justify-center shrink-0 text-amber-600 dark:text-amber-400">
                 <AlertCircle className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-white">Ringkasan Hasil Impor Siswa</h3>
-                <p className="text-xs text-zinc-300">
-                  Total {importSummary.totalRows} baris diproses: <span className="text-emerald-400 font-bold">{importSummary.successCount} berhasil disimpan</span>, dan <span className="text-rose-400 font-bold">{importSummary.skippedRows.length} dilewati</span> karena duplikasi kode unik.
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Ringkasan Hasil Impor Siswa</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Total {importSummary.totalRows} baris diproses: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{importSummary.successCount} berhasil disimpan</span>, dan <span className="text-rose-600 dark:text-rose-400 font-bold">{importSummary.skippedRows.length} dilewati</span> karena duplikasi kode unik.
                 </p>
               </div>
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-zinc-400 block">Daftar Baris yang Dilewati:</label>
-              <div className="max-h-56 overflow-y-auto space-y-2 pr-1 divide-y divide-zinc-800">
+              <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">Daftar Baris yang Dilewati:</label>
+              <div className="max-h-56 overflow-y-auto space-y-2 pr-1 divide-y divide-slate-200 dark:divide-slate-800">
                 {importSummary.skippedRows.map((item, i) => (
                   <div key={i} className="pt-2 text-xs">
-                    <div className="flex items-center justify-between text-zinc-200 font-semibold">
+                    <div className="flex items-center justify-between text-slate-800 dark:text-slate-200 font-semibold">
                       <span>Baris #{item.rowNumber}: {item.name}</span>
                     </div>
-                    <p className="text-rose-400 text-[11px] mt-0.5">{item.reason}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[11px] mt-0.5">{item.reason}</p>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="flex justify-end pt-3 border-t border-zinc-800">
+            <div className="flex justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => {
@@ -1182,7 +1161,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                   onSuccess();
                   onClose();
                 }}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-bold cursor-pointer transition-colors shadow-xs"
+                className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium cursor-pointer transition-colors shadow-sm"
               >
                 Selesai & Tutup
               </button>

@@ -103,7 +103,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Main Sidebar Container */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#18181b] border-r border-zinc-800/80 flex flex-col transition-all duration-200 ease-in-out shadow-2xl lg:shadow-none shrink-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 flex flex-col transition-all duration-200 ease-in-out shadow-2xl lg:shadow-none shrink-0 ${
           isSidebarPinned
             ? isSidebarOpen
               ? 'lg:relative lg:w-64 lg:shrink-0 lg:translate-x-0 translate-x-0'
@@ -114,14 +114,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }`}
       >
         {/* Sidebar Header with School Brand & Collapse Icon */}
-        <div className="h-16 px-4 border-b border-zinc-800/80 flex items-center justify-between shrink-0 bg-[#18181b]">
+        <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-slate-900">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="bg-white p-1 rounded-md shrink-0 shadow-xs flex items-center justify-center">
+            <div className="bg-white/95 p-1 rounded-lg ring-1 ring-slate-200 dark:ring-white/10 shrink-0 shadow-xs flex items-center justify-center">
               <SchoolLogo size="xs" variant="full" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-bold text-white tracking-tight truncate">{schoolName}</p>
-              <p className="text-[10px] text-zinc-400 tracking-wider truncate">{computedRoleTitle}</p>
+              <p className="text-xs font-bold text-slate-900 dark:text-white tracking-tight leading-tight select-none">
+                {schoolName}
+              </p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 tracking-wider truncate leading-tight mt-0.5">
+                {computedRoleTitle}
+              </p>
             </div>
           </div>
 
@@ -130,7 +134,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               onClick={() => setIsSidebarOpen(false)}
               title="Ciutkan Menu Samping"
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -138,11 +142,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Scrollable Sidebar Body */}
-        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+        <div className="flex-1 overflow-y-auto px-3 py-2 space-y-3 slim-scrollbar">
           {categories.map((cat, catIdx) => (
             <div key={catIdx} className="space-y-0.5">
               {/* Clean Uppercase Section Header */}
-              <div className="px-3 pt-2 pb-1 text-[11px] font-semibold text-zinc-400 tracking-wider uppercase">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-3 mt-4 mb-1">
                 {cat.name}
               </div>
 
@@ -161,24 +165,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           setIsSidebarOpen(false);
                         }
                       }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
+                      className={`w-full flex items-center gap-2.5 h-9 px-3 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                         isSelected
-                          ? theme === 'light'
-                            ? 'bg-stone-200/80 text-stone-900 font-semibold shadow-xs'
-                            : 'bg-zinc-800 text-white font-semibold shadow-xs'
-                          : theme === 'light'
-                            ? 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-                            : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+                          ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 font-semibold border-l-[3px] border-blue-600 dark:border-blue-500 rounded-l-none'
+                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
                       <Icon className={`w-4 h-4 shrink-0 ${
                         isSelected 
-                          ? (theme === 'light' ? 'text-stone-900' : 'text-white') 
-                          : (theme === 'light' ? 'text-stone-500' : 'text-zinc-400')
+                          ? 'text-blue-600 dark:text-blue-400' 
+                          : 'text-slate-400 dark:text-slate-500'
                       }`} />
                       <span className="truncate flex-1">{tab.label}</span>
                       {showBadges && tab.badge && (
-                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700/60">
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700/60">
                           {tab.badge}
                         </span>
                       )}
@@ -190,8 +190,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ))}
 
           {/* Quick Actions / Aksi Cepat */}
-          <div className="pt-3 border-t border-zinc-800/80 space-y-1">
-            <div className="px-3 pb-1 text-[11px] font-semibold text-zinc-400 tracking-wider uppercase">
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-0.5">
+            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-3 pb-1">
               Aksi Cepat
             </div>
 
@@ -203,14 +203,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onOpenKioskMode();
                   if (!isSidebarPinned) setIsSidebarOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
                 title="Buka Layar Kiosk Tap RFID"
               >
                 <div className="flex items-center gap-2.5 truncate">
-                  <Monitor className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <Monitor className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span className="truncate">Layar Kiosk (Tap Siswa)</span>
                 </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
             )}
 
@@ -222,14 +222,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onOpenManualCheckin();
                   if (!isSidebarPinned) setIsSidebarOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
                 title="Input Presensi Manual Siswa Tanpa Kartu"
               >
                 <div className="flex items-center gap-2.5 truncate">
-                  <Sliders className="w-4 h-4 text-blue-400 shrink-0" />
+                  <Sliders className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                   <span className="truncate">Input Absensi Manual</span>
                 </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
             )}
 
@@ -241,14 +241,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onOpenAcademicRollover();
                   if (!isSidebarPinned) setIsSidebarOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
                 title="Proses Kenaikan Kelas & Tahun Ajaran Baru"
               >
                 <div className="flex items-center gap-2.5 truncate">
-                  <GraduationCap className="w-4 h-4 text-amber-400 shrink-0" />
+                  <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span className="truncate">Kenaikan Kelas & TA Baru</span>
                 </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
             )}
 
@@ -262,21 +262,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     if (!isSidebarPinned) setIsSidebarOpen(false);
                   }
                 }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
                 title="Status Koneksi Cloud & Antrean Offline"
               >
                 <div className="flex items-center gap-2.5 truncate">
                   {syncSummary.isOnline ? (
-                    <Wifi className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <Wifi className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   ) : (
-                    <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+                    <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                   )}
                   <span className="truncate">
                     {syncSummary.isOnline ? 'Online Cloud' : 'Offline Tersimpan'}
                   </span>
                 </div>
                 {((syncSummary.pendingCount ?? syncSummary.pendingQueueCount ?? 0) > 0) && (
-                  <span className="px-1.5 py-0.5 text-[9px] font-mono bg-amber-900/60 text-amber-300 rounded border border-amber-700/60">
+                  <span className="px-1.5 py-0.5 text-[9px] font-mono bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 rounded border border-amber-200 dark:border-amber-700/60">
                     {syncSummary.pendingCount ?? syncSummary.pendingQueueCount}
                   </span>
                 )}
@@ -291,14 +291,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onOpenOfflineModal();
                   if (!isSidebarPinned) setIsSidebarOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
                 title="Buka Pusat Kontrol Sinkronisasi Offline"
               >
                 <div className="flex items-center gap-2.5 truncate">
-                  <Database className="w-4 h-4 text-purple-400 shrink-0" />
+                  <Database className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
                   <span className="truncate">Pusat Kontrol Offline</span>
                 </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
             )}
 
@@ -310,14 +310,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onOpenRecapModal();
                   if (!isSidebarPinned) setIsSidebarOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
                 title="Lihat Rincian Arsip Otomatis / Pergantian Hari"
               >
                 <div className="flex items-center gap-2.5 truncate">
-                  <Database className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <Database className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span className="truncate">Rincian Arsip Harian</span>
                 </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
             )}
 
@@ -326,14 +326,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={toggleFullscreen}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
                 title={isFullscreen ? 'Keluar dari Mode Layar Penuh (Esc)' : 'Aktifkan Mode Layar Penuh (F11)'}
               >
                 <div className="flex items-center gap-2.5 truncate">
                   {isFullscreen ? (
-                    <Minimize2 className="w-4 h-4 text-purple-400 shrink-0" />
+                    <Minimize2 className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
                   ) : (
-                    <Maximize2 className="w-4 h-4 text-purple-400 shrink-0" />
+                    <Maximize2 className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
                   )}
                   <span className="truncate">{isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh (Fullscreen)'}</span>
                 </div>
@@ -345,16 +345,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={toggleTheme}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors cursor-pointer ${
-                  theme === 'light'
-                    ? 'text-slate-700 hover:text-slate-950 hover:bg-slate-100'
-                    : 'text-zinc-400 hover:text-white hover:bg-zinc-800/40'
-                }`}
+                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
                 title={theme === 'dark' ? 'Ganti ke Mode Terang (Light Mode)' : 'Ganti ke Mode Gelap (Dark Mode)'}
               >
                 <div className="flex items-center gap-2.5 truncate">
                   {theme === 'dark' ? (
-                    <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+                    <Sun className="w-4 h-4 text-amber-500 shrink-0" />
                   ) : (
                     <Moon className="w-4 h-4 text-indigo-500 shrink-0" />
                   )}
@@ -366,22 +362,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           {/* Quick Stats Box (if provided, e.g. for Guru Piket) */}
           {quickStats && (
-            <div className="pt-2 border-t border-zinc-800/60">
-              <div className="bg-zinc-900/80 rounded-lg p-3 border border-zinc-800/80 text-[11px] space-y-1.5">
-                <div className="flex items-center justify-between text-zinc-400 font-semibold">
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-3 border border-slate-200 dark:border-slate-800 text-[11px] space-y-1.5">
+                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 font-semibold">
                   <span>Total Siswa:</span>
-                  <span className="text-white font-mono font-bold">{quickStats.totalStudents}</span>
+                  <span className="text-slate-900 dark:text-white font-mono font-bold">{quickStats.totalStudents}</span>
                 </div>
-                <div className="flex items-center justify-between text-zinc-400">
+                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                   <span>Hadir Hari Ini:</span>
-                  <span className="text-emerald-400 font-mono font-bold">
+                  <span className="text-emerald-600 dark:text-emerald-400 font-mono font-bold">
                     {quickStats.totalPresentToday}
                     {quickStats.presentPercentage !== undefined ? ` (${quickStats.presentPercentage}%)` : ''}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-zinc-400">
+                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                   <span>Terlambat:</span>
-                  <span className="text-amber-400 font-mono font-bold">{quickStats.totalLate}</span>
+                  <span className="text-amber-600 dark:text-amber-400 font-mono font-bold">{quickStats.totalLate}</span>
                 </div>
               </div>
             </div>
@@ -389,29 +385,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Sidebar Footer: User Account Widget */}
-        <div className={`p-3 border-t shrink-0 ${theme === 'light' ? 'border-stone-200 bg-stone-50' : 'border-zinc-800/80 bg-[#161618]'}`}>
-          <div className={`p-2.5 rounded-sm border flex items-center justify-between gap-2 shadow-xs ${theme === 'light' ? 'bg-white border-stone-200' : 'bg-zinc-900/90 border-zinc-800'}`}>
+        <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 shrink-0">
+          <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900 shadow-xs flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className={`w-8 h-8 rounded-sm flex items-center justify-center shrink-0 font-mono font-bold text-xs border ${
-                theme === 'light'
-                  ? 'bg-stone-100 text-stone-700 border-stone-300'
-                  : 'bg-zinc-800 text-zinc-200 border-zinc-700'
-              }`}>
+              <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 font-mono font-bold text-xs border bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700">
                 {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : (currentUser?.role === 'guru_piket' ? 'G' : 'A')}
               </div>
               <div className="min-w-0">
-                <p className={`text-xs font-semibold truncate ${theme === 'light' ? 'text-stone-900' : 'text-zinc-200'}`}>
+                <p className="text-xs font-semibold truncate text-slate-900 dark:text-slate-200">
                   {currentUser?.name || (currentUser?.role === 'guru_piket' ? 'Petugas Guru Piket' : 'Super Administrator')}
                 </p>
                 <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className={`px-1.5 py-0.2 text-[9px] font-bold tracking-wider rounded border uppercase ${
-                    theme === 'light'
-                      ? 'bg-stone-100 text-stone-700 border-stone-200'
-                      : 'bg-zinc-800 text-zinc-300 border-zinc-700/60'
-                  }`}>
+                  <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md border bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700">
                     {currentUser?.role === 'admin' ? 'ADMIN' : (currentUser?.role ? currentUser.role.replace('_', ' ').toUpperCase() : 'ADMIN')}
                   </span>
-                  <span className={`text-[10px] font-mono ${theme === 'light' ? 'text-stone-400' : 'text-zinc-500'}`}>TA 26/27</span>
+                  <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">TA 26/27</span>
                 </div>
               </div>
             </div>
@@ -420,7 +408,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={onLogout}
-                className="p-1.5 text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer shrink-0"
+                className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
                 title="Keluar dari Akun (Logout)"
                 aria-label="Keluar dari Akun"
               >

@@ -34,7 +34,6 @@ export const OfflineSyncPromptModal: React.FC<OfflineSyncPromptModalProps> = ({ 
     window.addEventListener('OFFLINE_SYNC_CONFIRM_PROMPT', handlePromptEvent);
     window.addEventListener('online', checkQueueAndPrompt);
 
-    // Initial check on mount
     const timer = setTimeout(() => {
       checkQueueAndPrompt();
     }, 1500);
@@ -80,54 +79,59 @@ export const OfflineSyncPromptModal: React.FC<OfflineSyncPromptModalProps> = ({ 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-      <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-md border border-slate-200">
-        <div className="flex items-start justify-between gap-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
+      <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100 w-full max-w-md flex flex-col">
+        
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-blue-50 text-blue-700">
-              <Wifi className="h-5 w-5" />
+            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40 flex items-center justify-center">
+              <Wifi className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-slate-900">Koneksi Internet Pulih</h3>
-              <p className="text-xs text-slate-500">Sinkronisasi Basis Data</p>
+              <h3 className="text-base font-bold">Koneksi Internet Pulih</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Sinkronisasi Basis Data</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={handleDismiss}
             disabled={isSyncing}
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer"
             aria-label="Tutup dialog"
           >
-            <X className="h-4 w-4" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="mt-4 space-y-3">
-          <p className="text-sm leading-relaxed text-slate-600">
+        {/* Content Body */}
+        <div className="px-6 py-5 space-y-3.5">
+          <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             Terdeteksi koneksi internet telah aktif kembali. Terdapat{' '}
-            <span className="font-semibold text-slate-900 tabular-nums">{pendingCount} perubahan data</span>{' '}
-            yang dicatat saat luring (offline) dan belum tersimpan di database online Firestore.
+            <strong className="text-slate-900 dark:text-white font-mono tabular-nums">{pendingCount} perubahan data</strong>{' '}
+            yang dicatat saat luring (offline) dan belum tersimpan di basis data online Firestore.
           </p>
 
-          <div className="rounded-md border border-slate-200 bg-slate-50 p-3 flex items-center gap-2.5 text-xs text-slate-600">
-            <HardDrive className="h-4 w-4 text-slate-400 shrink-0" />
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B1120] p-3.5 flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-400">
+            <HardDrive className="w-4 h-4 text-slate-400 shrink-0" />
             <span>Data tersimpan aman di memori lokal dan siap diunggah ke server cloud.</span>
           </div>
 
           {syncResult && (
-            <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800 flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-blue-600 shrink-0" />
+            <div className="rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 p-3 text-xs text-blue-800 dark:text-blue-300 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
               <span>{syncResult}</span>
             </div>
           )}
         </div>
 
-        <div className="mt-6 flex items-center justify-end gap-3">
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={handleDismiss}
             disabled={isSyncing}
-            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
           >
             Tunda (Nanti)
           </button>
@@ -135,11 +139,11 @@ export const OfflineSyncPromptModal: React.FC<OfflineSyncPromptModalProps> = ({ 
             type="button"
             onClick={handleConfirmSync}
             disabled={isSyncing}
-            className="flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+            className="h-10 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm transition-colors flex items-center gap-2 disabled:opacity-50 cursor-pointer"
           >
             {isSyncing ? (
               <>
-                <RefreshCw className="h-4 w-4 animate-spin" />
+                <RefreshCw className="w-4 h-4 animate-spin" />
                 <span>Mengirim...</span>
               </>
             ) : (
