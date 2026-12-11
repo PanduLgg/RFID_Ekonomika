@@ -146,6 +146,9 @@ export const initialSchedule: SchoolSchedule = {
   announcementTextEntry: "SESI MASUK PAGI: Selamat Datang di SMK EKONOMIKA DEPOK. Awali hari dengan penuh semangat dan disiplin. Harap lakukan Tap Kartu RFID pada sensor gerbang.",
   manualGateOverride: false,
   marqueeTheme: "emerald",
+  marqueeSpeed: "normal",
+  marqueeDisplayMode: "marquee_scroll",
+  marqueeFontSize: "base",
   nightLockEnabled: true,
   nightLockStart: "20:00",
   nightLockEnd: "05:00"

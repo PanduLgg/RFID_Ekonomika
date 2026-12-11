@@ -4196,7 +4196,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                     ) : (
                       <div className="overflow-hidden whitespace-nowrap flex-1 flex items-center">
-                        <div className={`${speedClass} gap-12 flex items-center`}>
+                        <div
+                          key={`admin-marquee-${scheduleForm.marqueeSpeed || 'normal'}-${displayMode}`}
+                          className={`${speedClass} gap-12 flex items-center`}
+                          style={{
+                            animationDuration:
+                              scheduleForm.marqueeSpeed === 'slow' ? '38s' :
+                              scheduleForm.marqueeSpeed === 'fast' ? '16s' :
+                              scheduleForm.marqueeSpeed === 'ultra_fast' ? '10s' : '24s'
+                          }}
+                        >
                           <span className={`shrink-0 ${fontSizeClass} ${themeConfig.textClass} uppercase tracking-wide`}>
                             {mainText} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
                           </span>

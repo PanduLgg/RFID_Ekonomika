@@ -2787,6 +2787,10 @@ export class AttendanceStorage {
       ...schedule,
       cooldownSeconds: effectiveCooldown,
       antiSpamCooldownSeconds: effectiveCooldown,
+      marqueeSpeed: schedule.marqueeSpeed || 'normal',
+      marqueeTheme: schedule.marqueeTheme || 'emerald',
+      marqueeDisplayMode: schedule.marqueeDisplayMode || 'marquee_scroll',
+      marqueeFontSize: schedule.marqueeFontSize || 'base',
       nightLockEnabled: schedule.nightLockEnabled !== false,
       nightLockStart: schedule.nightLockStart || '20:00',
       nightLockEnd: schedule.nightLockEnd || '05:00'

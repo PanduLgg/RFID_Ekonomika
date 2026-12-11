@@ -464,7 +464,14 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const [timeStr, setTimeStr] = useState<string>('');
   const [dateStr, setDateStr] = useState<string>('');
   const [currentHour, setCurrentHour] = useState<number>(new Date().getHours());
-  const [currentSchedule, setCurrentSchedule] = useState<SchoolSchedule>(schedule);
+  const [currentSchedule, setCurrentSchedule] = useState<SchoolSchedule>(() => {
+    const stored = AttendanceStorage.getSchedule();
+    return {
+      ...stored,
+      ...(schedule || {}),
+      marqueeSpeed: schedule?.marqueeSpeed || stored?.marqueeSpeed || 'normal'
+    };
+  });
   const [recentLogs, setRecentLogs] = useState<AttendanceRecord[]>([]);
   const [allTodayLogs, setAllTodayLogs] = useState<AttendanceRecord[]>([]);
 
@@ -486,7 +493,13 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const [earlyCheckoutStudent, setEarlyCheckoutStudent] = useState<Student | null>(null);
 
   useEffect(() => {
-    setCurrentSchedule(schedule);
+    if (schedule) {
+      setCurrentSchedule(prev => ({
+        ...prev,
+        ...schedule,
+        marqueeSpeed: schedule.marqueeSpeed || prev.marqueeSpeed || 'normal'
+      }));
+    }
   }, [schedule]);
 
   const [stats, setStats] = useState<AttendanceStats>({
@@ -894,10 +907,10 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
               setCurrentSchedule(prev => ({
                 ...prev,
                 ...cloudSchedule,
-                marqueeTheme: cloudSchedule.marqueeTheme || 'emerald',
-                marqueeDisplayMode: cloudSchedule.marqueeDisplayMode || 'marquee_scroll',
-                marqueeSpeed: cloudSchedule.marqueeSpeed || 'normal',
-                marqueeFontSize: cloudSchedule.marqueeFontSize || 'base'
+                marqueeTheme: cloudSchedule.marqueeTheme || prev.marqueeTheme || 'emerald',
+                marqueeDisplayMode: cloudSchedule.marqueeDisplayMode || prev.marqueeDisplayMode || 'marquee_scroll',
+                marqueeSpeed: cloudSchedule.marqueeSpeed || prev.marqueeSpeed || 'normal',
+                marqueeFontSize: cloudSchedule.marqueeFontSize || prev.marqueeFontSize || 'base'
               }));
             }
           }
@@ -914,15 +927,22 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       if (
         evt.type === 'ATTENDANCE_UPDATED' ||
         evt.type === 'STUDENTS_UPDATED' ||
-        evt.type === 'SCHEDULE_UPDATED' ||
         evt.type === 'BACKUP_RESTORED' ||
         evt.type === 'STORAGE_UPDATED' ||
         evt.type === 'DAY_CHANGED' ||
         evt.type === 'DAILY_RECAP_SAVED'
       ) {
         refreshLogsAndStats();
-        const sched = (evt.payload as SchoolSchedule) || AttendanceStorage.getSchedule();
-        setCurrentSchedule(sched);
+      }
+      if (evt.type === 'SCHEDULE_UPDATED' || evt.type === 'BACKUP_RESTORED') {
+        const sched = (evt.payload && typeof evt.payload === 'object' && 'entryStartTime' in evt.payload)
+          ? (evt.payload as SchoolSchedule)
+          : AttendanceStorage.getSchedule();
+        setCurrentSchedule(prev => ({
+          ...prev,
+          ...sched,
+          marqueeSpeed: sched.marqueeSpeed || prev.marqueeSpeed || 'normal'
+        }));
       }
       if (evt.type === 'KIOSK_LOCK_CHANGED') {
         setIsKioskLocked(AttendanceStorage.isKioskLocked());
@@ -2937,7 +2957,16 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                 {/* Left gradient mask */}
                 <div className={`absolute left-0 top-0 bottom-0 w-8 ${activeStyle.maskLeft} z-10 pointer-events-none`} />
                 
-                <div className={`${speedClass} gap-12 flex items-center`}>
+                <div
+                  key={`kiosk-marquee-${currentSchedule.marqueeSpeed || 'normal'}-${displayMode}`}
+                  className={`${speedClass} gap-12 flex items-center`}
+                  style={{
+                    animationDuration:
+                      currentSchedule.marqueeSpeed === 'slow' ? '38s' :
+                      currentSchedule.marqueeSpeed === 'fast' ? '16s' :
+                      currentSchedule.marqueeSpeed === 'ultra_fast' ? '10s' : '24s'
+                  }}
+                >
                   <span className={`shrink-0 ${fontSizeClass} ${tickerTextColor} uppercase tracking-wide`}>
                     {announcementText} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
                   </span>
