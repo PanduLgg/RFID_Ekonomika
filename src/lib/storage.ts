@@ -28,7 +28,8 @@ import {
   AcademicYearArchive,
   TeacherWorkSummary,
   TeacherMonthlyMatrixData,
-  TeacherMonthlyAttendanceSummary
+  TeacherMonthlyAttendanceSummary,
+  EarlyCheckoutMethod
 } from '../types';
 import { initialSchedule, initialStudents, initialTeachers, initialSystemUsers, getInitialAttendanceLogs } from '../data/initialData';
 import { db, handleFirestoreError, OperationType, sanitizeForFirestore, isFirebaseConfigured } from './firebase';
@@ -50,6 +51,7 @@ import {
   limit,
   Unsubscribe
 } from 'firebase/firestore';
+import { createEarlyCheckoutLog, deleteEarlyCheckoutLogByAttendanceId } from '../services/earlyCheckoutService';
 
 const STORAGE_KEYS = {
   STUDENTS: 'rfid_app_students_v1',
@@ -95,20 +97,24 @@ export function getIndonesianDayName(dateStr?: string): string {
  * Supports legacy data (backward-compatible) where userType wasn't explicitly saved.
  */
 export function isTeacherAttendance(
-  record: AttendanceRecord | { userType?: string; teacherId?: string; notes?: string; note?: string; studentName?: string; teacherPosition?: string; rfidUid?: string } | null | undefined,
+  record: AttendanceRecord | { userType?: string; teacherId?: string; notes?: string; note?: string; studentName?: string; teacherPosition?: string; rfidUid?: string; studentId?: string } | null | undefined,
   teachers?: Teacher[]
 ): boolean {
   if (!record) return false;
   const uType = String(record.userType || '').toUpperCase();
+  if (uType === 'STUDENT' || uType === 'SISWA') return false;
+  if (record.studentId && !record.teacherId && uType !== 'TEACHER' && uType !== 'GURU') return false;
   if (uType === 'TEACHER' || uType === 'GURU') return true;
   if (record.teacherId) return true;
 
   const notesText = `${record.notes || ''} ${record.note || ''} ${record.studentName || ''} ${record.teacherPosition || ''}`;
+  if (notesText.includes('Izin Pulang Awal') || notesText.includes('[Verifikasi:')) {
+    return false;
+  }
   if (
     notesText.includes('Guru / Tenaga Pendidik') ||
     notesText.includes('Presensi Masuk Guru') ||
     notesText.includes('Presensi Pulang Guru') ||
-    notesText.includes('Guru') ||
     notesText.includes('PTK')
   ) {
     return true;
@@ -129,14 +135,14 @@ export function isTeacherAttendance(
  */
 export function isStudentAttendance(
   record: AttendanceRecord | { userType?: string; teacherId?: string; studentId?: string; nisn?: string; studentName?: string; notes?: string; note?: string; rfidUid?: string } | null | undefined,
-  students?: Student[]
+  students?: Student[],
+  teachers?: Teacher[]
 ): boolean {
   if (!record) return false;
-  // If it's a teacher record, it can NEVER be a student attendance record
-  if (isTeacherAttendance(record)) return false;
-
   const uType = String(record.userType || '').toUpperCase();
-  if (uType === 'STUDENT' || uType === 'SISWA') return true;
+  if ((uType === 'STUDENT' || uType === 'SISWA') && !record.teacherId) return true;
+  // If it's a teacher record, it can NEVER be a student attendance record
+  if (isTeacherAttendance(record, teachers)) return false;
 
   // Legacy data fallback without userType:
   // Must NOT have teacherId and must NOT have teacher note/indication
@@ -1174,7 +1180,7 @@ export class AttendanceStorage {
         entity: 'STUDENT',
         action: 'UPDATE',
         payload: studentWithTimestamp,
-        timestamp: studentWithTimestamp.updatedAt,
+        timestamp: studentWithTimestamp.updatedAt || new Date().toISOString(),
         retryCount: 0,
         isOfflineCreated: true
       });
@@ -1186,7 +1192,7 @@ export class AttendanceStorage {
           entity: 'STUDENT',
           action: 'UPDATE',
           payload: studentWithTimestamp,
-          timestamp: studentWithTimestamp.updatedAt,
+          timestamp: studentWithTimestamp.updatedAt || new Date().toISOString(),
           retryCount: 0,
           lastError: err instanceof Error ? err.message : String(err),
           isOfflineCreated: true
@@ -1449,7 +1455,7 @@ export class AttendanceStorage {
         entity: 'TEACHER',
         action: 'UPDATE',
         payload: teacherWithTimestamp,
-        timestamp: teacherWithTimestamp.updatedAt,
+        timestamp: teacherWithTimestamp.updatedAt || new Date().toISOString(),
         retryCount: 0,
         isOfflineCreated: true
       });
@@ -1461,7 +1467,7 @@ export class AttendanceStorage {
           entity: 'TEACHER',
           action: 'UPDATE',
           payload: teacherWithTimestamp,
-          timestamp: teacherWithTimestamp.updatedAt,
+          timestamp: teacherWithTimestamp.updatedAt || new Date().toISOString(),
           retryCount: 0,
           lastError: err instanceof Error ? err.message : String(err),
           isOfflineCreated: true
@@ -2918,6 +2924,13 @@ export class AttendanceStorage {
       console.warn('Error deleting records from cloud:', err);
     }
 
+    // Hapus juga entri di early_checkout_logs jika record ini terkait izin pulang cepat
+    for (const id of recordIds) {
+      deleteEarlyCheckoutLogByAttendanceId(id).catch(err => {
+        console.warn('[Storage] Error deleting linked early checkout log:', err);
+      });
+    }
+
     return {
       success: true,
       deletedCount,
@@ -3759,6 +3772,14 @@ export class AttendanceStorage {
     notes?: string;
     gateLocation: GateLocation;
     officerName?: string;
+    earlyCheckoutMethod?: EarlyCheckoutMethod;
+    approvedBy?: string;
+    approvedByTeacher?: string;
+    recordedByAccount?: string;
+    pickupBy?: string;
+    parentVerified?: boolean;
+    evidenceType?: string;
+    ticketId?: string;
   }): AttendanceAttemptResult {
     const students = this.getStudents();
     const records = this.getAttendanceRecords();
@@ -3791,9 +3812,20 @@ export class AttendanceStorage {
       };
     }
 
+    // Temukan record MASUK siswa hari ini dari records
+    const todayCheckin = records.find(r => r.studentId === student.id && r.dateFormatted === todayStr && r.type === 'MASUK');
+    const entryTime = todayCheckin ? todayCheckin.timeFormatted : '-';
+    const entryStatus = todayCheckin 
+      ? (todayCheckin.status === 'TERLAMBAT' ? 'TERLAMBAT' : 'TEPAT_WAKTU') 
+      : 'BELUM_TAP_MASUK';
+
     const fullReason = params.notes?.trim() 
       ? `${params.reason.trim()} (${params.notes.trim()})`
       : params.reason.trim();
+
+    const approvedByTeacher = params.approvedByTeacher || params.approvedBy || params.officerName || 'Guru Piket';
+    const approvedBy = approvedByTeacher;
+    const earlyCheckoutMethod = params.earlyCheckoutMethod || 'manual_piket';
 
     const newRecord: AttendanceRecord = {
       id: `att-early-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -3813,7 +3845,10 @@ export class AttendanceStorage {
       gateName,
       isEarlyCheckout: true,
       earlyCheckoutReason: fullReason,
-      notes: `Izin Pulang Awal: ${fullReason}${params.officerName ? ` [Verifikasi: ${params.officerName}]` : ''}`
+      earlyCheckoutMethod,
+      earlyCheckoutNotes: params.notes || '',
+      approvedBy,
+      notes: `Izin Pulang Awal: ${fullReason}${approvedBy ? ` [Verifikasi: ${approvedBy}]` : ''}`
     };
 
     const updatedRecords = [newRecord, ...records];
@@ -3846,6 +3881,35 @@ export class AttendanceStorage {
       });
     }
 
+    // Catat secara otomatis ke koleksi early_checkout_logs untuk analitik & rekap
+    createEarlyCheckoutLog({
+      id: `ecl_${student.id}_${todayStr}`,
+      attendanceRecordId: newRecord.id,
+      studentId: student.id,
+      studentName: student.name,
+      nis: student.nis,
+      nisn: student.nisn,
+      studentClass: student.class,
+      studentRfidUid: student.rfidUid,
+      date: todayStr,
+      entryTime,
+      entryStatus,
+      checkoutTimestamp: now.toISOString(),
+      checkoutTime: timeFormatted,
+      reason: params.reason.trim(),
+      notes: params.notes?.trim() || '',
+      pickupBy: params.pickupBy,
+      parentVerified: params.parentVerified,
+      evidenceType: params.evidenceType,
+      approvedByTeacher,
+      recordedByAccount: params.recordedByAccount,
+      method: earlyCheckoutMethod,
+      gateName,
+      ticketId: params.ticketId
+    }).catch(err => {
+      console.warn('[Storage] Gagal simpan early checkout log:', err);
+    });
+
     return {
       success: true,
       userType: 'STUDENT',
@@ -3855,9 +3919,16 @@ export class AttendanceStorage {
       scanTime,
       rfidUid: student.rfidUid,
       message: `IZIN PULANG AWAL DITERIMA: ${student.name} (${student.class}) - Alasan: ${fullReason}`,
-      isOfflineSaved: isOffline
+      isOfflineSaved: isOffline,
+      isEarlyCheckout: true,
+      earlyCheckoutMethod,
+      earlyCheckoutReason: fullReason,
+      earlyCheckoutNotes: params.notes,
+      approvedBy
     };
   }
+
+  static processEarlyCheckout = AttendanceStorage.recordEarlyCheckout;
 
   // --- MANUAL ATTENDANCE OVERRIDE BY GURU/ADMIN ---
   static createManualAttendance(
@@ -5609,10 +5680,17 @@ export class AttendanceStorage {
     const saved = safeStorageGet(STORAGE_KEYS.THEME);
     const currentTheme: 'dark' | 'light' = (saved === 'light' || saved === 'dark') ? saved : 'dark';
     if (typeof document !== 'undefined') {
+      const root = document.documentElement;
       if (currentTheme === 'dark') {
-        document.documentElement.classList.add('dark');
+        root.classList.add('dark');
+        root.classList.remove('light');
+        root.setAttribute('data-theme', 'dark');
+        root.style.colorScheme = 'dark';
       } else {
-        document.documentElement.classList.remove('dark');
+        root.classList.remove('dark');
+        root.classList.add('light');
+        root.setAttribute('data-theme', 'light');
+        root.style.colorScheme = 'light';
       }
     }
     return currentTheme;
@@ -5621,10 +5699,17 @@ export class AttendanceStorage {
   static setTheme(theme: 'dark' | 'light'): void {
     safeStorageSet(STORAGE_KEYS.THEME, theme);
     if (typeof document !== 'undefined') {
+      const root = document.documentElement;
       if (theme === 'dark') {
-        document.documentElement.classList.add('dark');
+        root.classList.add('dark');
+        root.classList.remove('light');
+        root.setAttribute('data-theme', 'dark');
+        root.style.colorScheme = 'dark';
       } else {
-        document.documentElement.classList.remove('dark');
+        root.classList.remove('dark');
+        root.classList.add('light');
+        root.setAttribute('data-theme', 'light');
+        root.style.colorScheme = 'light';
       }
     }
     this.broadcastSync('THEME_CHANGED', theme);

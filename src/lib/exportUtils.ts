@@ -106,8 +106,12 @@ export const pairAttendanceRecords = (
         exitGate: rec.type === 'PULANG' ? rec.gateName : '-',
         isEarlyCheckout: rec.isEarlyCheckout,
         earlyCheckoutReason: rec.earlyCheckoutReason,
+        earlyCheckoutMethod: rec.earlyCheckoutMethod,
+        approvedBy: rec.approvedBy,
         summaryStatus: rec.isEarlyCheckout 
-          ? `Pulang Awal (${rec.earlyCheckoutReason || 'Izin'})`
+          ? (rec.type === 'MASUK'
+              ? (rec.status === 'TERLAMBAT' ? 'Terlambat' : 'Tepat Waktu')
+              : 'Hadir (Pulang Awal)')
           : rec.status === 'TERLAMBAT' ? 'Terlambat' : rec.status === 'TEPAT_WAKTU' ? 'Tepat Waktu' : rec.status === 'PULANG' ? 'Hadir & Pulang' : rec.status,
         notes: rec.notes || '',
         isManualOverride: rec.isManualOverride || false,
@@ -125,10 +129,10 @@ export const pairAttendanceRecords = (
         existing.entryStatus = rec.status;
         existing.entryGate = rec.gateName;
         existing.lateMinutes = rec.lateMinutes;
-        if (!existing.isEarlyCheckout) {
-          if (rec.status === 'TERLAMBAT') {
-            existing.summaryStatus = 'Terlambat';
-          }
+        if (rec.status === 'TERLAMBAT') {
+          existing.summaryStatus = 'Terlambat';
+        } else if (rec.status === 'TEPAT_WAKTU') {
+          existing.summaryStatus = 'Tepat Waktu';
         }
       } else if (rec.type === 'PULANG') {
         existing.exitTime = rec.timeFormatted;
@@ -149,7 +153,15 @@ export const pairAttendanceRecords = (
         } else if (rec.isEarlyCheckout) {
           existing.isEarlyCheckout = true;
           existing.earlyCheckoutReason = rec.earlyCheckoutReason;
-          existing.summaryStatus = `Pulang Awal (${rec.earlyCheckoutReason || 'Izin'})`;
+          existing.earlyCheckoutMethod = rec.earlyCheckoutMethod;
+          existing.approvedBy = rec.approvedBy;
+          if (existing.entryStatus === 'TEPAT_WAKTU') {
+            existing.summaryStatus = 'Tepat Waktu';
+          } else if (existing.entryStatus === 'TERLAMBAT') {
+            existing.summaryStatus = `Terlambat (+${existing.lateMinutes || 0}m)`;
+          } else {
+            existing.summaryStatus = 'Hadir (Pulang Awal)';
+          }
         } else {
           if (existing.entryStatus === 'TEPAT_WAKTU') {
             existing.summaryStatus = 'Tepat Waktu';
@@ -283,7 +295,7 @@ export function aggregateStudentPeriodAttendance(
   const studentMap = new Map<string, PairedDailyAttendance[]>();
 
   pairedList.forEach(rec => {
-    const key = rec.studentId || rec.nisn || rec.studentName;
+    const key = rec.studentId || rec.nisn || rec.studentName || rec.id || 'unknown';
     if (!studentMap.has(key)) {
       studentMap.set(key, []);
     }
@@ -396,7 +408,7 @@ export function aggregateTeacherPeriodAttendance(
   const teacherMap = new Map<string, PairedDailyAttendance[]>();
 
   pairedList.forEach(rec => {
-    const key = rec.teacherId || rec.nip || rec.teacherName;
+    const key = rec.teacherId || rec.nip || rec.teacherName || rec.id || 'unknown';
     if (!teacherMap.has(key)) {
       teacherMap.set(key, []);
     }

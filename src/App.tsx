@@ -13,14 +13,15 @@ import { CardPairingModal } from './components/CardPairingModal';
 import { LoginModal } from './components/LoginModal';
 import { LoginPage } from './components/LoginPage';
 import { DayRolloverModal } from './components/DayRolloverModal';
-import { OfflineSyncModal } from './components/OfflineSyncModal';
-import { OfflineSyncPromptModal } from './components/OfflineSyncPromptModal';
+import { OfflineSyncModal, OfflineSyncPromptModal } from './components/modals/OfflineSyncManager';
 import { LogoutConfirmModal } from './components/LogoutConfirmModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CalendarCheck2, Database, X, ArrowRight, ShieldCheck, WifiOff } from 'lucide-react';
 import { getTabFromPath, getPathFromTab } from './config/sidebarMenu';
+import { ToastProvider } from './context/ToastContext';
+import { ToastContainer } from './components/ui/ToastContainer';
 
-export default function App() {
+function AppInner() {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -63,6 +64,9 @@ export default function App() {
   }
 
   useEffect(() => {
+    // Apply current theme preferences to document.documentElement
+    AttendanceStorage.getTheme();
+
     // Initialize real-time Cloud Firestore synchronization across all devices
     AttendanceStorage.initCloudSync();
     
@@ -285,7 +289,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-[#121214] font-sans text-zinc-100 selection:bg-emerald-600 selection:text-white flex flex-col">
+    <div className="h-screen w-screen overflow-hidden bg-slate-100 dark:bg-[#0B1120] font-sans text-slate-900 dark:text-zinc-100 selection:bg-blue-600 selection:text-white flex flex-col">
       
       {/* Top Navigation Bar (Hidden in Kiosk mode, Admin, and Guru Piket; both dashboards have their own unified topbar and sidebar layouts) */}
       {location.pathname !== '/login' && location.pathname !== '/kiosk' && (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'guru_piket' && currentUser.role !== 'kesiswaan')) && (
@@ -385,7 +389,8 @@ export default function App() {
                 '/pengguna',
                 '/pengaturan',
                 '/pengumuman',
-                '/simulator'
+                '/simulator',
+                '/izin-pulang-awal'
               ].map(routePath => (
                 <Route
                   key={routePath}
@@ -444,26 +449,26 @@ export default function App() {
       {dayRolloverToast?.visible && (
         <aside 
           aria-label="Notifikasi Pergantian Hari Otomatis"
-          className="fixed top-20 right-4 sm:right-6 z-50 max-w-md w-[calc(100%-2rem)] bg-[#18181b] border border-zinc-700 rounded-md p-4 shadow-lg shadow-black/50 backdrop-blur-md animate-fadeIn"
+          className="fixed top-20 right-4 sm:right-6 z-50 max-w-md w-[calc(100%-2rem)] bg-white dark:bg-[#18181b] border border-slate-200 dark:border-zinc-700 rounded-xl p-4 shadow-xl shadow-slate-900/10 dark:shadow-black/50 backdrop-blur-md animate-fadeIn"
         >
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
               <CalendarCheck2 className="w-5 h-5" />
             </div>
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5 mb-1">
-                <span className="badge-sharp text-[10px] bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
+                <span className="badge-sharp text-[10px] bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                   Hari Baru
                 </span>
-                <span className="badge-sharp text-[10px] bg-zinc-800 text-zinc-300 border border-zinc-700 flex items-center gap-1">
+                <span className="badge-sharp text-[10px] bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 flex items-center gap-1">
                   <Database className="w-2.5 h-2.5" /> Terarsip
                 </span>
               </div>
-              <h4 className="text-xs font-bold text-white leading-tight">
+              <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
                 Absensi Hari Baru: {formatToDDMMYYYY(dayRolloverToast.newDate)}
               </h4>
-              <p className="text-[11px] text-zinc-300 mt-1 leading-snug">
+              <p className="text-[11px] text-slate-600 dark:text-zinc-300 mt-1 leading-snug">
                 Data kemarin ({formatToDDMMYYYY(dayRolloverToast.previousDate)}) otomatis tersimpan di database. Tampilan hari ini telah direset ke 0.
               </p>
 
@@ -473,14 +478,14 @@ export default function App() {
                     setIsDayRolloverModalOpen(true);
                     setDayRolloverToast(prev => prev ? { ...prev, visible: false } : null);
                   }}
-                  className="btn-primary-sharp text-[11px] flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  className="btn-primary-sharp text-[11px] flex items-center gap-1.5 shadow-xs cursor-pointer"
                 >
                   <span>Lihat Rincian Arsip</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
                 <button
                   onClick={() => setDayRolloverToast(prev => prev ? { ...prev, visible: false } : null)}
-                  className="btn-secondary-sharp text-[11px] cursor-pointer"
+                  className="h-8 px-3 rounded text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 dark:border-zinc-700 cursor-pointer transition-colors"
                 >
                   Tutup
                 </button>
@@ -489,7 +494,7 @@ export default function App() {
 
             <button
               onClick={() => setDayRolloverToast(prev => prev ? { ...prev, visible: false } : null)}
-              className="text-zinc-400 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -567,5 +572,14 @@ export default function App() {
       />
 
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ToastProvider>
+      <ToastContainer />
+      <AppInner />
+    </ToastProvider>
   );
 }

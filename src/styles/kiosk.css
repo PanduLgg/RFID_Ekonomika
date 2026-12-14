@@ -1,0 +1,120 @@
+/* =========================================================================
+   KIOSK ANIMATIONS & PRINT UTILITIES
+   ========================================================================= */
+
+/* Running Text (Marquee) Keyframes */
+@keyframes marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: drop-shadow(0 0 8px currentColor);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(0.995);
+    filter: drop-shadow(0 0 2px currentColor);
+  }
+}
+
+@keyframes shimmerEffect {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+/* Marquee Speed Variants */
+.animate-marquee {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: marquee 24s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-slow {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: marquee 38s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-normal {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: marquee 24s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-fast {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: marquee 16s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-ultra-fast {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: marquee 10s linear infinite;
+  will-change: transform;
+}
+
+/* Pause marquee on hover */
+.animate-marquee:hover,
+.animate-marquee-slow:hover,
+.animate-marquee-normal:hover,
+.animate-marquee-fast:hover,
+.animate-marquee-ultra-fast:hover {
+  animation-play-state: paused;
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 2.5s ease-in-out infinite;
+}
+
+.animate-shimmer-badge {
+  background-size: 200% 100%;
+  animation: shimmerEffect 3s infinite linear;
+}
+
+/* =========================================================================
+   PRINT / CETAK PDF UTILITIES (@media print)
+   ========================================================================= */
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  aside,
+  header,
+  nav,
+  .no-print,
+  button:not(.allow-print) {
+    display: none !important;
+  }
+
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  th,
+  td {
+    border: 1px solid #cbd5e1 !important;
+    color: #000000 !important;
+    background: transparent !important;
+  }
+}

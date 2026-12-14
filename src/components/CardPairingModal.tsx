@@ -4,6 +4,7 @@ import { AttendanceStorage } from '../lib/storage';
 import { normalizeCode } from '../lib/duplicateValidator';
 import { CreditCard, X, Check, Wifi, AlertCircle } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
+import { useToast } from '../context/ToastContext';
 
 interface CardPairingModalProps {
   student: Student | null;
@@ -16,6 +17,7 @@ export const CardPairingModal: React.FC<CardPairingModalProps> = ({
   onClose,
   onSuccess
 }) => {
+  const { toast } = useToast();
   const [rfidUid, setRfidUid] = useState<string>('');
 
   useEffect(() => {
@@ -36,12 +38,12 @@ export const CardPairingModal: React.FC<CardPairingModalProps> = ({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!cleanUid) {
-      alert('Masukkan UID Kartu RFID!');
+      toast.error('UID Tidak Boleh Kosong', 'Tempelkan kartu RFID ke reader atau ketik nomor UID.');
       return;
     }
 
     if (duplicateCheck.taken) {
-      alert(`UID Kartu [${cleanUid}] tidak dapat digunakan!\nAlasan: ${duplicateCheck.reason}`);
+      toast.error('UID Tidak Dapat Digunakan', duplicateCheck.reason || `UID Kartu [${cleanUid}] sudah terdaftar.`);
       return;
     }
 
@@ -52,11 +54,11 @@ export const CardPairingModal: React.FC<CardPairingModalProps> = ({
       };
 
       AttendanceStorage.updateStudent(updatedStudent);
-      alert(`Berhasil mendaftarkan kartu RFID [${updatedStudent.rfidUid}] untuk ${student.name}!`);
+      toast.success('Kartu RFID Terhubung', `UID kartu berhasil ditautkan ke ${student.name}.`);
       onSuccess();
       onClose();
     } catch (err: any) {
-      alert(err.message || 'Gagal menyimpan kartu RFID!');
+      toast.error('Gagal Menyimpan', err.message || 'Gagal menyimpan kartu RFID!');
     }
   };
 

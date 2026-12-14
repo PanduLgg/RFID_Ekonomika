@@ -73,5 +73,17 @@ service cloud.firestore {
       allow read: if true;
       allow create, update, delete: if isValidId(matrixId);
     }
+
+    // Early Checkout Tickets Collection (Tiket Izin Pulang Cepat Pre-Approval)
+    match /early_checkout_tickets/{ticketId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(ticketId);
+    }
+
+    // Early Checkout Logs Collection (Log Historis & Analitik Izin Pulang Lebih Awal)
+    match /early_checkout_logs/{logId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(logId);
+    }
   }
 }

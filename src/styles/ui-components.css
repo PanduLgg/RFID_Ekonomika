@@ -1,0 +1,278 @@
+/* =========================================================================
+   UI COMPONENTS & UTILITIES
+   ========================================================================= */
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom Slim Modern Scrollbar (6px Global) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(71, 85, 105, 0.55) transparent;
+}
+
+.theme-light *,
+html:not(.dark) * {
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.55);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.75);
+}
+
+.theme-light ::-webkit-scrollbar-thumb,
+html:not(.dark) ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+}
+
+.theme-light ::-webkit-scrollbar-thumb:hover,
+html:not(.dark) ::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+/* Explicit class for custom scrollable containers */
+.slim-scrollbar,
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(71, 85, 105, 0.55) transparent;
+}
+
+html:not(.dark) .slim-scrollbar,
+.theme-light .slim-scrollbar,
+html:not(.dark) .custom-scrollbar,
+.theme-light .custom-scrollbar {
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.slim-scrollbar::-webkit-scrollbar,
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.slim-scrollbar::-webkit-scrollbar-track,
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.slim-scrollbar::-webkit-scrollbar-thumb,
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.55);
+  border-radius: 9999px;
+}
+
+/* Hide scrollbar utility */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Mobile Responsive Table Wrapper Utility */
+.mobile-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+/* Smooth State & Tab View Fade-In Transition (250ms with 4px lift) */
+@keyframes viewFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-view-fade {
+  animation: viewFadeIn 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-view-fade {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* Global Toast Slide-In & Progress Bar Animations */
+@keyframes toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes toast-progress {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+.animate-toast-slide-in {
+  animation: toast-slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-toast-progress {
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-toast-slide-in {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* Standardized UI Foundation Component Classes */
+@layer components {
+  .ui-canvas {
+    background-color: #f1f5f9;
+    color: #0f172a;
+  }
+  :is(.dark, .theme-dark) .ui-canvas {
+    background-color: #0b1120;
+    color: #f8fafc;
+  }
+
+  .ui-card {
+    background-color: #ffffff;
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  }
+  :is(.dark, .theme-dark) .ui-card {
+    background-color: #151f32;
+    border-color: rgba(51, 65, 85, 0.7);
+    box-shadow: none;
+  }
+
+  .ui-input {
+    height: 2.5rem;
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: #0f172a;
+    transition-property: color, background-color, border-color, box-shadow;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 150ms;
+  }
+  .ui-input::placeholder {
+    color: #94a3b8;
+  }
+  .ui-input:focus {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.4);
+    border-color: #3b82f6;
+  }
+  :is(.dark, .theme-dark) .ui-input {
+    background-color: rgba(30, 41, 59, 0.9);
+    border-color: #334155;
+    color: #f1f5f9;
+  }
+  :is(.dark, .theme-dark) .ui-input::placeholder {
+    color: #64748b;
+  }
+
+  .ui-surface-muted {
+    background-color: var(--bg-surface-muted, #f8fafc);
+    border-color: var(--border-subtle, #e2e8f0);
+    color: var(--text-primary, #0f172a);
+  }
+  :is(.dark, .theme-dark) .ui-surface-muted {
+    background-color: rgba(15, 23, 42, 0.6);
+    border-color: #334155;
+    color: #f8fafc;
+  }
+
+  .ui-btn-secondary {
+    background-color: #ffffff;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition-property: background-color, border-color, color;
+    transition-duration: 150ms;
+  }
+  .ui-btn-secondary:hover {
+    background-color: #f8fafc;
+    color: #0f172a;
+    border-color: #94a3b8;
+  }
+  :is(.dark, .theme-dark) .ui-btn-secondary {
+    background-color: #1e293b;
+    color: #e2e8f0;
+    border-color: #334155;
+  }
+  :is(.dark, .theme-dark) .ui-btn-secondary:hover {
+    background-color: #334155;
+    color: #ffffff;
+    border-color: #475569;
+  }
+
+  .ui-label {
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 0.375rem;
+  }
+  :is(.dark, .theme-dark) .ui-label {
+    color: #cbd5e1;
+  }
+
+  .ui-checkbox {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 0.25rem;
+    color: #2563eb;
+    border-color: #cbd5e1;
+    background-color: #ffffff;
+  }
+  .ui-checkbox:focus {
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
+  }
+  :is(.dark, .theme-dark) .ui-checkbox {
+    border-color: #334155;
+    background-color: #1e293b;
+  }
+}

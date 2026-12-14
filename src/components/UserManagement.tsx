@@ -44,9 +44,10 @@ import {
 import { db, isFirebaseConfigured } from '../lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { TablePagination } from './TablePagination';
+import { useToast } from '../context/ToastContext';
 
 interface UserManagementProps {
-  showToast: (msg: string) => void;
+  showToast?: (msg: string) => void;
   currentUsername?: string;
 }
 
@@ -54,6 +55,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   showToast,
   currentUsername
 }) => {
+  const { toast } = useToast();
+  const notify = (msg: string) => {
+    if (showToast) {
+      showToast(msg);
+    } else {
+      toast.info(msg);
+    }
+  };
   const [users, setUsers] = useState<SystemUser[]>(() => AttendanceStorage.getSystemUsers());
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'admin' | 'guru_piket' | 'kesiswaan'>('ALL');
@@ -101,10 +110,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const handleRevokeSession = (userId: string, sessionId: string, deviceName?: string) => {
     const res = AttendanceStorage.revokeUserSession(userId, sessionId);
     if (res.success) {
-      showToast(`Sesi perangkat ${deviceName || ''} berhasil diputus.`);
+      notify(`Sesi perangkat ${deviceName || ''} berhasil diputus.`);
       reloadData();
     } else {
-      showToast(res.message);
+      notify(res.message);
     }
   };
 
@@ -209,7 +218,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       });
 
       if (res.success) {
-        showToast(res.message);
+        notify(res.message);
         setResetModalUser(null);
         reloadData();
       } else {
@@ -381,7 +390,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         return;
       }
 
-      showToast(`${res.message}`);
+      notify(`${res.message}`);
       setIsAddModalOpen(false);
       reloadData();
     } else {
@@ -403,7 +412,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         return;
       }
 
-      showToast(`${res.message}`);
+      notify(`${res.message}`);
       setIsAddModalOpen(false);
       reloadData();
     }
@@ -413,9 +422,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const handleToggleStatus = (user: SystemUser) => {
     const res = AttendanceStorage.toggleUserStatus(user.id, currentUsername);
     if (!res.success) {
-      showToast(`${res.message}`);
+      notify(`${res.message}`);
     } else {
-      showToast(`${res.message}`);
+      notify(`${res.message}`);
       reloadData();
     }
   };
@@ -425,9 +434,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     if (!deleteConfirmUser) return;
     const res = AttendanceStorage.deleteSystemUser(deleteConfirmUser.id, currentUsername);
     if (!res.success) {
-      showToast(`${res.message}`);
+      notify(`${res.message}`);
     } else {
-      showToast(`${res.message}`);
+      notify(`${res.message}`);
       reloadData();
     }
     setDeleteConfirmUser(null);

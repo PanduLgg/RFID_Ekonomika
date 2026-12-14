@@ -14,6 +14,7 @@ import { StudentLateRankItem, LateFollowUpAction, LateFollowUpStatus, SchoolSche
 import { AttendanceStorage } from '../lib/storage';
 import { formatToDDMMYYYY } from '../lib/dateUtils';
 import { executePrintHtml } from '../lib/exportUtils';
+import { useToast } from '../context/ToastContext';
 
 interface LateFollowUpModalProps {
   isOpen: boolean;
@@ -91,13 +92,13 @@ export const LateFollowUpModal: React.FC<LateFollowUpModalProps> = ({
   currentOfficerName = 'Admin / Petugas BK',
   onSaved
 }) => {
+  const { toast } = useToast();
   const [status, setStatus] = useState<LateFollowUpStatus>('PANGGILAN_ORTU_BK');
   const [actionDate, setActionDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [officerName, setOfficerName] = useState<string>(currentOfficerName);
   const [letterNumber, setLetterNumber] = useState<string>('');
   const [customNotes, setCustomNotes] = useState<string>('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (item) {
@@ -145,17 +146,15 @@ export const LateFollowUpModal: React.FC<LateFollowUpModalProps> = ({
 
     AttendanceStorage.setLateFollowUp(followUpAction);
     setIsSaving(false);
-    setToastMessage('Status tindak lanjut berhasil disimpan!');
-    setTimeout(() => {
-      setToastMessage(null);
-      onSaved();
-      onClose();
-    }, 600);
+    toast.success('Tindak Lanjut Disimpan', `Status tindak lanjut ${item.studentName} berhasil diperbarui.`);
+    onSaved();
+    onClose();
   };
 
   const handleDelete = () => {
     if (confirm(`Hapus catatan tindak lanjut untuk ${item.studentName}? Status akan kembali "Belum Ditindak".`)) {
       AttendanceStorage.deleteLateFollowUp(item.studentId);
+      toast.info('Tindak Lanjut Dihapus', `Catatan tindak lanjut untuk ${item.studentName} berhasil dihapus.`);
       onSaved();
       onClose();
     }
@@ -322,13 +321,6 @@ export const LateFollowUpModal: React.FC<LateFollowUpModalProps> = ({
 
         {/* Modal Body */}
         <div className="px-6 py-5 overflow-y-auto space-y-4">
-          {toastMessage && (
-            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 rounded-xl text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500" />
-              <span>{toastMessage}</span>
-            </div>
-          )}
-
           {/* Student Profile Card */}
           <div className="p-4 bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-xl flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">

@@ -1,0 +1,181 @@
+/* =========================================================================
+   THEME TOKENS - SOFT PORCELAIN SLATE & MIDNIGHT SLATE
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+  --canvas-bg: #f1f5f9;
+  --bg-canvas: #f1f5f9;
+  --sidebar-bg: #ffffff;
+  --bg-sidebar: #ffffff;
+  --surface-bg: #ffffff;
+  --bg-card: #ffffff;
+  --bg-surface-muted: #f8fafc;
+  --bg-input: #f8fafc;
+  --border-color: #e2e8f0;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --brand-primary: #2563eb;
+  --brand-hover: #1d4ed8;
+}
+
+.dark,
+.theme-dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas-bg: #0b1120;
+  --bg-canvas: #0b1120;
+  --sidebar-bg: #0f172a;
+  --bg-sidebar: #0f172a;
+  --surface-bg: #151f32;
+  --bg-card: #151f32;
+  --bg-surface-muted: rgba(15, 23, 42, 0.6);
+  --bg-input: #0b1120;
+  --border-color: #334155;
+  --border-subtle: rgba(51, 65, 85, 0.7);
+  --border-strong: #334155;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --brand-primary: #2563eb;
+  --brand-hover: #3b82f6;
+}
+
+/* Global Viewport & Body Boundaries */
+html,
+body {
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100vw;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+/* Theme Adaptive Canvas Background */
+body {
+  background-color: var(--canvas-bg);
+  color: var(--text-primary);
+}
+
+/* Color Scheme & Native Select / Option Kontras */
+html.dark,
+:is(.dark, .theme-dark) {
+  color-scheme: dark;
+}
+
+html:not(.dark),
+.theme-light {
+  color-scheme: light;
+}
+
+.dark select,
+.theme-dark select,
+.dark select option,
+.theme-dark select option,
+.dark optgroup,
+.theme-dark optgroup {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+html:not(.dark) select,
+.theme-light select,
+html:not(.dark) select option,
+.theme-light select option,
+html:not(.dark) optgroup,
+.theme-light optgroup {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+/* =========================================================================
+   SOFT PORCELAIN SLATE (LIGHT THEME SYSTEM)
+   ========================================================================= */
+
+:is(.light, .theme-light, [data-theme="light"]) {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+/* Sidebar in Light Theme */
+:is(.light, .theme-light, [data-theme="light"]) aside {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 1px 0 3px rgba(15, 23, 42, 0.03) !important;
+}
+
+:is(.light, .theme-light, [data-theme="light"]) aside > div:first-child {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+:is(.light, .theme-light, [data-theme="light"]) aside .text-white {
+  color: #0f172a !important;
+}
+
+:is(.light, .theme-light, [data-theme="light"]) aside button:hover {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+/* Top Header in Light Theme */
+:is(.light, .theme-light, [data-theme="light"]) header {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+}
+
+:is(.light, .theme-light, [data-theme="light"]) header h1,
+:is(.light, .theme-light, [data-theme="light"]) header .text-white {
+  color: #0f172a !important;
+}
+
+/* Headings in Light Theme */
+:is(.light, .theme-light, [data-theme="light"]) h1,
+:is(.light, .theme-light, [data-theme="light"]) h2,
+:is(.light, .theme-light, [data-theme="light"]) h3,
+:is(.light, .theme-light, [data-theme="light"]) h4,
+:is(.light, .theme-light, [data-theme="light"]) h5,
+:is(.light, .theme-light, [data-theme="light"]) h6 {
+  color: #0f172a !important;
+}
+
+/* Universal High Contrast Solid Action Buttons */
+:is(.light, .theme-light, [data-theme="light"]) button.bg-blue-600,
+:is(.light, .theme-light, [data-theme="light"]) button.bg-blue-600 *,
+:is(.light, .theme-light, [data-theme="light"]) button.bg-emerald-600,
+:is(.light, .theme-light, [data-theme="light"]) button.bg-emerald-600 *,
+:is(.light, .theme-light, [data-theme="light"]) button.bg-rose-600,
+:is(.light, .theme-light, [data-theme="light"]) button.bg-rose-600 *,
+:is(.light, .theme-light, [data-theme="light"]) button.bg-red-600,
+:is(.light, .theme-light, [data-theme="light"]) button.bg-red-600 * {
+  color: #ffffff !important;
+  stroke: currentColor !important;
+}
+
+/* Light Mode Secondary Buttons */
+:is(.light, .theme-light, [data-theme="light"]) button.bg-zinc-800:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]),
+:is(.light, .theme-light, [data-theme="light"]) button.bg-slate-800:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]) {
+  background-color: #ffffff !important;
+  color: #1e293b !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+:is(.light, .theme-light, [data-theme="light"]) button.bg-zinc-800:hover:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]),
+:is(.light, .theme-light, [data-theme="light"]) button.bg-slate-800:hover:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]) {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: #94a3b8 !important;
+}

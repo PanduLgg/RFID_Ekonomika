@@ -695,7 +695,7 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
               <tr>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-12 text-center">No</th>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Siswa</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NISN</th>
+                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NISN / NIS</th>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kelas</th>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Frekuensi Terlambat</th>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right">Akumulasi Durasi</th>
@@ -753,23 +753,25 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
                             <span className="font-semibold text-slate-900 dark:text-white block truncate">
                               {item.student.name}
                             </span>
-                            <span className="text-[10px] text-slate-400 block font-mono inline-flex items-center whitespace-nowrap shrink-0">
+                            <span className="text-[10px] text-slate-400 block font-mono whitespace-nowrap truncate">
                               ID: {item.student.rfidUid || '-'}
                             </span>
                           </div>
                         </div>
                       </td>
 
-                      {/* NIS & NISN */}
-                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
-                        {item.student.nis ? (
-                          <div>
-                            <span className="text-slate-900 dark:text-white font-bold inline-flex items-center whitespace-nowrap shrink-0">{item.student.nis}</span>
-                            <span className="block text-[10px] text-slate-400 inline-flex items-center whitespace-nowrap shrink-0">NISN: {item.student.nisn || '-'}</span>
-                          </div>
-                        ) : (
-                          <span className="inline-flex items-center whitespace-nowrap shrink-0">{item.student.nisn || '-'}</span>
-                        )}
+                      {/* NISN & NIS */}
+                      <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap font-mono tabular-nums">
+                        <div className="flex flex-col gap-0.5 min-w-[110px]">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white tracking-wide">
+                            {item.student.nisn || item.student.nis || '-'}
+                          </span>
+                          {item.student.nis && item.student.nisn && (
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-normal">
+                              NIS: {item.student.nis}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Kelas */}
@@ -862,7 +864,9 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
                     {selectedStudent.student.name}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                    NISN: {selectedStudent.student.nisn || '-'} • Kelas: {selectedStudent.student.class}
+                    NISN: {selectedStudent.student.nisn || '-'}
+                    {selectedStudent.student.nis ? ` • NIS: ${selectedStudent.student.nis}` : ''}
+                    {' '}• Kelas: {selectedStudent.student.class}
                   </p>
                 </div>
               </div>

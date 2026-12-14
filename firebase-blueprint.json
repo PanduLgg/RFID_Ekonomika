@@ -176,6 +176,29 @@
         "lastUpdated": { "type": "string", "description": "ISO timestamp of last calculation" }
       },
       "required": ["id", "year", "month", "teachers"]
+    },
+    "EarlyCheckoutTicket": {
+      "title": "EarlyCheckoutTicket",
+      "description": "Pre-approval early checkout ticket issued by Guru Piket / Admin for card tap at gate",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique ticket identifier" },
+        "studentId": { "type": "string", "description": "Target student ID" },
+        "studentName": { "type": "string", "description": "Target student name", "maxLength": 200 },
+        "studentClass": { "type": "string", "description": "Target student class", "maxLength": 100 },
+        "studentRfidUid": { "type": "string", "description": "RFID UID of the student", "maxLength": 100 },
+        "date": { "type": "string", "description": "Date formatted YYYY-MM-DD" },
+        "reason": { "type": "string", "description": "Early checkout reason", "maxLength": 200 },
+        "notes": { "type": "string", "description": "Additional notes or pickup person", "maxLength": 500 },
+        "issuedBy": { "type": "string", "description": "Issuer officer name", "maxLength": 200 },
+        "issuedByRole": { "type": "string", "description": "Issuer officer role", "maxLength": 100 },
+        "createdAt": { "type": "number", "description": "Epoch timestamp when issued" },
+        "expiresAt": { "type": "number", "description": "Epoch timestamp when ticket expires" },
+        "status": { "type": "string", "enum": ["active", "used", "cancelled"], "description": "Ticket lifecycle status" },
+        "usedAt": { "type": "number", "description": "Epoch timestamp when consumed at gate" },
+        "usedGate": { "type": "string", "description": "Gate location where consumed", "maxLength": 100 }
+      },
+      "required": ["id", "studentId", "studentName", "studentClass", "date", "reason", "issuedBy", "createdAt", "status"]
     }
   },
   "firestore": {
@@ -210,6 +233,10 @@
     "/teacher_monthly_matrix/{matrixId}": {
       "schema": "TeacherMonthlyMatrix",
       "description": "Monthly attendance matrix and breakdown for teachers and staff"
+    },
+    "/early_checkout_tickets/{ticketId}": {
+      "schema": "EarlyCheckoutTicket",
+      "description": "Pre-approval tickets for keyboardless early checkout gate taps"
     }
   }
 }

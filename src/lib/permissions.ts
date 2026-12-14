@@ -47,6 +47,12 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
     description: 'Membuka layar kiosk utama untuk menerima tap kartu RFID siswa di gerbang.',
     category: 'Dashboard & Operasional'
   },
+  {
+    id: 'manage_early_checkout',
+    label: 'Izin Pulang Lebih Awal',
+    description: 'Menerbitkan tiket pre-approval pulang awal, memantau log izin, dan otorisasi kepulangan.',
+    category: 'Dashboard & Operasional'
+  },
 
   // 2. Data Master
   {
@@ -150,6 +156,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<'admin' | 'guru_piket' | 'kesiswaa
     'manual_checkin',
     'followup_actions',
     'access_kiosk',
+    'manage_early_checkout',
     'manage_students',
     'manage_teachers',
     'manage_classes',
@@ -171,6 +178,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<'admin' | 'guru_piket' | 'kesiswaa
     'view_teacher_leaderboard',
     'manual_checkin',
     'access_kiosk',
+    'manage_early_checkout',
     'view_reports',
     'view_monthly_matrix',
     'view_teacher_monthly_matrix',
@@ -183,6 +191,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<'admin' | 'guru_piket' | 'kesiswaa
     'manual_checkin',
     'followup_actions',
     'access_kiosk',
+    'manage_early_checkout',
     'manage_students',
     'view_reports',
     'view_monthly_matrix',
@@ -204,7 +213,7 @@ const LEGACY_PERMISSION_MAP: Record<string, PermissionKey[]> = {
   manage_classes: ['manage_classes'],
   manage_schedule: ['manage_schedule'],
   manage_users: ['manage_users'],
-  manual_checkin: ['manual_checkin'],
+  manual_checkin: ['manual_checkin', 'manage_early_checkout'],
   followup_actions: ['followup_actions']
 };
 
@@ -289,7 +298,8 @@ export const ROUTE_PERMISSION_MAP: Record<string, PermissionKey> = {
   '/pengaturan': 'manage_schedule',
   '/pengumuman': 'manage_announcements',
   '/simulator': 'test_simulator',
-  '/kiosk': 'access_kiosk'
+  '/kiosk': 'access_kiosk',
+  '/izin-pulang-awal': 'manage_early_checkout'
 };
 
 /**
@@ -306,6 +316,7 @@ export const TAB_PERMISSION_MAP: Record<string, PermissionKey> = {
   teacher_monthly_matrix: 'view_teacher_monthly_matrix',
   late_reports: 'view_late_reports',
   teacher_reports: 'view_teacher_reports',
+  early_checkout: 'manage_early_checkout',
   leaderboard: 'view_leaderboard',
   teacher_leaderboard: 'view_teacher_leaderboard',
   backup: 'manage_backup',

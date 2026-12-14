@@ -35,9 +35,28 @@
           } catch (_) {}
         }
       })();
+
+      (function() {
+        try {
+          var saved = window.localStorage.getItem('attendance_theme_preference');
+          var isDark = saved === 'dark' || !saved;
+          var root = document.documentElement;
+          if (isDark) {
+            root.classList.add('dark');
+            root.classList.remove('light');
+            root.setAttribute('data-theme', 'dark');
+            root.style.colorScheme = 'dark';
+          } else {
+            root.classList.remove('dark');
+            root.classList.add('light');
+            root.setAttribute('data-theme', 'light');
+            root.style.colorScheme = 'light';
+          }
+        } catch (_) {}
+      })();
     </script>
   </head>
-  <body class="bg-[#070d1e] text-slate-100 min-h-screen">
+  <body class="min-h-screen">
     <div id="root" class="min-h-screen w-full"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

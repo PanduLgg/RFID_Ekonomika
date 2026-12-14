@@ -12,7 +12,8 @@ import {
   ArrowUpRight, 
   Wifi, 
   WifiOff, 
-  Database 
+  Database,
+  Ticket 
 } from 'lucide-react';
 import { SchoolLogo } from './SchoolLogo';
 import { AttendanceStorage } from '../lib/storage';
@@ -37,6 +38,8 @@ export interface SidebarProps {
   onOpenKioskMode?: () => void;
   onOpenManualCheckin?: () => void;
   onOpenAcademicRollover?: () => void;
+  onOpenEarlyCheckoutModal?: () => void;
+  activeTicketCount?: number;
   onOpenOfflineModal?: () => void;
   onOpenRecapModal?: () => void;
   syncSummary?: { isOnline: boolean; pendingCount?: number; pendingQueueCount?: number } | null;
@@ -61,6 +64,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenKioskMode,
   onOpenManualCheckin,
   onOpenAcademicRollover,
+  onOpenEarlyCheckoutModal,
+  activeTicketCount,
   onOpenOfflineModal,
   onOpenRecapModal,
   syncSummary,
@@ -103,7 +108,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Main Sidebar Container */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 flex flex-col transition-all duration-200 ease-in-out shadow-2xl lg:shadow-none shrink-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white dark:bg-[#0F172A] border-r border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 flex flex-col transition-all duration-200 ease-in-out shadow-2xl lg:shadow-none shrink-0 ${
           isSidebarPinned
             ? isSidebarOpen
               ? 'lg:relative lg:w-64 lg:shrink-0 lg:translate-x-0 translate-x-0'
@@ -114,7 +119,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }`}
       >
         {/* Sidebar Header with School Brand & Collapse Icon */}
-        <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-slate-900">
+        <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-[#0F172A]">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="bg-white/95 p-1 rounded-lg ring-1 ring-slate-200 dark:ring-white/10 shrink-0 shadow-xs flex items-center justify-center">
               <SchoolLogo size="xs" variant="full" />
@@ -235,27 +240,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
             )}
-
-            {/* Kenaikan Kelas & TA Baru (Admin) */}
-            {onOpenAcademicRollover && hasPermission(currentUser, 'manage_alumni') && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenAcademicRollover();
-                  if (!isSidebarPinned) setIsSidebarOpen(false);
-                }}
-                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
-                title="Proses Kenaikan Kelas & Tahun Ajaran Baru"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span className="truncate">Kenaikan Kelas & TA Baru</span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              </button>
-            )}
-
-            {/* Status Cloud & Sync Offline (jika ada) */}
             {syncSummary && (
               <button
                 type="button"
@@ -388,8 +372,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Sidebar Footer: User Account Widget */}
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 shrink-0">
-          <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900 shadow-xs flex items-center justify-between gap-2">
+        <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B1120] shrink-0">
+          <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#151F32] shadow-xs flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 font-mono font-bold text-xs border bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700">
                 {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : (currentUser?.role === 'guru_piket' ? 'G' : 'A')}
@@ -411,7 +395,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={onLogout}
-                className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
+                className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
                 title="Keluar dari Akun (Logout)"
                 aria-label="Keluar dari Akun"
               >

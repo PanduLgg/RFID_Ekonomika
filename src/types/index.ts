@@ -20,7 +20,8 @@ export type PermissionKey =
   | 'view_leaderboard'
   | 'view_teacher_leaderboard'
   | 'test_simulator'
-  | 'followup_actions';
+  | 'followup_actions'
+  | 'manage_early_checkout';
 
 export type FeaturePermission = PermissionKey | 'monitoring' | 'export_recap' | 'student_ranks' | 'backup_database';
 
@@ -129,6 +130,64 @@ export interface AttendanceRecord {
   isManualOverride?: boolean;
   isEarlyCheckout?: boolean;
   earlyCheckoutReason?: string;
+  earlyCheckoutMethod?: EarlyCheckoutMethod;
+  earlyCheckoutNotes?: string;
+  approvedBy?: string;
+}
+
+export type EarlyCheckoutMethod = 'pre_approval_ticket' | 'dual_tap_teacher' | 'manual_piket';
+
+export interface EarlyCheckoutTicket {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentClass: string;
+  studentRfidUid: string;
+  date: string; // YYYY-MM-DD
+  reason: 'Sakit' | 'Izin Keluarga' | 'Dispensasi Sekolah' | 'Keperluan Lainnya' | string;
+  notes?: string;
+  issuedBy: string;
+  issuedByRole: string;
+  approvedByTeacher?: string;
+  recordedByAccount?: string;
+  pickupBy?: string;
+  parentVerified?: boolean;
+  evidenceType?: string;
+  entryTime?: string;
+  entryStatus?: string;
+  createdAt: number;
+  expiresAt: number;
+  status: 'active' | 'used' | 'cancelled' | 'expired';
+  usedAt?: number;
+  usedGate?: string;
+}
+
+export interface EarlyCheckoutLog {
+  id: string;
+  attendanceRecordId?: string; // Tautan ID record PULANG_CEPAT di attendance_records untuk sinkronisasi hapus
+  studentId: string;
+  studentName: string;
+  nis?: string;
+  nisn?: string;
+  studentClass: string;
+  studentRfidUid?: string;
+  date: string; // YYYY-MM-DD
+  monthKey: string; // YYYY-MM
+  entryTime: string; // HH:mm:ss atau '-'
+  entryStatus: 'TEPAT_WAKTU' | 'TERLAMBAT' | 'BELUM_TAP_MASUK' | string;
+  checkoutTimestamp: string; // ISO string
+  checkoutTime: string; // HH:mm:ss
+  durationAtSchoolMinutes?: number;
+  reason: string;
+  notes?: string;
+  pickupBy?: string;
+  parentVerified?: boolean;
+  evidenceType?: string;
+  approvedByTeacher: string;
+  recordedByAccount?: string;
+  method: EarlyCheckoutMethod;
+  gateName?: string;
+  ticketId?: string;
 }
 
 export interface PairedDailyAttendance {
@@ -162,6 +221,9 @@ export interface PairedDailyAttendance {
   // Early Checkout metadata
   isEarlyCheckout?: boolean;
   earlyCheckoutReason?: string;
+  earlyCheckoutMethod?: EarlyCheckoutMethod;
+  earlyCheckoutNotes?: string;
+  approvedBy?: string;
   // Summary
   summaryStatus: string;
   notes?: string;
@@ -349,6 +411,11 @@ export interface AttendanceAttemptResult {
   arrivalRankText?: string;
   isOfflineSaved?: boolean;
   isOutsideHoursScan?: boolean;
+  isEarlyCheckout?: boolean;
+  earlyCheckoutMethod?: EarlyCheckoutMethod;
+  earlyCheckoutReason?: string;
+  earlyCheckoutNotes?: string;
+  approvedBy?: string;
 }
 
 export interface AttendanceStats {

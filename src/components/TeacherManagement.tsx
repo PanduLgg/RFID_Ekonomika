@@ -1,10 +1,10 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Teacher, Student, AuthUser } from '../types';
 import { AttendanceStorage } from '../lib/storage';
 import { hasPermission } from '../lib/permissions';
 import { checkTeacherDuplicate, normalizeCode, normalizeName, DuplicateValidationResult } from '../lib/duplicateValidator';
-import { TeacherBulkImportModal } from './TeacherBulkImportModal';
-import { MifareScannerModal } from './MifareScannerModal';
+import { TeacherBulkImportModal } from './modals/TeacherBulkImportModal';
+import { MifareScannerModal } from './modals/MifareScannerModal';
 import { 
   downloadTeacherCsvTemplate, 
   downloadTeacherExcelTemplate, 
@@ -14,6 +14,7 @@ import {
 import { processAndCompressImage } from '../lib/imageUtils';
 import { TablePagination } from './TablePagination';
 import { UserAvatar } from './UserAvatar';
+import { useToast } from '../context/ToastContext';
 import {
   UserCheck,
   Search,
@@ -56,8 +57,32 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   onNavigateTab,
   currentUser
 }) => {
+  const { toast } = useToast();
   const activeUser = currentUser || AttendanceStorage.getActiveAuthUser();
   const [teachers, setTeachers] = useState<Teacher[]>(() => AttendanceStorage.getTeachers());
+
+  // Row highlight state with auto-reset timer (2000 ms)
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const highlightTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const triggerRowHighlight = useCallback((id: string) => {
+    if (highlightTimeoutRef.current) {
+      clearTimeout(highlightTimeoutRef.current);
+    }
+    setHighlightedId(id);
+    highlightTimeoutRef.current = setTimeout(() => {
+      setHighlightedId(null);
+    }, 2000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimeoutRef.current) {
+        clearTimeout(highlightTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const [teacherSearch, setTeacherSearch] = useState<string>('');
   const [teacherGenderFilter, setTeacherGenderFilter] = useState<string>('ALL');
   const [teacherRfidFilter, setTeacherRfidFilter] = useState<string>('ALL');
@@ -247,7 +272,9 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         };
         AttendanceStorage.updateTeacher(updated);
         setTeachers(prev => prev.map(t => t.id === updated.id ? updated : t));
-        showToast(`Data guru "${updated.name}" berhasil diperbarui`);
+        triggerRowHighlight(updated.id);
+        toast.success('Data Guru Diperbarui', `${updated.name} berhasil disimpan ke cloud.`);
+        showToast?.(`Data guru "${updated.name}" berhasil diperbarui`);
       } else {
         const newTeacher: Teacher = {
           id: `tch-${Date.now()}`,
@@ -259,14 +286,16 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         };
         AttendanceStorage.addTeacher(newTeacher);
         setTeachers(prev => [newTeacher, ...prev]);
-        showToast(`Guru baru "${newTeacher.name}" berhasil ditambahkan`);
+        triggerRowHighlight(newTeacher.id);
+        toast.success('Guru Baru Ditambahkan', `${newTeacher.name} berhasil didaftarkan.`);
+        showToast?.(`Guru baru "${newTeacher.name}" berhasil ditambahkan`);
       }
 
       setIsTeacherModalOpen(false);
       setTeacherNameWarningConfirm(null);
       reloadData();
     } catch (err: any) {
-      alert(err.message || 'Gagal menyimpan data guru!');
+      toast.error('Gagal Menyimpan', err.message || 'Gagal menyimpan data guru!');
     }
   };
 
@@ -278,12 +307,12 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     const cleanRfid = normalizeCode(teacherForm.rfidUid);
 
     if (!cleanName || !cleanRfid) {
-      alert('Nama Guru dan Nomor RFID UID wajib diisi!');
+      toast.error('Data Belum Lengkap', 'Nama Guru dan Nomor RFID UID wajib diisi.');
       return;
     }
 
     if (teacherValidation.blocked) {
-      alert(teacherValidation.blockingMessage || 'Data guru memiliki kode unik duplikat!');
+      toast.error('Data Duplikat', teacherValidation.blockingMessage || 'Data guru memiliki kode unik duplikat!');
       return;
     }
 
@@ -304,28 +333,33 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     if (confirm(`Apakah Anda yakin ingin menghapus data guru "${name}"?`)) {
       AttendanceStorage.deleteTeacher(id);
       reloadData();
-      showToast(`Data guru "${name}" berhasil dihapus dari database`);
+      toast.success('Data Guru Dihapus', `Data guru "${name}" berhasil dihapus dari database.`);
+      showToast?.(`Data guru "${name}" berhasil dihapus dari database`);
     }
   };
 
   // Export Teacher List to Excel
   const handleExportTeacherList = () => {
     if (teachers.length === 0) {
-      showToast('Belum ada data guru untuk diekspor');
+      toast.warning('Data Kosong', 'Belum ada data guru untuk diekspor.');
+      showToast?.('Belum ada data guru untuk diekspor');
       return;
     }
     exportTeachersToExcel(teachers, AttendanceStorage.getSchedule().schoolName || 'Sistem Presensi Sekolah');
-    showToast('File Excel master data guru berhasil diunduh');
+    toast.success('Ekspor Berhasil', 'File Excel master data guru berhasil diunduh.');
+    showToast?.('File Excel master data guru berhasil diunduh');
   };
 
   // Export Teacher List to CSV
   const handleExportTeacherCsv = () => {
     if (teachers.length === 0) {
-      showToast('Belum ada data guru untuk diekspor');
+      toast.warning('Data Kosong', 'Belum ada data guru untuk diekspor.');
+      showToast?.('Belum ada data guru untuk diekspor');
       return;
     }
     exportTeachersToCSV(teachers);
-    showToast('File CSV master data guru berhasil diunduh');
+    toast.success('Ekspor Berhasil', 'File CSV master data guru berhasil diunduh.');
+    showToast?.('File CSV master data guru berhasil diunduh');
   };
 
   return (
@@ -587,12 +621,17 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                 paginatedTeachers.map((teacher) => {
                   const isSelected = selectedTeacherIds.includes(teacher.id);
                   const hasRfid = Boolean(teacher.rfidUid && teacher.rfidUid.trim() !== '');
+                  const isHighlighted = highlightedId === teacher.id;
 
                   return (
                     <tr
                       key={teacher.id}
-                      className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
-                        isSelected ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
+                      className={`transition-colors duration-700 ${
+                        isSelected 
+                          ? 'bg-blue-50/50 dark:bg-blue-950/20' 
+                          : isHighlighted
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 ring-1 ring-inset ring-emerald-400/50 dark:ring-emerald-500/40'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                       }`}
                     >
                       {/* Checkbox */}

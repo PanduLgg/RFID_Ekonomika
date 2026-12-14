@@ -105,7 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 sticky top-0 z-50 shadow-xs w-full max-w-full overflow-x-hidden text-slate-900 dark:text-white h-16 flex items-center">
+    <header className="bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 sticky top-0 z-50 shadow-xs w-full max-w-full overflow-x-hidden text-slate-900 dark:text-white h-16 flex items-center">
       <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-8">
         <div className="flex items-center justify-between h-16 py-1.5 gap-1.5 sm:gap-4">
           
@@ -214,16 +214,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Desktop Auth Section */}
             <div className="hidden md:flex items-center">
               {currentUser ? (
-                <div className="flex items-center gap-2.5 pl-3 border-l border-zinc-800">
+                <div className="flex items-center gap-2.5 pl-3 border-l border-slate-200 dark:border-zinc-800">
                   <div className="flex flex-col text-right">
-                    <span className="text-xs font-semibold text-zinc-200 truncate max-w-[120px]">{currentUser.name}</span>
-                    <span className="text-[10px] text-zinc-400 font-medium">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-zinc-200 truncate max-w-[120px]">{currentUser.name}</span>
+                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-medium">
                       {currentUser.role === 'admin' ? 'Super Admin' : 'Guru Piket'}
                     </span>
                   </div>
                   <button
                     onClick={onLogout}
-                    className="px-2.5 py-1.5 text-zinc-300 hover:text-rose-400 hover:bg-rose-500/10 border border-zinc-700 hover:border-rose-500/30 rounded-lg transition-all text-xs font-medium cursor-pointer"
+                    className="px-2.5 py-1.5 text-slate-600 dark:text-zinc-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 border border-slate-300 dark:border-zinc-700 hover:border-rose-300 dark:hover:border-rose-500/30 rounded-lg transition-all text-xs font-medium cursor-pointer"
                     title="Keluar dari Akun"
                   >
                     Keluar
@@ -242,11 +242,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Mobile Bulk Hamburger Button */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-1.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded border border-zinc-700 md:hidden cursor-pointer shrink-0 transition-colors shadow-xs"
+              className="flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded border border-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-white dark:border-zinc-700 md:hidden cursor-pointer shrink-0 transition-colors shadow-xs"
               aria-label="Buka Menu Navigasi"
             >
               {isMobileMenuOpen ? (
-                <X className="w-4 h-4 text-amber-300" />
+                <X className="w-4 h-4 text-amber-500 dark:text-amber-300" />
               ) : (
                 <>
                   <Menu className="w-4 h-4" />
@@ -262,18 +262,18 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* MOBILE BULK HAMBURGER DRAWER MENU */}
       {isMobileMenuOpen && (
-        <div className="md:hidden bg-[#18181b] border-b border-zinc-800 shadow-2xl px-3 sm:px-4 py-3 space-y-3 animate-in slide-in-from-top duration-200 max-h-[85vh] overflow-y-auto">
+        <div className="md:hidden bg-white dark:bg-[#18181b] border-b border-slate-200 dark:border-zinc-800 shadow-2xl px-3 sm:px-4 py-3 space-y-3 animate-in slide-in-from-top duration-200 max-h-[85vh] overflow-y-auto text-slate-900 dark:text-white">
           
           {/* User Status Bar / Login CTA */}
           {currentUser ? (
-            <div className="flex items-center justify-between p-2.5 bg-[#121214] rounded-md border border-zinc-700">
+            <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-[#121214] rounded-md border border-slate-200 dark:border-zinc-700">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center font-bold text-xs shrink-0">
-                  {currentUser.role === 'admin' ? <ShieldCheck className="w-4 h-4" /> : <UserCheck className="w-4 h-4 text-emerald-400" />}
+                <div className="w-8 h-8 rounded bg-emerald-50 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center font-bold text-xs shrink-0">
+                  {currentUser.role === 'admin' ? <ShieldCheck className="w-4 h-4" /> : <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-white truncate">{currentUser.name}</p>
-                  <p className="text-[9px] text-emerald-400 font-bold uppercase truncate">{currentUser.role === 'admin' ? 'Super Admin' : 'Guru Piket'}</p>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{currentUser.name}</p>
+                  <p className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold uppercase truncate">{currentUser.role === 'admin' ? 'Super Admin' : 'Guru Piket'}</p>
                 </div>
               </div>
 
@@ -282,7 +282,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onLogout();
                   setIsMobileMenuOpen(false);
                 }}
-                className="px-2.5 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 rounded text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 dark:text-rose-300 dark:border-rose-500/40 rounded text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Keluar</span>
@@ -303,22 +303,22 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Navigation Links */}
           <div className="space-y-1">
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider px-1">Navigasi Utama</p>
+            <p className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider px-1">Navigasi Utama</p>
 
             {currentUser?.role !== 'guru_piket' && (
               <button
                 onClick={() => handleRoleSelect('kiosk')}
                 className={`w-full flex items-center justify-between p-2.5 rounded text-xs font-bold transition-all cursor-pointer ${
                   currentRole === 'kiosk'
-                    ? 'bg-zinc-700 text-white border border-zinc-600'
-                    : 'bg-[#121214] text-zinc-300 hover:bg-zinc-800'
+                    ? 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-zinc-700 dark:text-white dark:border-zinc-600'
+                    : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200/60 dark:border-transparent dark:bg-[#121214] dark:text-zinc-300 dark:hover:bg-zinc-800'
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <Monitor className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <Monitor className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Layar Mode Kiosk (Tap Kartu)</span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
+                <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500 shrink-0" />
               </button>
             )}
 
@@ -327,15 +327,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => handleRoleSelect('admin')}
                 className={`w-full flex items-center justify-between p-2.5 rounded text-xs font-bold transition-all cursor-pointer ${
                   currentRole === 'admin'
-                    ? 'bg-zinc-700 text-white border border-zinc-600'
-                    : 'bg-[#121214] text-zinc-300 hover:bg-zinc-800'
+                    ? 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-zinc-700 dark:text-white dark:border-zinc-600'
+                    : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200/60 dark:border-transparent dark:bg-[#121214] dark:text-zinc-300 dark:hover:bg-zinc-800'
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Panel Super Admin</span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
+                <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500 shrink-0" />
               </button>
             )}
 
@@ -344,22 +344,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => handleRoleSelect('guru_piket')}
                 className={`w-full flex items-center justify-between p-2.5 rounded text-xs font-bold transition-all cursor-pointer ${
                   currentRole === 'guru_piket'
-                    ? 'bg-zinc-700 text-white border border-zinc-600'
-                    : 'bg-[#121214] text-zinc-300 hover:bg-zinc-800'
+                    ? 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-zinc-700 dark:text-white dark:border-zinc-600'
+                    : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200/60 dark:border-transparent dark:bg-[#121214] dark:text-zinc-300 dark:hover:bg-zinc-800'
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Dashboard Guru Piket</span>
                 </div>
-                <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
+                <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500 shrink-0" />
               </button>
             )}
           </div>
 
           {/* Gate Selection for Mobile */}
           <div className="space-y-1">
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider px-1">Lokasi Pintu Gate RFID</p>
+            <p className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider px-1">Lokasi Pintu Gate RFID</p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => {
@@ -369,7 +369,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className={`py-2 px-2.5 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   selectedGate === 'pintu_depan'
                     ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-[#121214] text-zinc-400 border border-zinc-700'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 dark:bg-[#121214] dark:text-zinc-400 dark:border-zinc-700'
                 }`}
               >
                 <MapPin className="w-3.5 h-3.5" />
@@ -383,7 +383,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className={`py-2 px-2.5 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   selectedGate === 'pintu_belakang'
                     ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-[#121214] text-zinc-400 border border-zinc-700'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 dark:bg-[#121214] dark:text-zinc-400 dark:border-zinc-700'
                 }`}
               >
                 <MapPin className="w-3.5 h-3.5" />
@@ -393,16 +393,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Quick Tools & Toggles */}
-          <div className="pt-2 border-t border-zinc-800 space-y-2">
+          <div className="pt-2 border-t border-slate-200 dark:border-zinc-800 space-y-2">
             {currentUser && (
               <button
                 onClick={() => {
                   onOpenManualCheckin();
                   setIsMobileMenuOpen(false);
                 }}
-                className="w-full py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-xs font-bold flex items-center justify-center gap-2 cursor-pointer border border-zinc-700"
+                className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 rounded text-xs font-bold flex items-center justify-center gap-2 cursor-pointer border border-slate-200 dark:border-zinc-700 transition-colors"
               >
-                <Sliders className="w-4 h-4 text-emerald-400" />
+                <Sliders className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span>Input Absensi Manual</span>
               </button>
             )}
@@ -415,15 +415,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
               className={`w-full py-2.5 px-3 rounded text-xs font-bold flex items-center justify-between border cursor-pointer transition-colors ${
                 syncSummary.isOnline && syncSummary.pendingQueueCount === 0
-                  ? 'bg-emerald-950/40 text-emerald-300 border-emerald-500/40'
-                  : 'bg-amber-950/60 text-amber-300 border-amber-500/40'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-500/40'
+                  : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-500/40'
               }`}
             >
               <div className="flex items-center gap-2">
                 {syncSummary.isOnline && syncSummary.pendingQueueCount === 0 ? (
-                  <Wifi className="w-4 h-4 text-emerald-400" />
+                  <Wifi className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 ) : (
-                  <WifiOff className="w-4 h-4 text-amber-400" />
+                  <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 )}
                 <span>
                   {syncSummary.isOnline && syncSummary.pendingQueueCount === 0
@@ -436,22 +436,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {syncSummary.pendingQueueCount} Pending
                 </span>
               ) : (
-                <span className="text-[10px] text-emerald-400 font-semibold">Tersinkron</span>
+                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Tersinkron</span>
               )}
             </button>
 
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => setIsMuted(!isMuted)}
-                className="py-2 px-2 bg-[#121214] border border-zinc-700 hover:bg-zinc-800 text-zinc-300 rounded text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2 px-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 dark:bg-[#121214] dark:border-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-300 rounded text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
-                {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-400" />}
+                {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
                 <span>{isMuted ? 'Suara: Mati' : 'Suara: Aktif'}</span>
               </button>
 
               <button
                 onClick={toggleFullscreen}
-                className="py-2 px-2 bg-[#121214] border border-zinc-700 hover:bg-zinc-800 text-zinc-300 rounded text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2 px-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 dark:bg-[#121214] dark:border-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-300 rounded text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 {isFullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
                 <span>{isFullscreen ? 'Normal' : 'Layar Penuh'}</span>

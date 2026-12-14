@@ -14,7 +14,8 @@ import {
   Award, 
   KeyRound, 
   Megaphone, 
-  Radio 
+  Radio,
+  LogOut
 } from 'lucide-react';
 import { PermissionKey, Role, AuthUser } from '../types';
 import { hasPermission } from '../lib/permissions';
@@ -130,6 +131,16 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
     section: 'Laporan & Rekapitulasi',
     badge: 'Disiplin',
     requiredPermission: 'view_late_reports',
+    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
+  },
+  {
+    id: 'early_checkout',
+    label: 'Izin Pulang Awal',
+    subtitle: 'Form, Tiket & Akumulasi Pulang Cepat',
+    path: '/izin-pulang-awal',
+    icon: LogOut,
+    section: 'Laporan & Rekapitulasi',
+    requiredPermission: 'manage_early_checkout',
     allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
   },
   {
@@ -250,6 +261,7 @@ export function getTabFromPath(pathname: string, defaultTab: string = 'overview'
   if (clean === '/laporan/keterlambatan' || clean === '/peringkat-siswa/terlambat') return 'late_reports';
   if (clean === '/laporan/guru') return 'teacher_reports';
   if (clean === '/matriks-guru') return 'teacher_monthly_matrix';
+  if (clean === '/izin-pulang-awal') return 'early_checkout';
   if (clean === '/backup') return 'backup';
   if (clean === '/peringkat-siswa' || clean === '/peringkat-siswa/terpagi') return 'leaderboard';
   if (clean === '/riwayat-guru') return 'teacher_leaderboard';
@@ -277,6 +289,7 @@ export function getPathFromTab(tabId: string): string {
   if (tabId === 'leaderboard_early') return '/peringkat-siswa';
   if (tabId === 'leaderboard_late') return '/laporan/keterlambatan';
   if (tabId === 'riwayat_guru') return '/riwayat-guru';
+  if (tabId === 'early_checkout') return '/izin-pulang-awal';
 
   return '/dashboard';
 }
