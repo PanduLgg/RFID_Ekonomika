@@ -13,6 +13,7 @@ import { isTeacherAttendance } from '../../lib/storage';
 import { SchoolLogo } from '../SchoolLogo';
 import { UserAvatar } from '../UserAvatar';
 import { StatusBadge } from '../ui/StatusBadge';
+import { BaseModal } from '../ui/BaseModal';
 import {
   Lock,
   Unlock,
@@ -365,185 +366,181 @@ export const KioskMobileMonitor: React.FC<KioskMobileMonitorProps> = ({
         </div>
       </div>
 
-      {/* 3. MOBILE KIOSK CONTROL MODAL / DRAWER */}
-      {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div 
-            className="fixed inset-0"
-            onClick={() => setIsMobileMenuOpen(false)}
-          />
-          <div className="relative z-10 w-full max-w-sm bg-[#18181b] rounded-md p-4 shadow-2xl border border-zinc-700 space-y-3.5 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto text-zinc-100">
-            
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-2.5 border-b border-zinc-800">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded bg-[#121214] text-zinc-300 border border-zinc-700 flex items-center justify-center font-black">
-                  <Monitor className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-black text-white text-sm">Kontrol Kiosk RFID</h3>
-                  <p className="text-[10px] text-zinc-400">{currentSchedule.schoolName || 'Sistem Presensi Sekolah'}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="p-1.5 text-zinc-400 hover:text-white bg-zinc-800 hover:bg-zinc-700 rounded transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Lock status banner in mobile drawer */}
-            <div className={`p-2.5 rounded border flex items-center justify-between gap-2 text-xs ${
-              isKioskLocked ? 'bg-amber-950/40 border-amber-500/40 text-amber-300' : 'bg-zinc-800 border-zinc-700 text-zinc-300'
-            }`}>
-              <div className="flex items-center gap-2">
-                {isKioskLocked ? <Lock className="w-4 h-4 text-amber-400" /> : <Unlock className="w-4 h-4 text-zinc-400" />}
-                <span className="font-bold">{isKioskLocked ? 'Mode Kiosk Terkunci' : 'Kiosk Tidak Terkunci'}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  handleToggleLock();
-                }}
-                className="px-2 py-1 bg-amber-500 hover:bg-amber-400 text-black font-black rounded text-[10px] cursor-pointer"
-              >
-                {isKioskLocked ? 'Buka PIN' : 'Kunci'}
-              </button>
-            </div>
-
-            {/* Gate Location Selector */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-black text-zinc-300 uppercase tracking-wider block">
-                Lokasi Pintu Gate RFID
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    executeProtectedAction(() => {
-                      setGateLocation('pintu_depan');
-                      setIsMobileMenuOpen(false);
-                    }, 'Buka Kunci untuk Ganti Gerbang');
-                  }}
-                  className={`py-2 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    gateLocation === 'pintu_depan'
-                      ? 'bg-zinc-700 text-white border border-zinc-500 shadow-sm font-black'
-                      : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-                  }`}
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>Pintu Depan</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    executeProtectedAction(() => {
-                      setGateLocation('pintu_belakang');
-                      setIsMobileMenuOpen(false);
-                    }, 'Buka Kunci untuk Ganti Gerbang');
-                  }}
-                  className={`py-2 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    gateLocation === 'pintu_belakang'
-                      ? 'bg-zinc-700 text-white border border-zinc-500 shadow-sm font-black'
-                      : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-                  }`}
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>Pintu Belakang</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Actions & Toggles */}
-            <div className="space-y-2 pt-1 border-t border-zinc-800">
-              <button
-                type="button"
-                onClick={() => {
-                  executeProtectedAction(() => {
-                    toggleFullscreen();
-                    setIsMobileMenuOpen(false);
-                  }, 'Buka Kunci untuk Mengubah Mode Layar Penuh');
-                }}
-                className="w-full py-2.5 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-              >
-                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-                <span>{isFullscreen ? 'Keluar Mode Layar Penuh' : 'Layar Penuh (Fullscreen)'}</span>
-              </button>
-
-              {setIsMuted && (
-                <button
-                  type="button"
-                  onClick={() => setIsMuted(!isMuted)}
-                  className={`w-full py-2.5 px-3 border rounded text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                    isMuted
-                      ? 'bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border-rose-600/40'
-                      : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700'
-                  }`}
-                >
-                  {isMuted ? <BellOff className="w-3.5 h-3.5 text-rose-400" /> : <Bell className="w-3.5 h-3.5 text-emerald-400" />}
-                  <span>{isMuted ? 'Suara Bel: Senyap' : 'Suara Bel: Aktif'}</span>
-                </button>
+      {/* 3. MOBILE KIOSK CONTROL MODAL (BASE MODAL DESIGN SYSTEM) */}
+      <BaseModal
+        isOpen={isMobileMenuOpen}
+        onClose={() => setIsMobileMenuOpen(false)}
+        size="sm"
+        title="Kontrol Kiosk RFID"
+        subtitle={currentSchedule.schoolName || 'Sistem Presensi Sekolah'}
+        icon={<Monitor className="w-5 h-5" />}
+      >
+        <div className="space-y-3.5">
+          {/* Lock status banner in mobile modal */}
+          <div className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs transition-colors ${
+            isKioskLocked 
+              ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300' 
+              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200'
+          }`}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              {isKioskLocked ? (
+                <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+              ) : (
+                <Unlock className="w-4 h-4 text-slate-400 shrink-0" />
               )}
+              <div className="flex flex-col min-w-0">
+                <span className="font-bold text-xs truncate">
+                  {isKioskLocked ? 'Mode Kiosk Terkunci' : 'Kiosk Tidak Terkunci'}
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {isKioskLocked ? 'PIN keamanan aktif' : 'Bebas akses menu'}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                handleToggleLock();
+              }}
+              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-lg text-xs cursor-pointer shadow-xs transition-colors shrink-0"
+            >
+              {isKioskLocked ? 'Buka PIN' : 'Kunci'}
+            </button>
+          </div>
 
+          {/* Gate Location Selector */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+              Lokasi Pintu Gate RFID
+            </label>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => {
                   executeProtectedAction(() => {
-                    onOpenDbInfoModal();
+                    setGateLocation('pintu_depan');
                     setIsMobileMenuOpen(false);
-                  }, 'Buka Kunci untuk Lihat Auto-Save Offline');
+                  }, 'Buka Kunci untuk Ganti Gerbang');
                 }}
-                className={`w-full py-2.5 px-3 border rounded text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                  isOnline && pendingOfflineCount === 0
-                    ? 'bg-emerald-950/50 hover:bg-emerald-900/60 text-emerald-300 border-emerald-600/40'
-                    : 'bg-amber-950/50 hover:bg-amber-900/60 text-amber-300 border-amber-600/40'
+                className={`h-10 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                  gateLocation === 'pintu_depan'
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                {isOnline && pendingOfflineCount === 0 ? (
-                  <Database className="w-3.5 h-3.5 text-emerald-400" />
-                ) : (
-                  <WifiOff className="w-3.5 h-3.5 text-amber-400" />
-                )}
-                <span>
-                  {isOnline && pendingOfflineCount === 0
-                    ? 'Status Database Cloud'
-                    : `Auto-Save Offline (${pendingOfflineCount} antrean)`}
-                </span>
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Pintu Depan</span>
               </button>
-
-              {currentUser ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenDashboard(currentUser.role);
+              <button
+                type="button"
+                onClick={() => {
+                  executeProtectedAction(() => {
+                    setGateLocation('pintu_belakang');
                     setIsMobileMenuOpen(false);
-                  }}
-                  className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-black shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
-                >
-                  <ShieldCheck className="w-4 h-4 text-white" />
-                  <span>Kembali ke Dashboard ({currentUser.role === 'admin' ? 'Admin' : 'Guru Piket'})</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenLogin();
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white rounded text-xs font-black shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
-                >
-                  <LogOut className="w-4 h-4 rotate-180 text-emerald-400" />
-                  <span>Login Petugas / Admin</span>
-                </button>
-              )}
+                  }, 'Buka Kunci untuk Ganti Gerbang');
+                }}
+                className={`h-10 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                  gateLocation === 'pintu_belakang'
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Pintu Belakang</span>
+              </button>
             </div>
+          </div>
 
+          {/* Quick Actions & Toggles */}
+          <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            {/* Fullscreen Button */}
+            <button
+              type="button"
+              onClick={() => {
+                executeProtectedAction(() => {
+                  toggleFullscreen();
+                  setIsMobileMenuOpen(false);
+                }, 'Buka Kunci untuk Mengubah Mode Layar Penuh');
+              }}
+              className="w-full h-10 px-3 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-2xs"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4 text-slate-500 dark:text-slate-400" /> : <Maximize2 className="w-4 h-4 text-slate-500 dark:text-slate-400" />}
+              <span>{isFullscreen ? 'Keluar Mode Layar Penuh' : 'Mode Layar Penuh (Fullscreen)'}</span>
+            </button>
+
+            {/* Audio Bell Button */}
+            {setIsMuted && (
+              <button
+                type="button"
+                onClick={() => setIsMuted(!isMuted)}
+                className={`w-full h-10 px-3 border rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-2xs ${
+                  isMuted
+                    ? 'bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/50'
+                    : 'bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
+                }`}
+              >
+                {isMuted ? <BellOff className="w-4 h-4 text-rose-500" /> : <Bell className="w-4 h-4 text-emerald-500" />}
+                <span>{isMuted ? 'Suara Bel: Senyap' : 'Suara Bel: Aktif'}</span>
+              </button>
+            )}
+
+            {/* Database / Offline Queue Button */}
+            <button
+              type="button"
+              onClick={() => {
+                executeProtectedAction(() => {
+                  onOpenDbInfoModal();
+                  setIsMobileMenuOpen(false);
+                }, 'Buka Kunci untuk Lihat Auto-Save Offline');
+              }}
+              className={`w-full h-10 px-3 border rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-2xs ${
+                isOnline && pendingOfflineCount === 0
+                  ? 'bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700/80'
+                  : 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
+              }`}
+            >
+              {isOnline && pendingOfflineCount === 0 ? (
+                <Database className="w-4 h-4 text-emerald-500" />
+              ) : (
+                <WifiOff className="w-4 h-4 text-amber-500" />
+              )}
+              <span>
+                {isOnline && pendingOfflineCount === 0
+                  ? 'Status Database Cloud'
+                  : `Auto-Save Offline (${pendingOfflineCount} antrean)`}
+              </span>
+            </button>
+
+            {/* Login / Dashboard Primary Button */}
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenDashboard(currentUser.role);
+                  setIsMobileMenuOpen(false);
+                }}
+                className="w-full h-11 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
+              >
+                <ShieldCheck className="w-4 h-4 text-white" />
+                <span>Kembali ke Dashboard ({currentUser.role === 'admin' ? 'Admin' : 'Guru Piket'})</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenLogin();
+                  setIsMobileMenuOpen(false);
+                }}
+                className="w-full h-11 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
+              >
+                <LogOut className="w-4 h-4 rotate-180 text-white" />
+                <span>Login Petugas / Admin</span>
+              </button>
+            )}
           </div>
         </div>
-      )}
+      </BaseModal>
     </div>
   );
 };
