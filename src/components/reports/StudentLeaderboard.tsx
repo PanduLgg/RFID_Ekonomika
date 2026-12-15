@@ -17,6 +17,7 @@ import { formatToDDMMYYYY } from '../../lib/dateUtils';
 import { executePrintHtml } from '../../lib/exportUtils';
 import { StatusBadge } from '../ui/StatusBadge';
 import { BaseModal } from '../ui/BaseModal';
+import { SortableTh, toggleSortState } from '../ui/SortableTh';
 
 export interface StudentLeaderboardProps {
   schedule: SchoolSchedule;
@@ -54,6 +55,21 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
   const [severityFilter, setSeverityFilter] = useState<'ALL' | 'CRITICAL' | 'WARNING' | 'CAUTION'>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
+  // Interactive Table Sort States
+  type EarlyLeaderboardSortKey = 'rank' | 'name' | 'class' | 'onTime' | 'totalPresent' | 'earliestTime' | 'avgEntryTime';
+  const [earlySort, setEarlySort] = useState<{ key: EarlyLeaderboardSortKey; dir: 'asc' | 'desc' }>({ key: 'rank', dir: 'asc' });
+
+  const handleEarlySort = (key: string) => {
+    setEarlySort(prev => toggleSortState(prev.key, prev.dir, key as EarlyLeaderboardSortKey, ['onTime', 'totalPresent']));
+  };
+
+  type LateLeaderboardSortKey = 'rank' | 'name' | 'class' | 'count' | 'totalMinutes' | 'avgMinutes' | 'latestDate';
+  const [lateSort, setLateSort] = useState<{ key: LateLeaderboardSortKey; dir: 'asc' | 'desc' }>({ key: 'count', dir: 'desc' });
+
+  const handleLateSort = (key: string) => {
+    setLateSort(prev => toggleSortState(prev.key, prev.dir, key as LateLeaderboardSortKey, ['count', 'totalMinutes', 'avgMinutes', 'latestDate']));
+  };
+
   // Detail Modals
   const [selectedEarlyStudent, setSelectedEarlyStudent] = useState<StudentEarlyRankItem | null>(null);
   const [selectedLateStudent, setSelectedLateStudent] = useState<StudentLateRankItem | null>(null);
@@ -72,6 +88,43 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
     });
     return () => unsub();
   }, []);
+
+  // Ambil data absensi historis jika periode di luar 7 hari terakhir
+  useEffect(() => {
+    const now = new Date();
+    const todayStr = now.toISOString().split('T')[0];
+    let sDate = todayStr;
+    let eDate = todayStr;
+
+    if (period === 'today') {
+      sDate = todayStr;
+      eDate = todayStr;
+    } else if (period === 'this_week') {
+      const d = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+      sDate = d.toISOString().split('T')[0];
+      eDate = todayStr;
+    } else if (period === 'this_month') {
+      sDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      eDate = todayStr;
+    } else if (period === 'this_semester') {
+      const d = new Date();
+      d.setMonth(d.getMonth() - 5);
+      sDate = d.toISOString().split('T')[0];
+      eDate = todayStr;
+    } else if (period === 'all_time') {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() - 1);
+      sDate = d.toISOString().split('T')[0];
+      eDate = todayStr;
+    } else if (period === 'custom') {
+      sDate = customStartDate <= customEndDate ? customStartDate : customEndDate;
+      eDate = customStartDate <= customEndDate ? customEndDate : customStartDate;
+    }
+
+    if (sDate && eDate) {
+      AttendanceStorage.fetchAttendanceByDateRange(sDate, eDate).catch(() => {});
+    }
+  }, [period, customStartDate, customEndDate]);
 
   // All available classes for filter dropdown
   const availableClasses = useMemo(() => {
@@ -105,7 +158,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
   const filteredEarlyList = useMemo(() => {
     if (mode !== 'early') return [];
     const q = searchQuery.trim().toLowerCase();
-    return earlyRankings.filter((item) => {
+    const list = earlyRankings.filter((item) => {
       if (q) {
         const nameMatch = (item.studentName || '').toLowerCase().includes(q);
         const nisMatch = (item.nis || '').toLowerCase().includes(q);
@@ -115,13 +168,43 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
       }
       return true;
     });
-  }, [earlyRankings, searchQuery, mode]);
+
+    return list.sort((a, b) => {
+      let comparison = 0;
+      switch (earlySort.key) {
+        case 'rank':
+          comparison = (a.rank || 0) - (b.rank || 0);
+          break;
+        case 'name':
+          comparison = (a.studentName || '').localeCompare(b.studentName || '', 'id');
+          break;
+        case 'class':
+          comparison = (a.studentClass || '').localeCompare(b.studentClass || '', 'id', { numeric: true });
+          break;
+        case 'onTime':
+          comparison = (a.onTimeCount || 0) - (b.onTimeCount || 0);
+          break;
+        case 'totalPresent':
+          comparison = (a.totalPresent || 0) - (b.totalPresent || 0);
+          break;
+        case 'earliestTime':
+          comparison = (a.earliestTime || '').localeCompare(b.earliestTime || '');
+          break;
+        case 'avgEntryTime':
+          comparison = (a.avgArrivalTime || '').localeCompare(b.avgArrivalTime || '');
+          break;
+        default:
+          comparison = 0;
+      }
+      return earlySort.dir === 'desc' ? -comparison : comparison;
+    });
+  }, [earlyRankings, searchQuery, mode, earlySort]);
 
   // Filtered Late List
   const filteredLateList = useMemo(() => {
     if (mode !== 'late') return [];
     const q = searchQuery.trim().toLowerCase();
-    return lateRankings.filter((item) => {
+    const list = lateRankings.filter((item) => {
       if (severityFilter !== 'ALL' && item.severity !== severityFilter) {
         return false;
       }
@@ -138,7 +221,37 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
       }
       return true;
     });
-  }, [lateRankings, severityFilter, statusFilter, searchQuery, mode]);
+
+    return list.sort((a, b) => {
+      let comparison = 0;
+      switch (lateSort.key) {
+        case 'rank':
+          comparison = (a.rank || 0) - (b.rank || 0);
+          break;
+        case 'name':
+          comparison = (a.studentName || '').localeCompare(b.studentName || '', 'id');
+          break;
+        case 'class':
+          comparison = (a.studentClass || '').localeCompare(b.studentClass || '', 'id', { numeric: true });
+          break;
+        case 'count':
+          comparison = (a.lateCount || 0) - (b.lateCount || 0);
+          break;
+        case 'totalMinutes':
+          comparison = (a.totalLateMinutes || 0) - (b.totalLateMinutes || 0);
+          break;
+        case 'avgMinutes':
+          comparison = (a.avgLateMinutes || 0) - (b.avgLateMinutes || 0);
+          break;
+        case 'latestDate':
+          comparison = (a.latestLateDate || '').localeCompare(b.latestLateDate || '');
+          break;
+        default:
+          comparison = 0;
+      }
+      return lateSort.dir === 'desc' ? -comparison : comparison;
+    });
+  }, [lateRankings, severityFilter, statusFilter, searchQuery, mode, lateSort]);
 
   // Aggregated Stats for Late Mode
   const lateSummaryStats = useMemo(() => {
@@ -908,23 +1021,23 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
               {mode === 'early' ? (
                 <tr>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-16">Peringkat</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Siswa</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kelas</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Tepat Waktu</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Total Hadir</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Jam Terpagi</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Rata-Rata Masuk</th>
+                  <SortableTh sortKey="name" currentSortKey={earlySort.key} currentSortDir={earlySort.dir} onSort={handleEarlySort}>Nama Siswa</SortableTh>
+                  <SortableTh sortKey="class" currentSortKey={earlySort.key} currentSortDir={earlySort.dir} onSort={handleEarlySort}>Kelas</SortableTh>
+                  <SortableTh sortKey="onTime" currentSortKey={earlySort.key} currentSortDir={earlySort.dir} onSort={handleEarlySort} align="center">Tepat Waktu</SortableTh>
+                  <SortableTh sortKey="totalPresent" currentSortKey={earlySort.key} currentSortDir={earlySort.dir} onSort={handleEarlySort} align="center">Total Hadir</SortableTh>
+                  <SortableTh sortKey="earliestTime" currentSortKey={earlySort.key} currentSortDir={earlySort.dir} onSort={handleEarlySort} align="center">Jam Terpagi</SortableTh>
+                  <SortableTh sortKey="avgEntryTime" currentSortKey={earlySort.key} currentSortDir={earlySort.dir} onSort={handleEarlySort} align="center">Rata-Rata Masuk</SortableTh>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-24">Aksi</th>
                 </tr>
               ) : (
                 <tr>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-16">Peringkat</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Siswa</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kelas</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Frekuensi</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Total Menit</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Rata-Rata</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Terakhir Terlambat</th>
+                  <SortableTh sortKey="name" currentSortKey={lateSort.key} currentSortDir={lateSort.dir} onSort={handleLateSort}>Nama Siswa</SortableTh>
+                  <SortableTh sortKey="class" currentSortKey={lateSort.key} currentSortDir={lateSort.dir} onSort={handleLateSort}>Kelas</SortableTh>
+                  <SortableTh sortKey="count" currentSortKey={lateSort.key} currentSortDir={lateSort.dir} onSort={handleLateSort} align="center">Frekuensi</SortableTh>
+                  <SortableTh sortKey="totalMinutes" currentSortKey={lateSort.key} currentSortDir={lateSort.dir} onSort={handleLateSort} align="center">Total Menit</SortableTh>
+                  <SortableTh sortKey="avgMinutes" currentSortKey={lateSort.key} currentSortDir={lateSort.dir} onSort={handleLateSort} align="center">Rata-Rata</SortableTh>
+                  <SortableTh sortKey="latestDate" currentSortKey={lateSort.key} currentSortDir={lateSort.dir} onSort={handleLateSort}>Terakhir Terlambat</SortableTh>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Status Tindak Lanjut</th>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-24">Aksi</th>
                 </tr>

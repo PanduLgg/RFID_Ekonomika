@@ -14,6 +14,7 @@ import {
 import { processAndCompressImage } from '../lib/imageUtils';
 import { TablePagination } from './TablePagination';
 import { UserAvatar } from './UserAvatar';
+import { SortableTh, toggleSortState } from './ui/SortableTh';
 import { useToast } from '../context/ToastContext';
 import {
   UserCheck,
@@ -26,7 +27,6 @@ import {
   Download,
   Upload,
   UploadCloud,
-  ArrowUpDown,
   CheckSquare,
   Square,
   RefreshCw,
@@ -86,7 +86,14 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   const [teacherSearch, setTeacherSearch] = useState<string>('');
   const [teacherGenderFilter, setTeacherGenderFilter] = useState<string>('ALL');
   const [teacherRfidFilter, setTeacherRfidFilter] = useState<string>('ALL');
-  const [teacherSortBy, setTeacherSortBy] = useState<string>('name_asc');
+  type TeacherSortKey = 'name' | 'nip' | 'position' | 'rfid' | 'gender';
+  const [sortConfig, setSortConfig] = useState<{ key: TeacherSortKey; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' });
+
+  const handleSort = (key: string) => {
+    setSortConfig(prev => toggleSortState(prev.key, prev.dir, key as TeacherSortKey));
+    setTeacherCurrentPage(1);
+  };
+
   const [selectedTeacherIds, setSelectedTeacherIds] = useState<string[]>([]);
 
   // Pagination State
@@ -95,7 +102,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
 
   useEffect(() => {
     setTeacherCurrentPage(1);
-  }, [teacherSearch, teacherGenderFilter, teacherRfidFilter, teacherSortBy]);
+  }, [teacherSearch, teacherGenderFilter, teacherRfidFilter, sortConfig]);
 
   // Modals
   const [isTeacherModalOpen, setIsTeacherModalOpen] = useState<boolean>(false);
@@ -181,24 +188,36 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     });
 
     return filtered.sort((a, b) => {
-      switch (teacherSortBy) {
-        case 'name_asc':
-          return a.name.localeCompare(b.name, 'id');
-        case 'name_desc':
-          return b.name.localeCompare(a.name, 'id');
-        case 'nip_asc':
-          return (a.nip || '').localeCompare(b.nip || '', undefined, { numeric: true });
-        case 'position_asc':
-          return (a.position || '').localeCompare(b.position || '');
-        case 'rfid_assigned_first':
-          return (b.rfidUid ? 1 : 0) - (a.rfidUid ? 1 : 0);
-        case 'rfid_unassigned_first':
-          return (a.rfidUid ? 1 : 0) - (b.rfidUid ? 1 : 0);
+      let comparison = 0;
+      switch (sortConfig.key) {
+        case 'name':
+          comparison = a.name.localeCompare(b.name, 'id');
+          break;
+        case 'nip':
+          comparison = (a.nip || '').localeCompare(b.nip || '', undefined, { numeric: true });
+          break;
+        case 'position':
+          comparison = (a.position || '').localeCompare(b.position || '', 'id');
+          break;
+        case 'rfid': {
+          const aHas = Boolean(a.rfidUid && a.rfidUid.trim() !== '');
+          const bHas = Boolean(b.rfidUid && b.rfidUid.trim() !== '');
+          if (aHas !== bHas) {
+            comparison = aHas ? -1 : 1;
+          } else {
+            comparison = (a.rfidUid || '').localeCompare(b.rfidUid || '', undefined, { numeric: true });
+          }
+          break;
+        }
+        case 'gender':
+          comparison = (a.gender || '').localeCompare(b.gender || '');
+          break;
         default:
-          return 0;
+          comparison = 0;
       }
+      return sortConfig.dir === 'asc' ? comparison : -comparison;
     });
-  }, [teachers, teacherSearch, teacherGenderFilter, teacherRfidFilter, teacherSortBy]);
+  }, [teachers, teacherSearch, teacherGenderFilter, teacherRfidFilter, sortConfig]);
 
   const paginatedTeachers = useMemo(() => {
     const start = (teacherCurrentPage - 1) * teacherPageSize;
@@ -514,13 +533,13 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
             <span>Filter & Pencarian Data Guru</span>
           </div>
 
-          {(teacherSearch || teacherGenderFilter !== 'ALL' || teacherRfidFilter !== 'ALL' || teacherSortBy !== 'name_asc') && (
+          {(teacherSearch || teacherGenderFilter !== 'ALL' || teacherRfidFilter !== 'ALL' || sortConfig.key !== 'name' || sortConfig.dir !== 'asc') && (
             <button
               onClick={() => {
                 setTeacherSearch('');
                 setTeacherGenderFilter('ALL');
                 setTeacherRfidFilter('ALL');
-                setTeacherSortBy('name_asc');
+                setSortConfig({ key: 'name', dir: 'asc' });
               }}
               className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
             >
@@ -529,7 +548,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Search Box with proper pl-10 to never overlap placeholder */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -567,22 +586,16 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
               <option value="NO_CARD">Belum Terpasang RFID</option>
             </select>
           </div>
+        </div>
 
-          {/* Sort By */}
-          <div>
-            <select
-              value={teacherSortBy}
-              onChange={(e) => setTeacherSortBy(e.target.value)}
-              className="ui-input w-full text-xs cursor-pointer"
-            >
-              <option value="name_asc">Urutkan: Nama A - Z</option>
-              <option value="name_desc">Urutkan: Nama Z - A</option>
-              <option value="nip_asc">Urutkan: NIP Terkecil</option>
-              <option value="position_asc">Urutkan: Jabatan / Mapel</option>
-              <option value="rfid_assigned_first">Prioritas Kartu Terdaftar</option>
-              <option value="rfid_unassigned_first">Prioritas Tanpa Kartu</option>
-            </select>
-          </div>
+        {/* Indikator Data Ditemukan */}
+        <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+          <span>
+            Ditemukan <strong className="text-slate-800 dark:text-slate-200 font-mono tabular-nums">{filteredAndSortedTeachers.length}</strong> dari total <span className="font-mono tabular-nums">{teachers.length}</span> guru
+          </span>
+          <span className="text-[11px] text-slate-400 dark:text-slate-500 hidden sm:inline">
+            Klik judul kolom di tabel untuk mengurutkan data
+          </span>
         </div>
       </div>
 
@@ -601,11 +614,42 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                     aria-label="Pilih semua guru"
                   />
                 </th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Foto & Nama Guru / Gelar</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NIP / NUPTK</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Jabatan / Mapel</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nomor Kartu RFID MIFARE</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">L/P</th>
+                <SortableTh
+                  label="Foto & Nama Guru / Gelar"
+                  sortKey="name"
+                  activeKey={sortConfig.key}
+                  direction={sortConfig.dir}
+                  onSort={handleSort}
+                />
+                <SortableTh
+                  label="NIP / NUPTK"
+                  sortKey="nip"
+                  activeKey={sortConfig.key}
+                  direction={sortConfig.dir}
+                  onSort={handleSort}
+                />
+                <SortableTh
+                  label="Jabatan / Mapel"
+                  sortKey="position"
+                  activeKey={sortConfig.key}
+                  direction={sortConfig.dir}
+                  onSort={handleSort}
+                />
+                <SortableTh
+                  label="Nomor Kartu RFID MIFARE"
+                  sortKey="rfid"
+                  activeKey={sortConfig.key}
+                  direction={sortConfig.dir}
+                  onSort={handleSort}
+                />
+                <SortableTh
+                  label="L/P"
+                  sortKey="gender"
+                  activeKey={sortConfig.key}
+                  direction={sortConfig.dir}
+                  onSort={handleSort}
+                  align="center"
+                />
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kontak / HP</th>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right">Aksi</th>
               </tr>

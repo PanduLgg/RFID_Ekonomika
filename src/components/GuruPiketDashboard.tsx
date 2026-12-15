@@ -1,24 +1,36 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { SchoolSchedule, AuthUser, DailyAttendanceRecap, Student, Teacher, AttendanceRecord, AttendanceStats } from '../types';
 import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
 import { hasUserPermission } from '../lib/permissions';
-import { DayRolloverModal } from './DayRolloverModal';
-import { OverviewTab } from './reports/OverviewTab';
-import { StudentAttendanceRecap } from './reports/StudentAttendanceRecap';
-import { StudentMonthlyMatrixReport } from './StudentMonthlyMatrixReport';
-import { TeacherMonthlyMatrixReport } from './TeacherMonthlyMatrixReport';
-import { StudentLeaderboard } from './reports/StudentLeaderboard';
-import { TeacherLeaderboard } from './TeacherLeaderboard';
-import { StudentLateRecapReport } from './StudentLateRecapReport';
-import { TeacherReports } from './TeacherReports';
-import { EarlyCheckoutPage } from './reports/EarlyCheckoutPage';
 import { Sidebar } from './Sidebar';
 import { getTabFromPath, getPathFromTab } from '../config/sidebarMenu';
 import { useToast } from '../context/ToastContext';
-import { EarlyCheckoutModal } from './modals/EarlyCheckoutModal';
 import { subscribeTodayEarlyCheckoutTickets } from '../services/earlyCheckoutService';
 import { EarlyCheckoutTicket } from '../types';
+
+// Modals (Lazy-loaded)
+const DayRolloverModal = React.lazy(() => import('./DayRolloverModal').then(m => ({ default: m.DayRolloverModal })));
+const EarlyCheckoutModal = React.lazy(() => import('./modals/EarlyCheckoutModal').then(m => ({ default: m.EarlyCheckoutModal })));
+
+// Tab Components (Lazy-loaded to eliminate upfront request flood and avoid 429)
+const OverviewTab = React.lazy(() => import('./reports/OverviewTab').then(m => ({ default: m.OverviewTab })));
+const StudentAttendanceRecap = React.lazy(() => import('./reports/StudentAttendanceRecap').then(m => ({ default: m.StudentAttendanceRecap })));
+const StudentMonthlyMatrixReport = React.lazy(() => import('./StudentMonthlyMatrixReport').then(m => ({ default: m.StudentMonthlyMatrixReport })));
+const TeacherMonthlyMatrixReport = React.lazy(() => import('./TeacherMonthlyMatrixReport').then(m => ({ default: m.TeacherMonthlyMatrixReport })));
+const StudentLeaderboard = React.lazy(() => import('./reports/StudentLeaderboard').then(m => ({ default: m.StudentLeaderboard })));
+const TeacherLeaderboard = React.lazy(() => import('./TeacherLeaderboard').then(m => ({ default: m.TeacherLeaderboard })));
+const StudentLateRecapReport = React.lazy(() => import('./StudentLateRecapReport').then(m => ({ default: m.StudentLateRecapReport })));
+const TeacherReports = React.lazy(() => import('./TeacherReports').then(m => ({ default: m.TeacherReports })));
+const EarlyCheckoutPage = React.lazy(() => import('./reports/EarlyCheckoutPage').then(m => ({ default: m.EarlyCheckoutPage })));
+
+function GuruTabFallback() {
+  return (
+    <div className="flex items-center justify-center min-h-[300px] w-full p-12">
+      <div className="w-8 h-8 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-blue-600 animate-spin" />
+    </div>
+  );
+}
 import { 
   Menu, 
   RefreshCw, 
@@ -378,7 +390,8 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
         {/* Scrollable Viewport Content */}
         <main key={activeMainTab} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 max-w-[1600px] mx-auto w-full animate-view-fade">
-          {/* TAB 1: OVERVIEW / MONITORING */}
+          <Suspense fallback={<GuruTabFallback />}>
+            {/* TAB 1: OVERVIEW / MONITORING */}
           {activeMainTab === 'overview' && (
             <OverviewTab
               role="guru_piket"
@@ -516,30 +529,34 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
               />
             </div>
           )}
+          </Suspense>
         </main>
       </div>
 
-      {/* Day Rollover / Daily Archive Recap Modal */}
-      {recapModalData && (
-        <DayRolloverModal
-          isOpen={isRecapModalOpen}
-          onClose={() => setIsRecapModalOpen(false)}
-          previousDate={recapModalData.previousDate}
-          newDate={recapModalData.newDate}
-          recap={recapModalData.recap}
-        />
-      )}
+      {/* Global Modals */}
+      <Suspense fallback={null}>
+        {/* Day Rollover / Daily Archive Recap Modal */}
+        {recapModalData && (
+          <DayRolloverModal
+            isOpen={isRecapModalOpen}
+            onClose={() => setIsRecapModalOpen(false)}
+            previousDate={recapModalData.previousDate}
+            newDate={recapModalData.newDate}
+            recap={recapModalData.recap}
+          />
+        )}
 
-      {/* Early Checkout Modal (Pre-Approval Tiket dari HP Guru Piket) */}
-      <EarlyCheckoutModal
-        isOpen={isTicketModalOpen}
-        onClose={() => setIsTicketModalOpen(false)}
-        currentUser={currentUser}
-        onSuccess={(msg) => {
-          showToast(msg, 'success');
-          refreshData(true);
-        }}
-      />
+        {/* Early Checkout Modal (Pre-Approval Tiket dari HP Guru Piket) */}
+        <EarlyCheckoutModal
+          isOpen={isTicketModalOpen}
+          onClose={() => setIsTicketModalOpen(false)}
+          currentUser={currentUser}
+          onSuccess={(msg) => {
+            showToast(msg, 'success');
+            refreshData(true);
+          }}
+        />
+      </Suspense>
     </div>
   );
 };

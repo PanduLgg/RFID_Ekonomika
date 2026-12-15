@@ -43,15 +43,21 @@ import {
   setDoc, 
   updateDoc,
   deleteField,
+  getDoc,
   getDocs, 
   deleteDoc, 
   onSnapshot, 
   writeBatch,
   query,
+  where,
   limit,
   Unsubscribe
 } from 'firebase/firestore';
 import { createEarlyCheckoutLog, deleteEarlyCheckoutLogByAttendanceId } from '../services/earlyCheckoutService';
+
+export type FirestoreBatchOp =
+  | { type: 'set'; ref: any; data: Record<string, unknown>; merge?: boolean }
+  | { type: 'delete'; ref: any };
 
 const STORAGE_KEYS = {
   STUDENTS: 'rfid_app_students_v1',
@@ -84,6 +90,25 @@ export function getLocalTodayDateString(d: Date = new Date()): string {
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+/**
+ * Formula ID Dokumen Presensi Deterministik:
+ * att_${dateStr}_${rolePrefix}_${cleanEntityId}_${type}
+ * Mencegah tap ganda lintas gerbang atau tabrakan ID secara multi-perangkat.
+ */
+export function buildDeterministicAttendanceId(
+  dateStr: string,
+  rolePrefix: 'STD' | 'TCH',
+  entityId: string,
+  type: string
+): string {
+  const cleanId = String(entityId || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 80);
+  const cleanType = String(type || '').toUpperCase();
+  return `att_${dateStr}_${rolePrefix}_${cleanId}_${cleanType}`;
 }
 
 export function getIndonesianDayName(dateStr?: string): string {
@@ -186,12 +211,19 @@ export function isStudentAttendance(
 const inMemoryStorage = new Map<string, string>();
 
 export function safeStorageGet(key: string): string | null {
-  if (typeof window === 'undefined') return inMemoryStorage.get(key) || null;
+  if (inMemoryStorage.has(key)) {
+    return inMemoryStorage.get(key) || null;
+  }
+  if (typeof window === 'undefined') return null;
   try {
     const val = window.localStorage.getItem(key);
-    return val !== null ? val : (inMemoryStorage.get(key) || null);
+    if (val !== null) {
+      inMemoryStorage.set(key, val);
+      return val;
+    }
+    return null;
   } catch {
-    return inMemoryStorage.get(key) || null;
+    return null;
   }
 }
 
@@ -201,7 +233,22 @@ export function safeStorageSet(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // Memory store handles retention
+    // Tangani QuotaExceededError (batas 5MB localStorage):
+    // Jika key adalah ATTENDANCE, pangkas salinan localStorage ke 14 hari terakhir,
+    // sementara RAM (inMemoryStorage) tetap menyimpan seluruh data lengkap tanpa kehilangan.
+    if (key === STORAGE_KEYS.ATTENDANCE) {
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) {
+          const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+          const fourteenDaysAgoStr = getLocalTodayDateString(fourteenDaysAgo);
+          const pruned = parsed.filter((r: any) => !r.dateFormatted || r.dateFormatted >= fourteenDaysAgoStr);
+          window.localStorage.setItem(key, JSON.stringify(pruned));
+        }
+      } catch {
+        // Tetap aman di inMemoryStorage
+      }
+    }
   }
 }
 
@@ -253,6 +300,175 @@ export interface DatabaseBackup {
 
 export class AttendanceStorage {
   private static isCloudConnected = isFirebaseConfigured;
+  private static autoRolloverLocks = new Set<string>();
+
+  /**
+   * Helper eksekusi batch Firestore bertahap (chunked batch).
+   * Memecah operasi per 400 dokumen (di bawah batas keras 500 ops Firestore)
+   * agar aman memproses ribuan data tanpa error quota / limit.
+   */
+  static async commitBatchOperations(ops: FirestoreBatchOp[], chunkSize: number = 400): Promise<void> {
+    if (!isFirebaseConfigured || ops.length === 0 || !db) return;
+
+    for (let i = 0; i < ops.length; i += chunkSize) {
+      const chunk = ops.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        if (op.type === 'delete') {
+          batch.delete(op.ref);
+        } else {
+          batch.set(op.ref, op.data, { merge: op.merge ?? true });
+        }
+      }
+      await batch.commit();
+    }
+  }
+
+  /**
+   * Operasi incremental upsert siswa aman untuk multi-admin (tidak menghapus siswa lain).
+   */
+  static async upsertStudentsBatch(targetStudents: Student[]): Promise<Student[]> {
+    if (!targetStudents || targetStudents.length === 0) return this.getStudents();
+
+    const timestamp = new Date().toISOString();
+    const prepared = targetStudents.map(s => ({
+      ...s,
+      updatedAt: s.updatedAt || timestamp
+    }));
+
+    // Merge by id ke data lokal
+    const currentStudents = this.getStudents();
+    const updateMap = new Map(prepared.map(s => [s.id, s]));
+    const merged: Student[] = [];
+
+    for (const existing of currentStudents) {
+      if (updateMap.has(existing.id)) {
+        merged.push(updateMap.get(existing.id)!);
+        updateMap.delete(existing.id);
+      } else {
+        merged.push(existing);
+      }
+    }
+    for (const remaining of updateMap.values()) {
+      merged.push(remaining);
+    }
+
+    safeStorageSet(STORAGE_KEYS.STUDENTS, JSON.stringify(merged));
+    this.broadcastSync('STUDENTS_UPDATED');
+
+    if (!this.isNetworkOnline()) {
+      for (const s of prepared) {
+        this.addToSyncQueue({
+          id: s.id,
+          entity: 'STUDENT',
+          action: 'UPDATE',
+          payload: s,
+          timestamp: s.updatedAt || timestamp,
+          retryCount: 0,
+          isOfflineCreated: true
+        });
+      }
+    } else {
+      try {
+        const ops: FirestoreBatchOp[] = prepared.map(s => ({
+          type: 'set',
+          ref: doc(db, 'students', s.id),
+          data: sanitizeForFirestore(s),
+          merge: true
+        }));
+        await this.commitBatchOperations(ops);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, 'students/upsertBatch');
+        for (const s of prepared) {
+          this.addToSyncQueue({
+            id: s.id,
+            entity: 'STUDENT',
+            action: 'UPDATE',
+            payload: s,
+            timestamp: s.updatedAt || timestamp,
+            retryCount: 0,
+            lastError: err instanceof Error ? err.message : String(err),
+            isOfflineCreated: true
+          });
+        }
+      }
+    }
+
+    return merged;
+  }
+
+  /**
+   * Operasi incremental upsert guru aman untuk multi-admin (tidak menghapus guru lain).
+   */
+  static async upsertTeachersBatch(targetTeachers: Teacher[]): Promise<Teacher[]> {
+    if (!targetTeachers || targetTeachers.length === 0) return this.getTeachers();
+
+    const timestamp = new Date().toISOString();
+    const prepared = targetTeachers.map(t => ({
+      ...t,
+      updatedAt: t.updatedAt || timestamp
+    }));
+
+    // Merge by id ke data lokal
+    const currentTeachers = this.getTeachers();
+    const updateMap = new Map(prepared.map(t => [t.id, t]));
+    const merged: Teacher[] = [];
+
+    for (const existing of currentTeachers) {
+      if (updateMap.has(existing.id)) {
+        merged.push(updateMap.get(existing.id)!);
+        updateMap.delete(existing.id);
+      } else {
+        merged.push(existing);
+      }
+    }
+    for (const remaining of updateMap.values()) {
+      merged.push(remaining);
+    }
+
+    safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify(merged));
+    this.broadcastSync('TEACHERS_UPDATED');
+
+    if (!this.isNetworkOnline()) {
+      for (const t of prepared) {
+        this.addToSyncQueue({
+          id: t.id,
+          entity: 'TEACHER',
+          action: 'UPDATE',
+          payload: t,
+          timestamp: t.updatedAt || timestamp,
+          retryCount: 0,
+          isOfflineCreated: true
+        });
+      }
+    } else {
+      try {
+        const ops: FirestoreBatchOp[] = prepared.map(t => ({
+          type: 'set',
+          ref: doc(db, 'teachers', t.id),
+          data: sanitizeForFirestore(t),
+          merge: true
+        }));
+        await this.commitBatchOperations(ops);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, 'teachers/upsertBatch');
+        for (const t of prepared) {
+          this.addToSyncQueue({
+            id: t.id,
+            entity: 'TEACHER',
+            action: 'UPDATE',
+            payload: t,
+            timestamp: t.updatedAt || timestamp,
+            retryCount: 0,
+            lastError: err instanceof Error ? err.message : String(err),
+            isOfflineCreated: true
+          });
+        }
+      }
+    }
+
+    return merged;
+  }
 
   // --- INITIALIZE CLOUD SYNC WITH FIRESTORE (MULTI-DEVICE REAL-TIME PERSISTENCE) ---
   static initCloudSync(onSyncChange?: (status: 'connected' | 'offline' | 'synced') => void) {
@@ -284,21 +500,20 @@ export class AttendanceStorage {
 
           // Smart merge: preserve local changes if pending sync or newer updatedAt
           const localStudents = this.getStudents();
-          const pendingIds = new Set(
-            this.getPendingSyncQueue()
-              .filter(q => q.entity === 'STUDENT')
-              .map(q => q.id)
-          );
+          const pendingQueue = this.getPendingSyncQueue().filter(q => q.entity === 'STUDENT');
+          const pendingUpsertIds = new Set(pendingQueue.filter(q => q.action !== 'DELETE').map(q => q.id));
+          const pendingDeleteIds = new Set(pendingQueue.filter(q => q.action === 'DELETE').map(q => q.id));
 
           const merged: Student[] = [];
           for (const local of localStudents) {
+            if (pendingDeleteIds.has(local.id)) continue;
             const cloud = cloudStudentsMap.get(local.id);
             if (!cloud) {
-              if (pendingIds.has(local.id)) {
+              if (pendingUpsertIds.has(local.id)) {
                 merged.push(local);
               }
             } else {
-              if (pendingIds.has(local.id)) {
+              if (pendingUpsertIds.has(local.id)) {
                 merged.push(local);
               } else if (local.updatedAt && cloud.updatedAt) {
                 merged.push(new Date(local.updatedAt) >= new Date(cloud.updatedAt) ? local : cloud);
@@ -310,10 +525,12 @@ export class AttendanceStorage {
           }
 
           for (const cloud of cloudStudentsMap.values()) {
-            merged.push(cloud);
+            if (!pendingDeleteIds.has(cloud.id)) {
+              merged.push(cloud);
+            }
           }
 
-          localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(merged));
+          safeStorageSet(STORAGE_KEYS.STUDENTS, JSON.stringify(merged));
           this.broadcastSync('STUDENTS_UPDATED');
           this.autoHealAttendanceRecords();
           if (onSyncChange) onSyncChange('synced');
@@ -346,21 +563,20 @@ export class AttendanceStorage {
 
           // Smart merge: preserve local changes if pending sync or newer updatedAt
           const localTeachers = this.getTeachers();
-          const pendingIds = new Set(
-            this.getPendingSyncQueue()
-              .filter(q => q.entity === 'TEACHER')
-              .map(q => q.id)
-          );
+          const pendingQueue = this.getPendingSyncQueue().filter(q => q.entity === 'TEACHER');
+          const pendingUpsertIds = new Set(pendingQueue.filter(q => q.action !== 'DELETE').map(q => q.id));
+          const pendingDeleteIds = new Set(pendingQueue.filter(q => q.action === 'DELETE').map(q => q.id));
 
           const merged: Teacher[] = [];
           for (const local of localTeachers) {
+            if (pendingDeleteIds.has(local.id)) continue;
             const cloud = cloudTeachersMap.get(local.id);
             if (!cloud) {
-              if (pendingIds.has(local.id)) {
+              if (pendingUpsertIds.has(local.id)) {
                 merged.push(local);
               }
             } else {
-              if (pendingIds.has(local.id)) {
+              if (pendingUpsertIds.has(local.id)) {
                 merged.push(local);
               } else if (local.updatedAt && cloud.updatedAt) {
                 merged.push(new Date(local.updatedAt) >= new Date(cloud.updatedAt) ? local : cloud);
@@ -372,10 +588,12 @@ export class AttendanceStorage {
           }
 
           for (const cloud of cloudTeachersMap.values()) {
-            merged.push(cloud);
+            if (!pendingDeleteIds.has(cloud.id)) {
+              merged.push(cloud);
+            }
           }
 
-          localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(merged));
+          safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify(merged));
           this.broadcastSync('TEACHERS_UPDATED');
           this.autoHealAttendanceRecords();
         } else if (!hasSeededTeachersOnce) {
@@ -400,7 +618,7 @@ export class AttendanceStorage {
             if (data?.name) cloudClasses.push(data.name);
           });
           const sorted = Array.from(new Set(cloudClasses)).sort();
-          localStorage.setItem(STORAGE_KEYS.CLASSES, JSON.stringify(sorted));
+          safeStorageSet(STORAGE_KEYS.CLASSES, JSON.stringify(sorted));
           this.broadcastSync('CLASSES_UPDATED', sorted);
         } else if (!hasSeededClassesOnce) {
           hasSeededClassesOnce = true;
@@ -419,7 +637,7 @@ export class AttendanceStorage {
       const unsubSettings = onSnapshot(settingsDoc, (docSnap) => {
         if (docSnap.exists()) {
           const cloudSchedule = docSnap.data() as SchoolSchedule;
-          localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(cloudSchedule));
+          safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(cloudSchedule));
           this.broadcastSync('SCHEDULE_UPDATED', cloudSchedule);
         } else if (!hasSyncedScheduleOnce) {
           hasSyncedScheduleOnce = true;
@@ -430,32 +648,60 @@ export class AttendanceStorage {
         handleFirestoreError(err, OperationType.GET, 'settings/school_schedule');
       });
 
-      // 5. Subscribe to Attendance Records (Real-time Tap Log Sync Across Devices)
-      const recordsCol = collection(db, 'attendance_records');
+      // 5. Subscribe to Attendance Records (Real-time Tap Log Sync Across Devices - bounded to last 7 days)
+      const cutoffDateStr = getLocalTodayDateString(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
+      const recordsCol = query(
+        collection(db, 'attendance_records'),
+        where('dateFormatted', '>=', cutoffDateStr)
+      );
       const unsubRecords = onSnapshot(recordsCol, (snapshot) => {
         const cloudRecords: AttendanceRecord[] = [];
         if (!snapshot.empty) {
           snapshot.forEach(docSnap => {
-            cloudRecords.push(docSnap.data() as AttendanceRecord);
+            const data = docSnap.data() as AttendanceRecord;
+            if (data && data.id) {
+              cloudRecords.push(data);
+            }
           });
         }
 
-        // Merge with locally pending offline records to prevent data loss!
+        // Merge with locally pending offline records and preserve older historical records
         const pendingQueue = this.getPendingSyncQueue();
-        const pendingRecordIds = new Set(pendingQueue.filter(q => q.entity === 'ATTENDANCE_RECORD').map(q => q.id));
+        const pendingRecordIds = new Set(
+          pendingQueue.filter(q => q.entity === 'ATTENDANCE_RECORD' && q.action !== 'DELETE').map(q => q.id)
+        );
+        const pendingDeleteRecordIds = new Set(
+          pendingQueue.filter(q => q.entity === 'ATTENDANCE_RECORD' && q.action === 'DELETE').map(q => q.id)
+        );
+
         const currentLocal = this.getAttendanceRecords();
-        const pendingLocal = currentLocal.filter(r => pendingRecordIds.has(r.id));
+        // Pertahankan record historis lokal di luar jendela 7 hari (yang dimuat on-demand)
+        const historicalLocal = currentLocal.filter(
+          r => r.dateFormatted && r.dateFormatted < cutoffDateStr && !pendingDeleteRecordIds.has(r.id)
+        );
+        const pendingLocal = currentLocal.filter(
+          r => pendingRecordIds.has(r.id) && !pendingDeleteRecordIds.has(r.id)
+        );
 
         const mergedMap = new Map<string, AttendanceRecord>();
-        // Add cloud records
-        cloudRecords.forEach(r => mergedMap.set(r.id, r));
-        // Add pending local records that might not be in cloud yet
-        pendingLocal.forEach(r => mergedMap.set(r.id, r));
+        // Masukkan data historis yang sudah ada
+        historicalLocal.forEach(r => mergedMap.set(r.id, r));
+        // Masukkan record cloud 7 hari terakhir (kecuali yang sedang dalam antrean hapus)
+        cloudRecords.forEach(r => {
+          if (!pendingDeleteRecordIds.has(r.id)) {
+            mergedMap.set(r.id, r);
+          }
+        });
+        // Masukkan pending local records yang belum terkirim ke cloud
+        pendingLocal.forEach(r => {
+          if (!pendingDeleteRecordIds.has(r.id)) {
+            mergedMap.set(r.id, r);
+          }
+        });
 
         const finalList = Array.from(mergedMap.values());
         finalList.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-        localStorage.setItem(STORAGE_KEYS.ATTENDANCE, JSON.stringify(finalList));
-        this.broadcastSync('ATTENDANCE_UPDATED');
+        this.saveAttendanceRecords(finalList);
       }, (err) => {
         handleFirestoreError(err, OperationType.GET, 'attendance_records');
         this.isCloudConnected = false;
@@ -522,7 +768,7 @@ export class AttendanceStorage {
             cloudRecaps.push(docSnap.data() as DailyAttendanceRecap);
           });
           cloudRecaps.sort((a, b) => b.dateFormatted.localeCompare(a.dateFormatted));
-          localStorage.setItem(STORAGE_KEYS.DAILY_RECAPS, JSON.stringify(cloudRecaps));
+          safeStorageSet(STORAGE_KEYS.DAILY_RECAPS, JSON.stringify(cloudRecaps));
           this.broadcastSync('DAILY_RECAPS_SYNCED');
         }
       }, (err) => {
@@ -917,46 +1163,50 @@ export class AttendanceStorage {
   private static async seedSystemUsersToCloud(users?: SystemUser[]) {
     if (!isFirebaseConfigured) return;
     try {
-      // Requirement 1: Proses seeding akun awal (usr-admin-1, usr-piket-1) hanya boleh berjalan jika koleksi system_users memiliki 0 dokumen
       const snap = await getDocs(collection(db, 'system_users'));
       if (!snap.empty && snap.size > 0) {
         return;
       }
-      const batch = writeBatch(db);
-      for (const u of initialSystemUsers.slice(0, 2)) {
-        const ref = doc(db, 'system_users', u.id);
+      const ops: FirestoreBatchOp[] = initialSystemUsers.slice(0, 2).map(u => {
         const { password, ...cleanUser } = u;
-        batch.set(ref, sanitizeForFirestore(cleanUser));
-      }
-      await batch.commit();
+        return {
+          type: 'set',
+          ref: doc(db, 'system_users', u.id),
+          data: sanitizeForFirestore(cleanUser),
+          merge: true
+        };
+      });
+      await this.commitBatchOperations(ops);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'system_users');
     }
   }
 
   private static async seedStudentsToCloud(students: Student[]) {
-    if (!isFirebaseConfigured) return;
+    if (!isFirebaseConfigured || students.length === 0) return;
     try {
-      const batch = writeBatch(db);
-      for (const s of students) {
-        const ref = doc(db, 'students', s.id);
-        batch.set(ref, sanitizeForFirestore(s));
-      }
-      await batch.commit();
+      const ops: FirestoreBatchOp[] = students.map(s => ({
+        type: 'set',
+        ref: doc(db, 'students', s.id),
+        data: sanitizeForFirestore(s),
+        merge: true
+      }));
+      await this.commitBatchOperations(ops);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'students');
     }
   }
 
   private static async seedTeachersToCloud(teachers: Teacher[]) {
-    if (!isFirebaseConfigured) return;
+    if (!isFirebaseConfigured || teachers.length === 0) return;
     try {
-      const batch = writeBatch(db);
-      for (const t of teachers) {
-        const ref = doc(db, 'teachers', t.id);
-        batch.set(ref, sanitizeForFirestore(t));
-      }
-      await batch.commit();
+      const ops: FirestoreBatchOp[] = teachers.map(t => ({
+        type: 'set',
+        ref: doc(db, 'teachers', t.id),
+        data: sanitizeForFirestore(t),
+        merge: true
+      }));
+      await this.commitBatchOperations(ops);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'teachers');
     }
@@ -966,39 +1216,44 @@ export class AttendanceStorage {
     if (!isFirebaseConfigured) return;
     try {
       const snap = await getDocs(collection(db, 'classes'));
-      const batch = writeBatch(db);
       const cleanLower = new Set(classes.map(c => c.trim().toLowerCase()));
+      const ops: FirestoreBatchOp[] = [];
 
       snap.forEach(docSnap => {
         const data = docSnap.data();
         const docName = (data.name || '').trim().toLowerCase();
         const docId = docSnap.id.toLowerCase();
         if (!cleanLower.has(docName) && !cleanLower.has(docId)) {
-          batch.delete(docSnap.ref);
+          ops.push({ type: 'delete', ref: docSnap.ref });
         }
       });
 
       for (const c of classes) {
         const id = c.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
         const ref = doc(db, 'classes', id);
-        batch.set(ref, sanitizeForFirestore({ id, name: c }));
+        ops.push({
+          type: 'set',
+          ref,
+          data: sanitizeForFirestore({ id, name: c }),
+          merge: true
+        });
       }
-      await batch.commit();
+      await this.commitBatchOperations(ops);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'classes');
     }
   }
 
   private static async seedAttendanceToCloud(records: AttendanceRecord[]) {
-    if (!isFirebaseConfigured) return;
+    if (!isFirebaseConfigured || records.length === 0) return;
     try {
-      const batch = writeBatch(db);
-      const slice = records.slice(0, 400);
-      for (const r of slice) {
-        const ref = doc(db, 'attendance_records', r.id);
-        batch.set(ref, sanitizeForFirestore(r));
-      }
-      await batch.commit();
+      const ops: FirestoreBatchOp[] = records.map(r => ({
+        type: 'set',
+        ref: doc(db, 'attendance_records', r.id),
+        data: sanitizeForFirestore(r),
+        merge: true
+      }));
+      await this.commitBatchOperations(ops);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'attendance_records');
     }
@@ -1050,27 +1305,22 @@ export class AttendanceStorage {
 
   static async saveStudents(students: Student[]) {
     if (typeof window === 'undefined') return;
-    localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
+    safeStorageSet(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
     this.broadcastSync('STUDENTS_UPDATED');
 
-    // Sync in background to Cloud Firestore
+    if (!isFirebaseConfigured || students.length === 0 || !this.isNetworkOnline()) {
+      return;
+    }
+
+    // Chunked incremental upsert only - TIDAK PERNAH menghapus dokumen siswa milik admin lain!
     try {
-      const snap = await getDocs(collection(db, 'students'));
-      const activeIds = new Set(students.map(s => s.id));
-      const batch = writeBatch(db);
-
-      // Cleanly delete documents no longer present in current students list
-      snap.forEach(docSnap => {
-        if (!activeIds.has(docSnap.id)) {
-          batch.delete(docSnap.ref);
-        }
-      });
-
-      // Upsert current students
-      for (const s of students) {
-        batch.set(doc(db, 'students', s.id), sanitizeForFirestore(s));
-      }
-      await batch.commit();
+      const ops: FirestoreBatchOp[] = students.map(s => ({
+        type: 'set',
+        ref: doc(db, 'students', s.id),
+        data: sanitizeForFirestore(s),
+        merge: true
+      }));
+      await this.commitBatchOperations(ops);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'students');
     }
@@ -1242,7 +1492,7 @@ export class AttendanceStorage {
     const idSet = new Set(studentIds);
     const students = this.getStudents();
     const updated = students.filter(s => !idSet.has(s.id));
-    localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
+    safeStorageSet(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
     this.broadcastSync('STUDENTS_UPDATED');
 
     if (!this.isNetworkOnline()) {
@@ -1258,27 +1508,11 @@ export class AttendanceStorage {
         });
       }
     } else {
-      try {
-        const batch = writeBatch(db);
-        for (const id of studentIds) {
-          batch.delete(doc(db, 'students', id));
-        }
-        batch.commit().catch(err => {
-          handleFirestoreError(err, OperationType.DELETE, 'students/bulk');
-          for (const id of studentIds) {
-            this.addToSyncQueue({
-              id,
-              entity: 'STUDENT',
-              action: 'DELETE',
-              payload: null,
-              timestamp: new Date().toISOString(),
-              retryCount: 0,
-              lastError: err instanceof Error ? err.message : String(err),
-              isOfflineCreated: true
-            });
-          }
-        });
-      } catch (err) {
+      const ops: FirestoreBatchOp[] = studentIds.map(id => ({
+        type: 'delete',
+        ref: doc(db, 'students', id)
+      }));
+      this.commitBatchOperations(ops).catch(err => {
         handleFirestoreError(err, OperationType.DELETE, 'students/bulk');
         for (const id of studentIds) {
           this.addToSyncQueue({
@@ -1292,23 +1526,25 @@ export class AttendanceStorage {
             isOfflineCreated: true
           });
         }
-      }
+      });
     }
 
     return updated;
   }
 
   static async clearAllStudents() {
-    localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify([]));
+    safeStorageSet(STORAGE_KEYS.STUDENTS, JSON.stringify([]));
     this.broadcastSync('STUDENTS_UPDATED');
+
+    if (!isFirebaseConfigured || !this.isNetworkOnline()) return [];
 
     try {
       const snap = await getDocs(collection(db, 'students'));
-      const batch = writeBatch(db);
+      const ops: FirestoreBatchOp[] = [];
       snap.forEach(docSnap => {
-        batch.delete(docSnap.ref);
+        ops.push({ type: 'delete', ref: docSnap.ref });
       });
-      await batch.commit();
+      await this.commitBatchOperations(ops);
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, 'students/all');
     }
@@ -1330,25 +1566,22 @@ export class AttendanceStorage {
 
   static async saveTeachers(teachers: Teacher[]) {
     if (typeof window === 'undefined') return;
-    localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(teachers));
+    safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify(teachers));
     this.broadcastSync('TEACHERS_UPDATED');
 
-    // Sync to Cloud Firestore with cleanup of removed docs
+    if (!isFirebaseConfigured || teachers.length === 0 || !this.isNetworkOnline()) {
+      return;
+    }
+
+    // Chunked incremental upsert only - TIDAK PERNAH menghapus dokumen guru milik admin lain!
     try {
-      const snap = await getDocs(collection(db, 'teachers'));
-      const activeIds = new Set(teachers.map(t => t.id));
-      const batch = writeBatch(db);
-
-      snap.forEach(docSnap => {
-        if (!activeIds.has(docSnap.id)) {
-          batch.delete(docSnap.ref);
-        }
-      });
-
-      for (const t of teachers) {
-        batch.set(doc(db, 'teachers', t.id), sanitizeForFirestore(t));
-      }
-      await batch.commit();
+      const ops: FirestoreBatchOp[] = teachers.map(t => ({
+        type: 'set',
+        ref: doc(db, 'teachers', t.id),
+        data: sanitizeForFirestore(t),
+        merge: true
+      }));
+      await this.commitBatchOperations(ops);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'teachers');
     }
@@ -1370,7 +1603,7 @@ export class AttendanceStorage {
     };
 
     const updated = [cleanTeacher, ...teachers];
-    localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
+    safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
     this.broadcastSync('TEACHERS_UPDATED');
 
     if (!this.isNetworkOnline()) {
@@ -1418,7 +1651,7 @@ export class AttendanceStorage {
       updatedAt: new Date().toISOString()
     };
     const updated = teachers.map(t => t.id === teacher.id ? teacherWithTimestamp : t);
-    localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
+    safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
     this.broadcastSync('TEACHERS_UPDATED');
 
     // Cascade update to attendance records (auto-heal typos in existing attendance logs)
@@ -1481,7 +1714,7 @@ export class AttendanceStorage {
   static deleteTeacher(teacherId: string) {
     const teachers = this.getTeachers();
     const updated = teachers.filter(t => t.id !== teacherId);
-    localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
+    safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
     this.broadcastSync('TEACHERS_UPDATED');
 
     if (!this.isNetworkOnline()) {
@@ -1517,7 +1750,7 @@ export class AttendanceStorage {
     const idSet = new Set(teacherIds);
     const teachers = this.getTeachers();
     const updated = teachers.filter(t => !idSet.has(t.id));
-    localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
+    safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify(updated));
     this.broadcastSync('TEACHERS_UPDATED');
 
     if (!this.isNetworkOnline()) {
@@ -1533,27 +1766,11 @@ export class AttendanceStorage {
         });
       }
     } else {
-      try {
-        const batch = writeBatch(db);
-        for (const id of teacherIds) {
-          batch.delete(doc(db, 'teachers', id));
-        }
-        batch.commit().catch(err => {
-          handleFirestoreError(err, OperationType.DELETE, 'teachers/bulk');
-          for (const id of teacherIds) {
-            this.addToSyncQueue({
-              id,
-              entity: 'TEACHER',
-              action: 'DELETE',
-              payload: null,
-              timestamp: new Date().toISOString(),
-              retryCount: 0,
-              lastError: err instanceof Error ? err.message : String(err),
-              isOfflineCreated: true
-            });
-          }
-        });
-      } catch (err) {
+      const ops: FirestoreBatchOp[] = teacherIds.map(id => ({
+        type: 'delete',
+        ref: doc(db, 'teachers', id)
+      }));
+      this.commitBatchOperations(ops).catch(err => {
         handleFirestoreError(err, OperationType.DELETE, 'teachers/bulk');
         for (const id of teacherIds) {
           this.addToSyncQueue({
@@ -1567,23 +1784,30 @@ export class AttendanceStorage {
             isOfflineCreated: true
           });
         }
-      }
+      });
     }
 
     return updated;
   }
 
   static async clearAllTeachers() {
-    localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify([]));
+    safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify([]));
     this.broadcastSync('TEACHERS_UPDATED');
+
+    if (!isFirebaseConfigured || !this.isNetworkOnline()) {
+      return [];
+    }
 
     try {
       const snap = await getDocs(collection(db, 'teachers'));
-      const batch = writeBatch(db);
+      const ops: FirestoreBatchOp[] = [];
       snap.forEach(docSnap => {
-        batch.delete(docSnap.ref);
+        ops.push({
+          type: 'delete',
+          ref: docSnap.ref
+        });
       });
-      await batch.commit();
+      await this.commitBatchOperations(ops);
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, 'teachers/all');
     }
@@ -1821,17 +2045,20 @@ export class AttendanceStorage {
 
     // Also update all students with old class name
     const students = this.getStudents();
-    let studentsUpdated = false;
+    const changedStudents: Student[] = [];
     const updatedStudents = students.map(s => {
       if ((s.class || '').trim().toLowerCase() === cleanOld.toLowerCase()) {
-        studentsUpdated = true;
-        return { ...s, class: cleanNew };
+        const mod = { ...s, class: cleanNew };
+        changedStudents.push(mod);
+        return mod;
       }
       return s;
     });
 
-    if (studentsUpdated) {
-      this.saveStudents(updatedStudents);
+    if (changedStudents.length > 0) {
+      safeStorageSet(STORAGE_KEYS.STUDENTS, JSON.stringify(updatedStudents));
+      this.broadcastSync('STUDENTS_UPDATED');
+      this.upsertStudentsBatch(changedStudents);
     }
 
     // Also update attendance records with old class name
@@ -1851,6 +2078,9 @@ export class AttendanceStorage {
 
     return { success: true, message: `Kelas "${cleanOld}" berhasil diubah menjadi "${cleanNew}"!`, classes: updatedClasses };
   }
+
+  // Backward-compatible alias for updateClass
+  static renameClass = AttendanceStorage.updateClass;
 
   static deleteClass(className: string, options?: { deleteStudents?: boolean }): { success: boolean; message: string; classes: string[] } {
     const clean = className.trim();
@@ -1897,16 +2127,19 @@ export class AttendanceStorage {
         this.bulkDeleteStudents(studentsToDelete.map(s => s.id));
       }
     } else {
-      let studentsUpdated = false;
+      const changedStudents: Student[] = [];
       const modifiedStudents = students.map(s => {
         if ((s.class || '').trim().toLowerCase() === clean.toLowerCase()) {
-          studentsUpdated = true;
-          return { ...s, class: '' };
+          const mod = { ...s, class: '' };
+          changedStudents.push(mod);
+          return mod;
         }
         return s;
       });
-      if (studentsUpdated) {
-        this.saveStudents(modifiedStudents);
+      if (changedStudents.length > 0) {
+        safeStorageSet(STORAGE_KEYS.STUDENTS, JSON.stringify(modifiedStudents));
+        this.broadcastSync('STUDENTS_UPDATED');
+        this.upsertStudentsBatch(changedStudents);
       }
     }
 
@@ -1964,16 +2197,19 @@ export class AttendanceStorage {
         this.bulkDeleteStudents(studentsToDelete.map(s => s.id));
       }
     } else {
-      let studentsUpdated = false;
+      const changedStudents: Student[] = [];
       const modifiedStudents = students.map(s => {
         if (targets.has((s.class || '').trim().toLowerCase())) {
-          studentsUpdated = true;
-          return { ...s, class: '' };
+          const mod = { ...s, class: '' };
+          changedStudents.push(mod);
+          return mod;
         }
         return s;
       });
-      if (studentsUpdated) {
-        this.saveStudents(modifiedStudents);
+      if (changedStudents.length > 0) {
+        safeStorageSet(STORAGE_KEYS.STUDENTS, JSON.stringify(modifiedStudents));
+        this.broadcastSync('STUDENTS_UPDATED');
+        this.upsertStudentsBatch(changedStudents);
       }
     }
 
@@ -2018,16 +2254,22 @@ export class AttendanceStorage {
 
   static async saveSystemUsers(users: SystemUser[]) {
     if (typeof window === 'undefined') return;
-    localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(users));
+    safeStorageSet(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(users));
     this.broadcastSync('USERS_UPDATED');
 
-    // Sync in background to Cloud Firestore
+    if (!isFirebaseConfigured || users.length === 0 || !this.isNetworkOnline()) {
+      return;
+    }
+
+    // Sync in background to Cloud Firestore using chunked batch operations
     try {
-      const batch = writeBatch(db);
-      for (const u of users) {
-        batch.set(doc(db, 'system_users', u.id), sanitizeForFirestore(u));
-      }
-      await batch.commit();
+      const ops: FirestoreBatchOp[] = users.map(u => ({
+        type: 'set',
+        ref: doc(db, 'system_users', u.id),
+        data: sanitizeForFirestore(u),
+        merge: true
+      }));
+      await this.commitBatchOperations(ops);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'system_users');
     }
@@ -2756,7 +2998,11 @@ export class AttendanceStorage {
     if (typeof window === 'undefined') return initialSchedule;
     const data = localStorage.getItem(STORAGE_KEYS.SCHEDULE);
     if (!data) {
-      this.saveSchedule(initialSchedule);
+      try {
+        localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(initialSchedule));
+      } catch {
+        // Fallback if localStorage quota or storage disabled
+      }
       return initialSchedule;
     }
     try {
@@ -2823,10 +3069,78 @@ export class AttendanceStorage {
     return { isVerified: true };
   }
 
+  private static loadedHistoricalRanges = new Set<string>();
+
+  /**
+   * Mengambil data absensi historis berdasarkan rentang tanggal dari Firestore secara on-demand.
+   * Jika rentang tanggal berada di dalam 7 hari terakhir, data sudah berada di listener realtime.
+   */
+  static async fetchAttendanceByDateRange(startDate: string, endDate: string): Promise<AttendanceRecord[]> {
+    const currentRecords = this.getAttendanceRecords();
+    if (!isFirebaseConfigured || !this.isNetworkOnline() || !db) {
+      return currentRecords;
+    }
+
+    const cutoffDateStr = getLocalTodayDateString(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
+    // Jika seluruh rentang berada dalam 7 hari terakhir, data sudah pasti disinkronkan oleh realtime listener
+    if (startDate >= cutoffDateStr) {
+      return currentRecords;
+    }
+
+    const rangeKey = `${startDate}_${endDate}`;
+    if (this.loadedHistoricalRanges.has(rangeKey)) {
+      return currentRecords;
+    }
+
+    try {
+      const q = query(
+        collection(db, 'attendance_records'),
+        where('dateFormatted', '>=', startDate),
+        where('dateFormatted', '<=', endDate)
+      );
+      const snap = await getDocs(q);
+      this.loadedHistoricalRanges.add(rangeKey);
+
+      if (!snap.empty) {
+        const fetched: AttendanceRecord[] = [];
+        snap.forEach(d => {
+          const data = d.data() as AttendanceRecord;
+          if (data && data.id) {
+            fetched.push(data);
+          }
+        });
+
+        const pendingQueue = this.getPendingSyncQueue();
+        const pendingDeleteRecordIds = new Set(
+          pendingQueue.filter(q => q.entity === 'ATTENDANCE_RECORD' && q.action === 'DELETE').map(q => q.id)
+        );
+
+        const recordMap = new Map<string, AttendanceRecord>();
+        currentRecords.forEach(r => recordMap.set(r.id, r));
+        fetched.forEach(r => {
+          if (!pendingDeleteRecordIds.has(r.id)) {
+            recordMap.set(r.id, r);
+          }
+        });
+
+        const updated = Array.from(recordMap.values()).sort(
+          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+        );
+        this.saveAttendanceRecords(updated);
+        return updated;
+      }
+
+      return currentRecords;
+    } catch (err) {
+      console.warn('[AttendanceStorage] Error fetching historical attendance by range:', err);
+      return currentRecords;
+    }
+  }
+
   // --- ATTENDANCE RECORDS ---
   static getAttendanceRecords(): AttendanceRecord[] {
     if (typeof window === 'undefined') return [];
-    const data = localStorage.getItem(STORAGE_KEYS.ATTENDANCE);
+    const data = safeStorageGet(STORAGE_KEYS.ATTENDANCE);
     if (!data) {
       const initialLogs = getInitialAttendanceLogs(this.getStudents());
       this.saveAttendanceRecords(initialLogs);
@@ -2868,7 +3182,7 @@ export class AttendanceStorage {
 
   static saveAttendanceRecords(records: AttendanceRecord[]) {
     if (typeof window === 'undefined') return;
-    localStorage.setItem(STORAGE_KEYS.ATTENDANCE, JSON.stringify(records));
+    safeStorageSet(STORAGE_KEYS.ATTENDANCE, JSON.stringify(records));
     this.broadcastSync('ATTENDANCE_UPDATED');
   }
 
@@ -2876,33 +3190,24 @@ export class AttendanceStorage {
     this.saveAttendanceRecords([]);
     this.broadcastSync('ATTENDANCE_UPDATED');
     
-    // Clear all in cloud (attendance_records collection)
+    if (!isFirebaseConfigured || !this.isNetworkOnline()) {
+      return { success: true, message: 'Seluruh riwayat log presensi lokal telah dikosongkan.' };
+    }
+
+    // Clear all in cloud (attendance_records collection) using chunked batch operations
     try {
       const snapshot = await getDocs(collection(db, 'attendance_records'));
       if (!snapshot.empty) {
-        const docs = snapshot.docs;
-        const deletePromises = docs.map(docSnap => deleteDoc(doc(db, 'attendance_records', docSnap.id)));
-        await Promise.all(deletePromises);
+        const ops: FirestoreBatchOp[] = snapshot.docs.map(docSnap => ({
+          type: 'delete',
+          ref: docSnap.ref
+        }));
+        await this.commitBatchOperations(ops);
       }
-      this.saveAttendanceRecords([]);
-      this.broadcastSync('ATTENDANCE_UPDATED');
       return { success: true, message: 'Seluruh riwayat log presensi berhasil dikosongkan secara permanen.' };
     } catch (err) {
       console.warn('Error clearing attendance records in cloud:', err);
-      // Fallback batch delete
-      try {
-        const snapshot = await getDocs(collection(db, 'attendance_records'));
-        if (!snapshot.empty) {
-          const batch = writeBatch(db);
-          snapshot.docs.forEach(d => batch.delete(doc(db, 'attendance_records', d.id)));
-          await batch.commit();
-        }
-      } catch (fallbackErr) {
-        console.error('Fallback batch delete failed:', fallbackErr);
-      }
-      this.saveAttendanceRecords([]);
-      this.broadcastSync('ATTENDANCE_UPDATED');
-      return { success: true, message: 'Seluruh riwayat log presensi telah dikosongkan.' };
+      return { success: true, message: 'Seluruh riwayat log presensi lokal telah dikosongkan, namun terjadi kendala saat menghapus di cloud.' };
     }
   }
 
@@ -2916,12 +3221,38 @@ export class AttendanceStorage {
     this.saveAttendanceRecords(remaining);
     this.broadcastSync('ATTENDANCE_UPDATED');
 
-    // Remove from Firestore
-    try {
-      const deletePromises = recordIds.map(id => deleteDoc(doc(db, 'attendance_records', id)));
-      await Promise.all(deletePromises);
-    } catch (err) {
-      console.warn('Error deleting records from cloud:', err);
+    // Remove from Firestore or add to offline delete queue
+    if (!this.isNetworkOnline()) {
+      for (const id of recordIds) {
+        this.addToSyncQueue({
+          id,
+          entity: 'ATTENDANCE_RECORD',
+          action: 'DELETE',
+          payload: null,
+          timestamp: new Date().toISOString(),
+          retryCount: 0,
+          isOfflineCreated: true
+        });
+      }
+    } else {
+      const results = await Promise.allSettled(
+        recordIds.map(id => deleteDoc(doc(db, 'attendance_records', id)).then(() => id))
+      );
+      results.forEach((res, index) => {
+        if (res.status === 'rejected') {
+          const failedId = recordIds[index];
+          this.addToSyncQueue({
+            id: failedId,
+            entity: 'ATTENDANCE_RECORD',
+            action: 'DELETE',
+            payload: null,
+            timestamp: new Date().toISOString(),
+            retryCount: 0,
+            lastError: res.reason instanceof Error ? res.reason.message : String(res.reason),
+            isOfflineCreated: true
+          });
+        }
+      });
     }
 
     // Hapus juga entri di early_checkout_logs jika record ini terkait izin pulang cepat
@@ -2970,15 +3301,15 @@ export class AttendanceStorage {
     if (deletedCount > 0) {
       this.saveAttendanceRecords(validRecords);
       this.broadcastSync('ATTENDANCE_UPDATED');
-      // Delete in Firestore
-      try {
-        const batch = writeBatch(db);
-        for (const id of orphanIds.slice(0, 400)) {
-          batch.delete(doc(db, 'attendance_records', id));
-        }
-        batch.commit().catch(() => {});
-      } catch (err) {
-        console.warn('Error deleting orphan records from cloud:', err);
+      // Delete in Firestore using chunked batch operations
+      if (isFirebaseConfigured && this.isNetworkOnline()) {
+        const ops: FirestoreBatchOp[] = orphanIds.map(id => ({
+          type: 'delete',
+          ref: doc(db, 'attendance_records', id)
+        }));
+        this.commitBatchOperations(ops).catch(err => {
+          console.warn('Error deleting orphan records from cloud:', err);
+        });
       }
     }
 
@@ -2997,6 +3328,7 @@ export class AttendanceStorage {
     const records = this.getAttendanceRecords();
 
     let healedCount = 0;
+    const healedRecords: AttendanceRecord[] = [];
     const updated = records.map(r => {
       let changed = false;
       const cleanUid = (r.rfidUid || '').trim().toUpperCase();
@@ -3035,21 +3367,26 @@ export class AttendanceStorage {
         }
       }
 
-      if (changed) healedCount++;
+      if (changed) {
+        healedCount++;
+        healedRecords.push(r);
+      }
       return r;
     });
 
     if (healedCount > 0) {
       this.saveAttendanceRecords(updated);
-      // Update in cloud
-      try {
-        const batch = writeBatch(db);
-        for (const r of updated.slice(0, 400)) {
-          batch.set(doc(db, 'attendance_records', r.id), sanitizeForFirestore(r));
-        }
-        batch.commit().catch(() => {});
-      } catch (err) {
-        console.warn('Error saving healed records to cloud:', err);
+      // Update in cloud using chunked batch operations
+      if (isFirebaseConfigured && this.isNetworkOnline()) {
+        const ops: FirestoreBatchOp[] = healedRecords.map(r => ({
+          type: 'set',
+          ref: doc(db, 'attendance_records', r.id),
+          data: sanitizeForFirestore(r),
+          merge: true
+        }));
+        this.commitBatchOperations(ops).catch(err => {
+          console.warn('Error saving healed records to cloud:', err);
+        });
       }
     }
 
@@ -3060,6 +3397,21 @@ export class AttendanceStorage {
     return getLocalTodayDateString();
   }
 
+  // In-memory cache helper for daily recaps
+  private static cacheDailyRecapLocally(recap: DailyAttendanceRecap) {
+    if (typeof window === 'undefined') return;
+    const currentRecaps = this.getDailyRecaps();
+    const existingIndex = currentRecaps.findIndex(r => r.dateFormatted === recap.dateFormatted);
+    let updatedRecaps: DailyAttendanceRecap[];
+    if (existingIndex >= 0) {
+      updatedRecaps = [...currentRecaps];
+      updatedRecaps[existingIndex] = recap;
+    } else {
+      updatedRecaps = [recap, ...currentRecaps];
+    }
+    safeStorageSet(STORAGE_KEYS.DAILY_RECAPS, JSON.stringify(updatedRecaps));
+  }
+
   // --- AUTOMATED DAILY ATTENDANCE RESET & SNAPSHOT ARCHIVING ---
   static checkAndProcessDayRollover(): { rolledOver: boolean; previousDate?: string; newDate: string } {
     if (typeof window === 'undefined') return { rolledOver: false, newDate: this.getTodayDate() };
@@ -3067,15 +3419,28 @@ export class AttendanceStorage {
     const lastActive = localStorage.getItem(STORAGE_KEYS.LAST_ACTIVE_DATE);
 
     if (!lastActive) {
-      localStorage.setItem(STORAGE_KEYS.LAST_ACTIVE_DATE, today);
+      safeStorageSet(STORAGE_KEYS.LAST_ACTIVE_DATE, today);
       return { rolledOver: false, newDate: today };
     }
 
     if (lastActive !== today) {
+      // Cegah duplikasi eksekusi pada tab/sesi yang sama dengan in-memory lock
+      if (this.autoRolloverLocks.has(lastActive)) {
+        return { rolledOver: false, newDate: today };
+      }
+      this.autoRolloverLocks.add(lastActive);
+
       console.log(`[Day Rollover] Previous Date: ${lastActive} -> Today: ${today}. Auto-archiving recap and resetting daily view to 0.`);
       
       // Update active date marker to today first to prevent duplicate trigger
-      localStorage.setItem(STORAGE_KEYS.LAST_ACTIVE_DATE, today);
+      safeStorageSet(STORAGE_KEYS.LAST_ACTIVE_DATE, today);
+
+      // Jika offline dan Firebase aktif, lewati simpan cloud agar tidak menimpa rekap cloud lengkap
+      if (isFirebaseConfigured && !this.isNetworkOnline()) {
+        this.broadcastSync('DAY_CHANGED', { previousDate: lastActive, newDate: today });
+        this.broadcastSync('ATTENDANCE_UPDATED');
+        return { rolledOver: true, previousDate: lastActive, newDate: today };
+      }
 
       // Auto-save snapshot of previous day's attendance to Database and Local storage
       this.saveDailyRecapSnapshot(lastActive, 'AUTO_DAY_ROLLOVER').then(res => {
@@ -3125,9 +3490,32 @@ export class AttendanceStorage {
     const dayName = getIndonesianDayName(dateFormatted);
     const students = this.getStudents();
     const teachers = this.getTeachers();
-    const allRecords = this.getAttendanceRecords();
-    const dateRecords = allRecords.filter(r => r.dateFormatted === dateFormatted);
     const classes = this.getClasses();
+
+    // 1. Kumpulkan seluruh record untuk target date.
+    // Jika online & Firestore aktif, ambil record resmi dari server agar rekapitulasi multi-device akurat!
+    let dateRecords: AttendanceRecord[] = [];
+    const localRecords = this.getAttendanceRecords().filter(r => r.dateFormatted === dateFormatted);
+
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      try {
+        const q = query(collection(db, 'attendance_records'), where('dateFormatted', '==', dateFormatted));
+        const cloudSnap = await getDocs(q);
+        const recordMap = new Map<string, AttendanceRecord>();
+        cloudSnap.forEach(d => {
+          recordMap.set(d.id, d.data() as AttendanceRecord);
+        });
+        for (const lr of localRecords) {
+          recordMap.set(lr.id, lr);
+        }
+        dateRecords = Array.from(recordMap.values());
+      } catch (err) {
+        console.warn('Could not fetch server attendance records for daily recap:', err);
+        dateRecords = localRecords;
+      }
+    } else {
+      dateRecords = localRecords;
+    }
 
     // Student statistics on target date
     const studentRecords = dateRecords.filter(r => r.userType === 'STUDENT' || (!r.userType && !r.teacherId));
@@ -3208,27 +3596,46 @@ export class AttendanceStorage {
       totalRecordsCount: dateRecords.length
     };
 
-    // 1. Save to local storage
-    const currentRecaps = this.getDailyRecaps();
-    const existingIndex = currentRecaps.findIndex(r => r.dateFormatted === dateFormatted);
-    let updatedRecaps: DailyAttendanceRecap[];
-    if (existingIndex >= 0) {
-      updatedRecaps = [...currentRecaps];
-      updatedRecaps[existingIndex] = recap;
-    } else {
-      updatedRecaps = [recap, ...currentRecaps];
-    }
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEYS.DAILY_RECAPS, JSON.stringify(updatedRecaps));
+    // 2. Anti-timpa guard pada Cloud Firestore
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      try {
+        const recapDocRef = doc(db, 'daily_attendance_recap', recap.id);
+        const existingSnap = await getDoc(recapDocRef);
+        if (existingSnap.exists()) {
+          const existingRecap = existingSnap.data() as DailyAttendanceRecap;
+          const isExistingManual = existingRecap.savedBy === 'MANUAL_BY_ADMIN' || existingRecap.savedBy === 'MANUAL_BEFORE_RESET';
+          const existingHasMoreOrEqual = (existingRecap.totalRecordsCount || 0) >= dateRecords.length;
+
+          // Jika otomatis dan rekap di cloud sudah dibuat manual atau memiliki record lebih banyak/sama, jangan timpa!
+          if (savedBy === 'AUTO_DAY_ROLLOVER' && (isExistingManual || existingHasMoreOrEqual)) {
+            this.cacheDailyRecapLocally(existingRecap);
+            return {
+              success: true,
+              recap: existingRecap,
+              message: `Rekap absensi tanggal ${dateFormatted} (${dayName}) sudah tersimpan secara lengkap di cloud.`
+            };
+          }
+        }
+
+        await setDoc(recapDocRef, sanitizeForFirestore(recap), { merge: true });
+      } catch (err) {
+        console.warn('Error saving daily recap to Firestore:', err);
+        if (savedBy === 'MANUAL_BY_ADMIN' || savedBy === 'MANUAL_BEFORE_RESET') {
+          this.addToSyncQueue({
+            id: recap.id,
+            entity: 'DAILY_RECAP',
+            action: 'UPDATE',
+            payload: recap,
+            timestamp: new Date().toISOString(),
+            retryCount: 0,
+            isOfflineCreated: true
+          });
+        }
+      }
     }
 
-    // 2. Save to Firestore Cloud Collection
-    try {
-      await setDoc(doc(db, 'daily_attendance_recap', recap.id), sanitizeForFirestore(recap));
-    } catch (err) {
-      console.warn('Error saving daily recap to Firestore:', err);
-    }
-
+    // 3. Simpan ke local storage
+    this.cacheDailyRecapLocally(recap);
     this.broadcastSync('DAILY_RECAP_SAVED', recap);
 
     return {
@@ -3268,23 +3675,21 @@ export class AttendanceStorage {
     this.saveAttendanceRecords(recordsToKeep);
     this.broadcastSync('ATTENDANCE_UPDATED');
 
-    // Also remove target date records from active attendance_records in Firestore
-    try {
-      const snapshot = await getDocs(collection(db, 'attendance_records'));
-      const batch = writeBatch(db);
-      let count = 0;
-      snapshot.forEach(docSnap => {
-        const data = docSnap.data() as AttendanceRecord;
-        if (data.dateFormatted === dateToReset) {
-          batch.delete(docSnap.ref);
-          count++;
+    // Also remove target date records from active attendance_records in Firestore using chunked batch operations
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      try {
+        const targetQuery = query(collection(db, 'attendance_records'), where('dateFormatted', '==', dateToReset));
+        const snapshot = await getDocs(targetQuery);
+        if (!snapshot.empty) {
+          const ops: FirestoreBatchOp[] = snapshot.docs.map(docSnap => ({
+            type: 'delete',
+            ref: docSnap.ref
+          }));
+          await this.commitBatchOperations(ops);
         }
-      });
-      if (count > 0) {
-        await batch.commit();
+      } catch (err) {
+        console.warn('Error resetting cloud attendance for target date:', err);
       }
-    } catch (err) {
-      console.warn('Error resetting cloud attendance for target date:', err);
     }
 
     return {
@@ -3322,7 +3727,13 @@ export class AttendanceStorage {
       }
       lastEventKey = key;
       lastEventTime = now;
-      callback(data);
+      setTimeout(() => {
+        try {
+          callback(data);
+        } catch (err) {
+          console.warn('[Sync] Error in sync callback:', err);
+        }
+      }, 0);
     };
 
     const channelHandler = (e: MessageEvent) => {
@@ -3464,9 +3875,10 @@ export class AttendanceStorage {
         notes = `Presensi Masuk Guru / Tenaga Pendidik (${teacher.position})`;
       }
 
-      // Create New Attendance Record for Teacher
+      // Create New Attendance Record for Teacher with deterministic ID
+      const newRecordId = buildDeterministicAttendanceId(todayStr, 'TCH', teacher.id, type);
       const newRecord: AttendanceRecord = {
-        id: `att-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        id: newRecordId,
         userType: 'TEACHER',
         teacherId: teacher.id,
         teacherName: teacher.name,
@@ -3485,7 +3897,14 @@ export class AttendanceStorage {
         notes
       };
 
-      const updatedRecords = [newRecord, ...records];
+      const existingIndex = records.findIndex(r => r.id === newRecord.id);
+      let updatedRecords: AttendanceRecord[];
+      if (existingIndex >= 0) {
+        updatedRecords = [...records];
+        updatedRecords[existingIndex] = newRecord;
+      } else {
+        updatedRecords = [newRecord, ...records];
+      }
       this.saveAttendanceRecords(updatedRecords);
 
       // Otomatis sinkronkan dan simpan pembaruan matriks bulanan guru ke Cloud Firestore
@@ -3510,7 +3929,7 @@ export class AttendanceStorage {
           isOfflineCreated: true
         });
       } else {
-        setDoc(doc(db, 'attendance_records', newRecord.id), sanitizeForFirestore(newRecord)).catch(err => {
+        setDoc(doc(db, 'attendance_records', newRecord.id), sanitizeForFirestore(newRecord), { merge: true }).catch(err => {
           handleFirestoreError(err, OperationType.CREATE, `attendance_records/${newRecord.id}`);
           this.addToSyncQueue({
             id: newRecord.id,
@@ -3685,9 +4104,10 @@ export class AttendanceStorage {
       studentNotes = `Presensi Pulang Siswa. Durasi di sekolah: ${durHours > 0 ? `${durHours} jam ` : ''}${durMins} menit`;
     }
 
-    // Create New Attendance Record for Student
+    // Create New Attendance Record for Student with deterministic ID
+    const newRecordId = buildDeterministicAttendanceId(todayStr, 'STD', student.id, type);
     const newRecord: AttendanceRecord = {
-      id: `att-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: newRecordId,
       userType: 'STUDENT',
       studentId: student.id,
       studentName: student.name,
@@ -3707,7 +4127,14 @@ export class AttendanceStorage {
       notes: studentNotes
     };
 
-    const updatedRecords = [newRecord, ...records];
+    const existingIndex = records.findIndex(r => r.id === newRecord.id);
+    let updatedRecords: AttendanceRecord[];
+    if (existingIndex >= 0) {
+      updatedRecords = [...records];
+      updatedRecords[existingIndex] = newRecord;
+    } else {
+      updatedRecords = [newRecord, ...records];
+    }
     this.saveAttendanceRecords(updatedRecords);
 
     const isOffline = !this.isNetworkOnline();
@@ -3722,7 +4149,7 @@ export class AttendanceStorage {
         isOfflineCreated: true
       });
     } else {
-      setDoc(doc(db, 'attendance_records', newRecord.id), sanitizeForFirestore(newRecord)).catch(err => {
+      setDoc(doc(db, 'attendance_records', newRecord.id), sanitizeForFirestore(newRecord), { merge: true }).catch(err => {
         handleFirestoreError(err, OperationType.CREATE, `attendance_records/${newRecord.id}`);
         this.addToSyncQueue({
           id: newRecord.id,
@@ -3827,8 +4254,9 @@ export class AttendanceStorage {
     const approvedBy = approvedByTeacher;
     const earlyCheckoutMethod = params.earlyCheckoutMethod || 'manual_piket';
 
+    const newRecordId = buildDeterministicAttendanceId(todayStr, 'STD', student.id, 'PULANG');
     const newRecord: AttendanceRecord = {
-      id: `att-early-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: newRecordId,
       userType: 'STUDENT',
       studentId: student.id,
       studentName: student.name,
@@ -3851,7 +4279,14 @@ export class AttendanceStorage {
       notes: `Izin Pulang Awal: ${fullReason}${approvedBy ? ` [Verifikasi: ${approvedBy}]` : ''}`
     };
 
-    const updatedRecords = [newRecord, ...records];
+    const existingIndex = records.findIndex(r => r.id === newRecord.id);
+    let updatedRecords: AttendanceRecord[];
+    if (existingIndex >= 0) {
+      updatedRecords = [...records];
+      updatedRecords[existingIndex] = newRecord;
+    } else {
+      updatedRecords = [newRecord, ...records];
+    }
     this.saveAttendanceRecords(updatedRecords);
 
     const isOffline = !this.isNetworkOnline();
@@ -3866,7 +4301,7 @@ export class AttendanceStorage {
         isOfflineCreated: true
       });
     } else {
-      setDoc(doc(db, 'attendance_records', newRecord.id), sanitizeForFirestore(newRecord)).catch(err => {
+      setDoc(doc(db, 'attendance_records', newRecord.id), sanitizeForFirestore(newRecord), { merge: true }).catch(err => {
         handleFirestoreError(err, OperationType.CREATE, `attendance_records/${newRecord.id}`);
         this.addToSyncQueue({
           id: newRecord.id,
@@ -3951,8 +4386,9 @@ export class AttendanceStorage {
 
     const gateName = gateLocation === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang';
 
+    const newRecordId = buildDeterministicAttendanceId(todayStr, 'STD', student.id, type);
     const newRecord: AttendanceRecord = {
-      id: `att-manual-${Date.now()}`,
+      id: newRecordId,
       userType: 'STUDENT',
       studentId: student.id,
       studentName: student.name,
@@ -3970,7 +4406,14 @@ export class AttendanceStorage {
       isManualOverride: true
     };
 
-    const updated = [newRecord, ...records];
+    const existingIndex = records.findIndex(r => r.id === newRecord.id);
+    let updated: AttendanceRecord[];
+    if (existingIndex >= 0) {
+      updated = [...records];
+      updated[existingIndex] = newRecord;
+    } else {
+      updated = [newRecord, ...records];
+    }
     this.saveAttendanceRecords(updated);
 
     const isOffline = !this.isNetworkOnline();
@@ -3985,7 +4428,7 @@ export class AttendanceStorage {
         isOfflineCreated: true
       });
     } else {
-      setDoc(doc(db, 'attendance_records', newRecord.id), sanitizeForFirestore(newRecord)).catch(err => {
+      setDoc(doc(db, 'attendance_records', newRecord.id), sanitizeForFirestore(newRecord), { merge: true }).catch(err => {
         handleFirestoreError(err, OperationType.CREATE, `attendance_records/${newRecord.id}`);
         this.addToSyncQueue({
           id: newRecord.id,
@@ -4065,57 +4508,93 @@ export class AttendanceStorage {
         return { success: false, message: 'File cadangan rusak: Siswa atau Kelas tidak berupa daftar yang valid.' };
       }
 
-      // 1. Update local storage
-      if (students) localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
-      if (teachers && Array.isArray(teachers)) localStorage.setItem(STORAGE_KEYS.TEACHERS, JSON.stringify(teachers));
-      if (classes) localStorage.setItem(STORAGE_KEYS.CLASSES, JSON.stringify(classes));
-      if (schedule) localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(schedule));
-      if (attendanceRecords) localStorage.setItem(STORAGE_KEYS.ATTENDANCE, JSON.stringify(attendanceRecords));
+      // 1. Update local storage with safe quota management
+      if (students) safeStorageSet(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
+      if (teachers && Array.isArray(teachers)) safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify(teachers));
+      if (classes) safeStorageSet(STORAGE_KEYS.CLASSES, JSON.stringify(classes));
+      if (schedule) safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(schedule));
+      if (attendanceRecords) safeStorageSet(STORAGE_KEYS.ATTENDANCE, JSON.stringify(attendanceRecords));
       if (systemUsers && Array.isArray(systemUsers) && systemUsers.length > 0) {
-        localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(systemUsers));
+        safeStorageSet(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(systemUsers));
       }
 
-      // 2. Batch write to Firestore Cloud
-      const batch = writeBatch(db);
+      // 2. Chunked batch write to Firestore Cloud
+      if (isFirebaseConfigured && this.isNetworkOnline()) {
+        try {
+          const ops: FirestoreBatchOp[] = [];
 
-      // Restore students
-      for (const s of students) {
-        batch.set(doc(db, 'students', s.id), sanitizeForFirestore(s));
-      }
+          // Restore students
+          for (const s of students) {
+            ops.push({
+              type: 'set',
+              ref: doc(db, 'students', s.id),
+              data: sanitizeForFirestore(s),
+              merge: true
+            });
+          }
 
-      // Restore teachers
-      if (teachers && Array.isArray(teachers)) {
-        for (const t of teachers) {
-          batch.set(doc(db, 'teachers', t.id), sanitizeForFirestore(t));
+          // Restore teachers
+          if (teachers && Array.isArray(teachers)) {
+            for (const t of teachers) {
+              ops.push({
+                type: 'set',
+                ref: doc(db, 'teachers', t.id),
+                data: sanitizeForFirestore(t),
+                merge: true
+              });
+            }
+          }
+
+          // Restore classes
+          for (const c of classes) {
+            const id = c.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+            ops.push({
+              type: 'set',
+              ref: doc(db, 'classes', id),
+              data: sanitizeForFirestore({ id, name: c }),
+              merge: true
+            });
+          }
+
+          // Restore schedule
+          if (schedule) {
+            ops.push({
+              type: 'set',
+              ref: doc(db, 'settings', 'school_schedule'),
+              data: sanitizeForFirestore(schedule),
+              merge: true
+            });
+          }
+
+          // Restore attendance records (ALL records via chunked batches, no 400 truncation)
+          if (attendanceRecords && Array.isArray(attendanceRecords)) {
+            for (const r of attendanceRecords) {
+              ops.push({
+                type: 'set',
+                ref: doc(db, 'attendance_records', r.id),
+                data: sanitizeForFirestore(r),
+                merge: true
+              });
+            }
+          }
+
+          // Restore system users
+          if (systemUsers && Array.isArray(systemUsers) && systemUsers.length > 0) {
+            for (const u of systemUsers) {
+              ops.push({
+                type: 'set',
+                ref: doc(db, 'system_users', u.id),
+                data: sanitizeForFirestore(u),
+                merge: true
+              });
+            }
+          }
+
+          await this.commitBatchOperations(ops);
+        } catch (cloudErr) {
+          console.warn('Error syncing restored backup data to Firestore cloud:', cloudErr);
         }
       }
-
-      // Restore classes
-      for (const c of classes) {
-        const id = c.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
-        batch.set(doc(db, 'classes', id), sanitizeForFirestore({ id, name: c }));
-      }
-
-      // Restore schedule
-      if (schedule) {
-        batch.set(doc(db, 'settings', 'school_schedule'), sanitizeForFirestore(schedule));
-      }
-
-      // Restore records (up to 400 records per batch)
-      if (attendanceRecords && Array.isArray(attendanceRecords)) {
-        for (const r of attendanceRecords.slice(0, 400)) {
-          batch.set(doc(db, 'attendance_records', r.id), sanitizeForFirestore(r));
-        }
-      }
-
-      // Restore system users
-      if (systemUsers && Array.isArray(systemUsers) && systemUsers.length > 0) {
-        for (const u of systemUsers) {
-          batch.set(doc(db, 'system_users', u.id), sanitizeForFirestore(u));
-        }
-      }
-
-      await batch.commit();
 
       // 3. Broadcast sync
       this.broadcastSync('BACKUP_RESTORED');
@@ -5390,11 +5869,13 @@ export class AttendanceStorage {
 
       const promotedStudents: Student[] = [];
       const newAlumniList: AlumniStudent[] = [];
+      const graduatedStudentIds: string[] = [];
       const updatedClassesSet = new Set<string>(existingClasses);
 
       for (const s of students) {
         const promo = this.promoteClassName(s.class);
         if (promo.isGraduated) {
+          graduatedStudentIds.push(s.id);
           newAlumniList.push({
             id: `alm-${s.id}-${Date.now()}`,
             name: s.name,
@@ -5449,8 +5930,11 @@ export class AttendanceStorage {
       const updatedAlumni = [...newAlumniList, ...existingAlumni];
       await this.saveAlumniStudents(updatedAlumni);
 
-      // 3. Simpan Siswa yang Naik Kelas (Siswa aktif kini X->XI dan XI->XII)
-      await this.saveStudents(promotedStudents);
+      // 3. Hapus Siswa yang Lulus dari Siswa Aktif & Simpan Siswa yang Naik Kelas via batch upsert
+      if (graduatedStudentIds.length > 0) {
+        this.bulkDeleteStudents(graduatedStudentIds);
+      }
+      await this.upsertStudentsBatch(promotedStudents);
 
       // 4. Update Daftar Kelas (pastikan kelas baru terdaftar)
       const finalClasses = Array.from(updatedClassesSet).sort();

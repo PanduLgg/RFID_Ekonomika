@@ -44,9 +44,10 @@ import {
   deleteEarlyCheckoutLog,
   getMonthlyEarlyCheckoutAccumulation
 } from '../../services/earlyCheckoutService';
-import { getLocalTodayDateString } from '../../lib/dateUtils';
+import { getLocalTodayDateString, formatToHHMMSS } from '../../lib/dateUtils';
 import { StatusBadge } from '../ui/StatusBadge';
 import { TablePagination } from '../TablePagination';
+import { SortableTh, toggleSortState } from '../ui/SortableTh';
 import { useToast } from '../../context/ToastContext';
 
 interface EarlyCheckoutPageProps {
@@ -401,6 +402,15 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
   const [dailyPage, setDailyPage] = useState<number>(1);
   const [dailyPageSize, setDailyPageSize] = useState<number>(10);
 
+  // Tab 2 Sort State
+  type EarlyDailySortKey = 'time' | 'student' | 'class' | 'entryDuration' | 'reason' | 'teacher' | 'method';
+  const [dailySort, setDailySort] = useState<{ key: EarlyDailySortKey; dir: 'asc' | 'desc' }>({ key: 'time', dir: 'desc' });
+
+  const handleDailySort = (key: string) => {
+    setDailySort(prev => toggleSortState(prev.key, prev.dir, key as EarlyDailySortKey, ['time', 'entryDuration']));
+    setDailyPage(1);
+  };
+
   const filteredDailyLogs = useMemo(() => {
     return allLogs.filter(l => {
       if (dailyFilterDate && l.date !== dailyFilterDate) return false;
@@ -414,8 +424,36 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
         if (!matchName && !matchNis && !matchTeacher) return false;
       }
       return true;
-    }).sort((a, b) => b.checkoutTimestamp.localeCompare(a.checkoutTimestamp));
-  }, [allLogs, dailyFilterDate, dailyFilterClass, dailyFilterReason, dailySearchQuery]);
+    }).sort((a, b) => {
+      let comparison = 0;
+      switch (dailySort.key) {
+        case 'time':
+          comparison = (a.checkoutTimestamp || '').localeCompare(b.checkoutTimestamp || '');
+          break;
+        case 'student':
+          comparison = (a.studentName || '').localeCompare(b.studentName || '', 'id');
+          break;
+        case 'class':
+          comparison = (a.studentClass || '').localeCompare(b.studentClass || '', 'id', { numeric: true });
+          break;
+        case 'entryDuration':
+          comparison = (a.durationAtSchoolMinutes || 0) - (b.durationAtSchoolMinutes || 0);
+          break;
+        case 'reason':
+          comparison = (a.reason || '').localeCompare(b.reason || '');
+          break;
+        case 'teacher':
+          comparison = (a.approvedByTeacher || '').localeCompare(b.approvedByTeacher || '', 'id');
+          break;
+        case 'method':
+          comparison = (a.method || '').localeCompare(b.method || '');
+          break;
+        default:
+          comparison = 0;
+      }
+      return dailySort.dir === 'desc' ? -comparison : comparison;
+    });
+  }, [allLogs, dailyFilterDate, dailyFilterClass, dailyFilterReason, dailySearchQuery, dailySort]);
 
   const paginatedDailyLogs = useMemo(() => {
     const start = (dailyPage - 1) * dailyPageSize;
@@ -432,6 +470,15 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
   const [monthlyPage, setMonthlyPage] = useState<number>(1);
   const [monthlyPageSize, setMonthlyPageSize] = useState<number>(15);
 
+  // Tab 3 Sort State
+  type EarlyMonthlySortKey = 'date' | 'time' | 'student' | 'class' | 'entryTime' | 'teacher' | 'method';
+  const [monthlySort, setMonthlySort] = useState<{ key: EarlyMonthlySortKey; dir: 'asc' | 'desc' }>({ key: 'time', dir: 'desc' });
+
+  const handleMonthlySort = (key: string) => {
+    setMonthlySort(prev => toggleSortState(prev.key, prev.dir, key as EarlyMonthlySortKey, ['date', 'time']));
+    setMonthlyPage(1);
+  };
+
   const filteredMonthlyLogs = useMemo(() => {
     return allLogs.filter(l => {
       if (monthlyFilterMonth && !l.date.startsWith(monthlyFilterMonth)) return false;
@@ -445,8 +492,36 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
         if (!matchName && !matchNis && !matchTeacher) return false;
       }
       return true;
-    }).sort((a, b) => b.checkoutTimestamp.localeCompare(a.checkoutTimestamp));
-  }, [allLogs, monthlyFilterMonth, monthlyFilterClass, monthlyFilterReason, monthlySearchQuery]);
+    }).sort((a, b) => {
+      let comparison = 0;
+      switch (monthlySort.key) {
+        case 'date':
+          comparison = (a.date || '').localeCompare(b.date || '') || (a.checkoutTimestamp || '').localeCompare(b.checkoutTimestamp || '');
+          break;
+        case 'time':
+          comparison = (a.checkoutTimestamp || '').localeCompare(b.checkoutTimestamp || '');
+          break;
+        case 'student':
+          comparison = (a.studentName || '').localeCompare(b.studentName || '', 'id');
+          break;
+        case 'class':
+          comparison = (a.studentClass || '').localeCompare(b.studentClass || '', 'id', { numeric: true });
+          break;
+        case 'entryTime':
+          comparison = (a.entryTime || '').localeCompare(b.entryTime || '');
+          break;
+        case 'teacher':
+          comparison = (a.approvedByTeacher || '').localeCompare(b.approvedByTeacher || '', 'id');
+          break;
+        case 'method':
+          comparison = (a.method || '').localeCompare(b.method || '');
+          break;
+        default:
+          comparison = 0;
+      }
+      return monthlySort.dir === 'desc' ? -comparison : comparison;
+    });
+  }, [allLogs, monthlyFilterMonth, monthlyFilterClass, monthlyFilterReason, monthlySearchQuery, monthlySort]);
 
   const paginatedMonthlyLogs = useMemo(() => {
     const start = (monthlyPage - 1) * monthlyPageSize;
@@ -497,18 +572,54 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
   const [accumPage, setAccumPage] = useState<number>(1);
   const [accumPageSize, setAccumPageSize] = useState<number>(15);
 
+  // Tab 4 Sort State
+  type EarlyAccumSortKey = 'student' | 'class' | 'count' | 'risk' | 'teacher';
+  const [accumSort, setAccumSort] = useState<{ key: EarlyAccumSortKey; dir: 'asc' | 'desc' }>({ key: 'count', dir: 'desc' });
+
+  const handleAccumSort = (key: string) => {
+    setAccumSort(prev => toggleSortState(prev.key, prev.dir, key as EarlyAccumSortKey, ['count']));
+    setAccumPage(1);
+  };
+
   const rawAccumulation = useMemo(() => {
     return getMonthlyEarlyCheckoutAccumulation(allLogs, accumMonth);
   }, [allLogs, accumMonth]);
 
   const filteredAccumulation = useMemo(() => {
-    return rawAccumulation.filter(item => {
+    const list = rawAccumulation.filter(item => {
       if (accumFilterClass !== 'all' && item.studentClass !== accumFilterClass) return false;
       if (accumFilterRisk === 'pantau' && item.totalCount < 2) return false;
       if (accumFilterRisk === 'evaluasi_bk' && item.totalCount < 3) return false;
       return true;
     });
-  }, [rawAccumulation, accumFilterClass, accumFilterRisk]);
+
+    return list.sort((a, b) => {
+      let comparison = 0;
+      switch (accumSort.key) {
+        case 'student':
+          comparison = (a.studentName || '').localeCompare(b.studentName || '', 'id');
+          break;
+        case 'class':
+          comparison = (a.studentClass || '').localeCompare(b.studentClass || '', 'id', { numeric: true });
+          break;
+        case 'count':
+          comparison = a.totalCount - b.totalCount;
+          break;
+        case 'risk':
+          comparison = (a.riskLevel || '').localeCompare(b.riskLevel || '');
+          break;
+        case 'teacher': {
+          const teacherA = a.entries[0]?.approvedByTeacher || '';
+          const teacherB = b.entries[0]?.approvedByTeacher || '';
+          comparison = teacherA.localeCompare(teacherB, 'id');
+          break;
+        }
+        default:
+          comparison = 0;
+      }
+      return accumSort.dir === 'desc' ? -comparison : comparison;
+    });
+  }, [rawAccumulation, accumFilterClass, accumFilterRisk, accumSort]);
 
   const paginatedAccumulation = useMemo(() => {
     const start = (accumPage - 1) * accumPageSize;
@@ -979,36 +1090,48 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                <label className={`flex items-start gap-2.5 p-2.5 rounded-lg border transition-colors cursor-pointer select-none ${
+                  parentVerified
+                    ? 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30'
+                    : 'bg-white dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
+                }`}>
                   <input
                     type="checkbox"
                     checked={parentVerified}
                     onChange={(e) => setParentVerified(e.target.checked)}
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 dark:border-slate-700"
+                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-700 shrink-0 mt-0.5"
                   />
-                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-start gap-1.5">
+                    <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>Orang Tua / Wali Siswa Sudah Terkonfirmasi</span>
                   </span>
                 </label>
               </div>
 
               {/* 7. METODE EKSEKUSI & MASA BERLAKU */}
-              <div className="space-y-3 pt-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                    Metode Penyelesaian Izin
-                  </label>
-                  <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isDirectEmergencyCheckout}
-                      onChange={(e) => setIsDirectEmergencyCheckout(e.target.checked)}
-                      className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500"
-                    />
-                    <span>Catat Pulang Langsung Tanpa Tap Kartu (Darurat)</span>
-                  </label>
-                </div>
+              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 space-y-3">
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block uppercase tracking-wider">
+                  Metode Penyelesaian Izin
+                </span>
+
+                <label className={`w-full flex items-start gap-2.5 p-3 rounded-xl border transition-colors cursor-pointer select-none ${
+                  isDirectEmergencyCheckout
+                    ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+                    : 'bg-white dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                }`}>
+                  <input
+                    type="checkbox"
+                    checked={isDirectEmergencyCheckout}
+                    onChange={(e) => setIsDirectEmergencyCheckout(e.target.checked)}
+                    className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300 dark:border-slate-700 shrink-0 mt-0.5"
+                  />
+                  <div className="space-y-0.5 min-w-0">
+                    <span className="text-xs font-semibold block">Catat Pulang Langsung Tanpa Tap Kartu (Darurat)</span>
+                    <p className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                      Gunakan jika siswa sakit darurat, dijemput ambulans/ortu, atau kartu RFID tertinggal/hilang.
+                    </p>
+                  </div>
+                </label>
 
                 {!isDirectEmergencyCheckout ? (
                   <div className="space-y-1.5">
@@ -1036,7 +1159,7 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
                   <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 space-y-1">
                     <p className="font-semibold">Mode Langsung Aktif:</p>
                     <p className="text-[11px]">
-                      Siswa akan langsung dicatat absen PULANG hari ini pukul {new Date().toLocaleTimeString('id-ID')} WIB tanpa perlu menempelkan kartu di gerbang. Data langsung masuk ke Rekap Presensi & Log Izin.
+                      Siswa akan langsung dicatat absen PULANG hari ini pukul {formatToHHMMSS(new Date())} WIB tanpa perlu menempelkan kartu di gerbang. Data langsung masuk ke Rekap Presensi & Log Izin.
                     </p>
                   </div>
                 )}
@@ -1288,14 +1411,14 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-[10px] tracking-wider font-bold">
-                    <th className="py-3 px-3.5">Waktu Pulang</th>
-                    <th className="py-3 px-3.5">Nama Siswa & NISN</th>
-                    <th className="py-3 px-3.5">Kelas</th>
-                    <th className="py-3 px-3.5">Jam Masuk & Durasi</th>
-                    <th className="py-3 px-3.5">Alasan & Catatan</th>
+                    <SortableTh sortKey="time" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Waktu Pulang</SortableTh>
+                    <SortableTh sortKey="student" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Nama Siswa & NISN</SortableTh>
+                    <SortableTh sortKey="class" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Kelas</SortableTh>
+                    <SortableTh sortKey="entryDuration" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Jam Masuk & Durasi</SortableTh>
+                    <SortableTh sortKey="reason" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Alasan & Catatan</SortableTh>
                     <th className="py-3 px-3.5">Penjemput & Bukti</th>
-                    <th className="py-3 px-3.5">Guru yang Mengizinkan</th>
-                    <th className="py-3 px-3.5">Metode</th>
+                    <SortableTh sortKey="teacher" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Guru yang Mengizinkan</SortableTh>
+                    <SortableTh sortKey="method" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Metode</SortableTh>
                     {isAdmin && <th className="py-3 px-3.5 text-center">Aksi</th>}
                   </tr>
                 </thead>
@@ -1489,14 +1612,14 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-[10px] tracking-wider font-bold">
-                    <th className="py-3 px-3.5">Tanggal</th>
-                    <th className="py-3 px-3.5">Waktu Pulang</th>
-                    <th className="py-3 px-3.5">Nama Siswa & NISN</th>
-                    <th className="py-3 px-3.5">Kelas</th>
-                    <th className="py-3 px-3.5">Jam Masuk</th>
+                    <SortableTh sortKey="date" currentSortKey={monthlySort.key} currentSortDir={monthlySort.dir} onSort={handleMonthlySort}>Tanggal</SortableTh>
+                    <SortableTh sortKey="time" currentSortKey={monthlySort.key} currentSortDir={monthlySort.dir} onSort={handleMonthlySort}>Waktu Pulang</SortableTh>
+                    <SortableTh sortKey="student" currentSortKey={monthlySort.key} currentSortDir={monthlySort.dir} onSort={handleMonthlySort}>Nama Siswa & NISN</SortableTh>
+                    <SortableTh sortKey="class" currentSortKey={monthlySort.key} currentSortDir={monthlySort.dir} onSort={handleMonthlySort}>Kelas</SortableTh>
+                    <SortableTh sortKey="entryTime" currentSortKey={monthlySort.key} currentSortDir={monthlySort.dir} onSort={handleMonthlySort}>Jam Masuk</SortableTh>
                     <th className="py-3 px-3.5">Alasan & Catatan</th>
-                    <th className="py-3 px-3.5">Guru Pengizin</th>
-                    <th className="py-3 px-3.5">Metode</th>
+                    <SortableTh sortKey="teacher" currentSortKey={monthlySort.key} currentSortDir={monthlySort.dir} onSort={handleMonthlySort}>Guru Pengizin</SortableTh>
+                    <SortableTh sortKey="method" currentSortKey={monthlySort.key} currentSortDir={monthlySort.dir} onSort={handleMonthlySort}>Metode</SortableTh>
                     {isAdmin && <th className="py-3 px-3.5 text-center">Aksi</th>}
                   </tr>
                 </thead>
@@ -1660,12 +1783,12 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-[10px] tracking-wider font-bold">
                     <th className="py-3 px-3.5 text-center w-12">Rank</th>
-                    <th className="py-3 px-3.5">Nama Siswa & NISN</th>
-                    <th className="py-3 px-3.5">Kelas</th>
-                    <th className="py-3 px-3.5 text-center">Frekuensi</th>
-                    <th className="py-3 px-3.5 text-center">Status Disiplin</th>
+                    <SortableTh sortKey="student" currentSortKey={accumSort.key} currentSortDir={accumSort.dir} onSort={handleAccumSort}>Nama Siswa & NISN</SortableTh>
+                    <SortableTh sortKey="class" currentSortKey={accumSort.key} currentSortDir={accumSort.dir} onSort={handleAccumSort}>Kelas</SortableTh>
+                    <SortableTh sortKey="count" currentSortKey={accumSort.key} currentSortDir={accumSort.dir} onSort={handleAccumSort} align="center">Frekuensi</SortableTh>
+                    <SortableTh sortKey="risk" currentSortKey={accumSort.key} currentSortDir={accumSort.dir} onSort={handleAccumSort} align="center">Status Disiplin</SortableTh>
                     <th className="py-3 px-3.5">Rincian Tanggal, Jam & Alasan</th>
-                    <th className="py-3 px-3.5">Guru Terakhir Mengizinkan</th>
+                    <SortableTh sortKey="teacher" currentSortKey={accumSort.key} currentSortDir={accumSort.dir} onSort={handleAccumSort}>Guru Terakhir Mengizinkan</SortableTh>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">

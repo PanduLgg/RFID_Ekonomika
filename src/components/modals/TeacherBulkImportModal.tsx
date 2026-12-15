@@ -194,6 +194,7 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
     const currentTeachers = AttendanceStorage.getTeachers();
     const currentStudents = AttendanceStorage.getStudents();
     const accumulatorTeachers = [...currentTeachers];
+    const newlyAddedTeachers: Teacher[] = [];
     const skippedRows: { rowNumber: number; name: string; reason: string }[] = [];
     let successCount = 0;
 
@@ -220,12 +221,13 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
         });
       } else {
         accumulatorTeachers.push(candidateTeacher);
+        newlyAddedTeachers.push(candidateTeacher);
         successCount++;
       }
     });
 
     if (successCount > 0) {
-      await AttendanceStorage.saveTeachers(accumulatorTeachers);
+      await AttendanceStorage.upsertTeachersBatch(newlyAddedTeachers);
     }
 
     if (skippedRows.length > 0) {

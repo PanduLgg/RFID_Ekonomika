@@ -29,6 +29,86 @@ export const EARLY_CHECKOUT_LOGS_COLLECTION = 'early_checkout_logs';
 const LOCAL_STORAGE_KEY = resolveStorageKey('early_checkout_tickets');
 const LOCAL_LOGS_STORAGE_KEY = resolveStorageKey('early_checkout_logs');
 const PENDING_LOGS_STORAGE_KEY = resolveStorageKey('pending_early_checkout_logs');
+const PENDING_TICKETS_STORAGE_KEY = resolveStorageKey('pending_early_checkout_tickets');
+
+export interface PendingEarlyCheckoutTicketItem {
+  id: string;
+  action: 'UPSERT' | 'CANCEL' | 'CONSUME';
+  ticket?: EarlyCheckoutTicket;
+  usedGate?: string;
+  timestamp: number;
+}
+
+export function getPendingEarlyCheckoutTickets(): PendingEarlyCheckoutTicketItem[] {
+  try {
+    const raw = localStorage.getItem(PENDING_TICKETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.error('[EarlyCheckout] Gagal membaca pending tickets:', err);
+    return [];
+  }
+}
+
+export function savePendingEarlyCheckoutTickets(items: PendingEarlyCheckoutTicketItem[]): void {
+  try {
+    localStorage.setItem(PENDING_TICKETS_STORAGE_KEY, JSON.stringify(items));
+  } catch (err) {
+    console.error('[EarlyCheckout] Gagal menyimpan pending tickets:', err);
+  }
+}
+
+function addTicketToPending(item: PendingEarlyCheckoutTicketItem): void {
+  const pending = getPendingEarlyCheckoutTickets().filter(p => p.id !== item.id);
+  pending.push(item);
+  savePendingEarlyCheckoutTickets(pending);
+}
+
+function removeTicketFromPending(ticketId: string): void {
+  const pending = getPendingEarlyCheckoutTickets().filter(p => p.id !== ticketId);
+  savePendingEarlyCheckoutTickets(pending);
+}
+
+export async function flushPendingEarlyCheckoutTickets(): Promise<number> {
+  if (!isFirebaseConfigured || !db || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    return 0;
+  }
+
+  const pending = getPendingEarlyCheckoutTickets();
+  if (pending.length === 0) return 0;
+
+  let successCount = 0;
+  const remaining: PendingEarlyCheckoutTicketItem[] = [];
+
+  for (const item of pending) {
+    try {
+      const docRef = doc(db, resolveDocPath(EARLY_CHECKOUT_COLLECTION, item.id));
+      if (item.action === 'UPSERT' && item.ticket) {
+        await setDoc(docRef, sanitizeForFirestore(item.ticket), { merge: true });
+      } else if (item.action === 'CANCEL') {
+        await setDoc(docRef, { status: 'cancelled' }, { merge: true });
+      } else if (item.action === 'CONSUME') {
+        await setDoc(
+          docRef,
+          {
+            status: 'used',
+            usedAt: item.timestamp,
+            usedGate: item.usedGate || 'Pintu Kiosk'
+          },
+          { merge: true }
+        );
+      }
+      successCount++;
+    } catch (err) {
+      console.warn('[EarlyCheckout] Gagal flush ticket pending:', item.id, err);
+      remaining.push(item);
+    }
+  }
+
+  savePendingEarlyCheckoutTickets(remaining);
+  return successCount;
+}
 
 // ============================================================================
 // HELPER PARSER JAM & DURASI TAHAN FORMAT LOKAL (HH.mm.ss maupun HH:mm:ss)
@@ -216,19 +296,31 @@ export async function createEarlyCheckoutTicket(payload: {
   updatedTickets.unshift(newTicket);
   saveAllTicketsToLocal(updatedTickets);
 
-  // Simpan tiket baru & perbarui tiket lama di Firestore
-  if (isFirebaseConfigured && db) {
+  // Simpan tiket baru & perbarui tiket lama di Firestore atau antrean pending jika offline
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+  if (isOnline && isFirebaseConfigured && db) {
     try {
       const docRef = doc(db, resolveDocPath(EARLY_CHECKOUT_COLLECTION, ticketId));
       await setDoc(docRef, sanitizeForFirestore(newTicket), { merge: true });
+      removeTicketFromPending(ticketId);
 
       // Wajib kirim pembatalan tiket lama ke cloud agar sinkron di seluruh perangkat
       for (const oldId of cancelledTicketIds) {
         const oldDocRef = doc(db, resolveDocPath(EARLY_CHECKOUT_COLLECTION, oldId));
         await setDoc(oldDocRef, { status: 'cancelled' }, { merge: true });
+        removeTicketFromPending(oldId);
       }
     } catch (err) {
-      console.warn('[EarlyCheckout] Gagal simpan tiket ke Firestore, tersimpan di lokal:', err);
+      console.warn('[EarlyCheckout] Gagal simpan tiket ke Firestore, tersimpan di pending:', err);
+      addTicketToPending({ id: ticketId, action: 'UPSERT', ticket: newTicket, timestamp: now });
+      for (const oldId of cancelledTicketIds) {
+        addTicketToPending({ id: oldId, action: 'CANCEL', timestamp: now });
+      }
+    }
+  } else {
+    addTicketToPending({ id: ticketId, action: 'UPSERT', ticket: newTicket, timestamp: now });
+    for (const oldId of cancelledTicketIds) {
+      addTicketToPending({ id: oldId, action: 'CANCEL', timestamp: now });
     }
   }
 
@@ -253,13 +345,18 @@ export async function cancelEarlyCheckoutTicket(ticketId: string): Promise<boole
   if (updated) {
     saveAllTicketsToLocal(newTickets);
 
-    if (isFirebaseConfigured && db) {
+    const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+    if (isOnline && isFirebaseConfigured && db) {
       try {
         const docRef = doc(db, resolveDocPath(EARLY_CHECKOUT_COLLECTION, ticketId));
         await setDoc(docRef, { status: 'cancelled' }, { merge: true });
+        removeTicketFromPending(ticketId);
       } catch (err) {
-        console.warn('[EarlyCheckout] Gagal update pembatalan tiket di Firestore:', err);
+        console.warn('[EarlyCheckout] Gagal update pembatalan tiket di Firestore, simpan ke pending:', err);
+        addTicketToPending({ id: ticketId, action: 'CANCEL', timestamp: Date.now() });
       }
+    } else {
+      addTicketToPending({ id: ticketId, action: 'CANCEL', timestamp: Date.now() });
     }
   }
 
@@ -293,7 +390,8 @@ export async function consumeEarlyCheckoutTicket(
   if (updated) {
     saveAllTicketsToLocal(newTickets);
 
-    if (isFirebaseConfigured && db) {
+    const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+    if (isOnline && isFirebaseConfigured && db) {
       try {
         const docRef = doc(db, resolveDocPath(EARLY_CHECKOUT_COLLECTION, ticketId));
         await setDoc(
@@ -305,9 +403,13 @@ export async function consumeEarlyCheckoutTicket(
           }, 
           { merge: true }
         );
+        removeTicketFromPending(ticketId);
       } catch (err) {
-        console.warn('[EarlyCheckout] Gagal update konsumsi tiket di Firestore:', err);
+        console.warn('[EarlyCheckout] Gagal update konsumsi tiket di Firestore, simpan ke pending:', err);
+        addTicketToPending({ id: ticketId, action: 'CONSUME', usedGate: gateName, timestamp: now });
       }
+    } else {
+      addTicketToPending({ id: ticketId, action: 'CONSUME', usedGate: gateName, timestamp: now });
     }
   }
 
@@ -316,7 +418,8 @@ export async function consumeEarlyCheckoutTicket(
 
 /**
  * Berlangganan (realtime subscription) ke daftar tiket izin hari ini
- * Sumber kebenaran (Source of Truth) adalah Firestore saat snapshot valid diterima.
+ * Sumber kebenaran (Source of Truth) adalah Firestore saat snapshot valid diterima,
+ * dengan mempertahankan tiket lokal yang masih dalam antrean pending.
  */
 export function subscribeTodayEarlyCheckoutTickets(
   dateWIB: string,
@@ -347,7 +450,29 @@ export function subscribeTodayEarlyCheckoutTickets(
         const localAll = getAllTicketsFromLocal();
         const nonTodayLocal = localAll.filter(t => t.date !== dateWIB);
 
-        const sortedTodayCloud = cloudTickets.sort((a, b) => b.createdAt - a.createdAt);
+        // Gabungkan pending tickets lokal agar tidak tertimpa prematur sebelum di-flush
+        const pendingTickets = getPendingEarlyCheckoutTickets();
+        const pendingMap = new Map(pendingTickets.map(p => [p.id, p]));
+
+        const mergedToday = cloudTickets.map(cloudT => {
+          const pend = pendingMap.get(cloudT.id);
+          if (pend) {
+            if (pend.action === 'CANCEL') return { ...cloudT, status: 'cancelled' as const };
+            if (pend.action === 'CONSUME') return { ...cloudT, status: 'used' as const, usedAt: pend.timestamp, usedGate: pend.usedGate || cloudT.usedGate };
+            if (pend.action === 'UPSERT' && pend.ticket) return pend.ticket;
+          }
+          return cloudT;
+        });
+
+        // Tambahkan pending tickets yang belum ada di cloud
+        const cloudIdSet = new Set(cloudTickets.map(t => t.id));
+        for (const pend of pendingTickets) {
+          if (!cloudIdSet.has(pend.id) && pend.action === 'UPSERT' && pend.ticket && pend.ticket.date === dateWIB) {
+            mergedToday.push(pend.ticket);
+          }
+        }
+
+        const sortedTodayCloud = mergedToday.sort((a, b) => b.createdAt - a.createdAt);
         saveAllTicketsToLocal([...sortedTodayCloud, ...nonTodayLocal]);
 
         callback(sortedTodayCloud);
@@ -549,6 +674,9 @@ export function initEarlyCheckoutSyncListener(): void {
   if (typeof window === 'undefined' || isOnlineListenerAttached) return;
   isOnlineListenerAttached = true;
   window.addEventListener('online', () => {
+    flushPendingEarlyCheckoutTickets().catch(err => {
+      console.warn('[EarlyCheckout] Flush pending tickets on online event error:', err);
+    });
     flushPendingEarlyCheckoutLogs().catch(err => {
       console.warn('[EarlyCheckout] Flush pending logs on online event error:', err);
     });
@@ -753,6 +881,9 @@ export const earlyCheckoutService = {
   getTodayEarlyCheckoutTicketsLocal,
   getAllTicketsFromLocal,
   saveAllTicketsToLocal,
+  getPendingEarlyCheckoutTickets,
+  savePendingEarlyCheckoutTickets,
+  flushPendingEarlyCheckoutTickets,
   // Logs
   createEarlyCheckoutLog,
   deleteEarlyCheckoutLog,

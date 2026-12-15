@@ -17,9 +17,10 @@ import {
 } from 'lucide-react';
 import { Student, AttendanceRecord, SchoolSchedule } from '../types';
 import { TablePagination } from './TablePagination';
+import { SortableTh, toggleSortState } from './ui/SortableTh';
 import { formatToDDMMYYYY } from '../lib/dateUtils';
 import { executePrintHtml } from '../lib/exportUtils';
-import { isStudentAttendance } from '../lib/storage';
+import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
 
 export interface LateRecordDetail {
   id: string;
@@ -62,7 +63,14 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
   const [classFilter, setClassFilter] = useState<string>('ALL');
   const [thresholdFilter, setThresholdFilter] = useState<'min_3' | 'min_1' | 'min_5' | 'min_10' | 'all'>('min_1');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [sortBy, setSortBy] = useState<'count_desc' | 'count_asc' | 'duration_desc' | 'name_asc'>('count_desc');
+  // Interactive Table Sort State
+  type StudentLateSortKey = 'name' | 'nisn' | 'class' | 'count' | 'duration';
+  const [sortConfig, setSortConfig] = useState<{ key: StudentLateSortKey; dir: 'asc' | 'desc' }>({ key: 'count', dir: 'desc' });
+
+  const handleSort = (key: string) => {
+    setSortConfig(prev => toggleSortState(prev.key, prev.dir, key as StudentLateSortKey, ['count', 'duration']));
+    setCurrentPage(1);
+  };
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -71,7 +79,7 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
   // Auto-reset page on filter change
   useEffect(() => {
     setCurrentPage(1);
-  }, [periodFilter, classFilter, thresholdFilter, searchQuery, sortBy]);
+  }, [periodFilter, classFilter, thresholdFilter, searchQuery, sortConfig]);
 
   // 2. MODAL STATE
   const [selectedStudent, setSelectedStudent] = useState<StudentLateSummary | null>(null);
@@ -97,6 +105,33 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
       lastOfLastMonth
     };
   }, []);
+
+  // Ambil data historis dari Firestore jika periode di luar 7 hari terakhir
+  useEffect(() => {
+    let sDate = dateRanges.sevenDaysAgo;
+    let eDate = dateRanges.todayStr;
+    if (periodFilter === 'this_week') {
+      sDate = dateRanges.sevenDaysAgo;
+      eDate = dateRanges.todayStr;
+    } else if (periodFilter === 'last_week') {
+      sDate = dateRanges.fourteenDaysAgo;
+      eDate = dateRanges.eightDaysAgo;
+    } else if (periodFilter === 'this_month') {
+      sDate = dateRanges.firstOfThisMonth;
+      eDate = dateRanges.todayStr;
+    } else if (periodFilter === 'last_month') {
+      sDate = dateRanges.firstOfLastMonth;
+      eDate = dateRanges.lastOfLastMonth;
+    } else if (periodFilter === 'all_time') {
+      const sixMonthsAgo = new Date();
+      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+      sDate = sixMonthsAgo.toISOString().split('T')[0];
+      eDate = dateRanges.todayStr;
+    }
+    if (sDate && eDate) {
+      AttendanceStorage.fetchAttendanceByDateRange(sDate, eDate).catch(() => {});
+    }
+  }, [periodFilter, dateRanges]);
 
   // Filter records based on selected period
   const filteredRecords = useMemo(() => {
@@ -244,13 +279,29 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
 
       return true;
     }).sort((a, b) => {
-      if (sortBy === 'count_desc') return b.lateCount - a.lateCount || b.totalLateMinutes - a.totalLateMinutes;
-      if (sortBy === 'count_asc') return a.lateCount - b.lateCount;
-      if (sortBy === 'duration_desc') return b.totalLateMinutes - a.totalLateMinutes;
-      if (sortBy === 'name_asc') return (a.student.name || '').localeCompare(b.student.name || '');
-      return 0;
+      let comparison = 0;
+      switch (sortConfig.key) {
+        case 'name':
+          comparison = (a.student.name || '').localeCompare(b.student.name || '', 'id');
+          break;
+        case 'nisn':
+          comparison = (a.student.nisn || a.student.nis || '').localeCompare(b.student.nisn || b.student.nis || '', undefined, { numeric: true });
+          break;
+        case 'class':
+          comparison = (a.student.class || '').localeCompare(b.student.class || '', 'id', { numeric: true });
+          break;
+        case 'count':
+          comparison = (a.lateCount - b.lateCount) || (a.totalLateMinutes - b.totalLateMinutes);
+          break;
+        case 'duration':
+          comparison = (a.totalLateMinutes - b.totalLateMinutes) || (a.lateCount - b.lateCount);
+          break;
+        default:
+          comparison = 0;
+      }
+      return sortConfig.dir === 'desc' ? -comparison : comparison;
     });
-  }, [studentSummaries, classFilter, thresholdFilter, searchQuery, sortBy]);
+  }, [studentSummaries, classFilter, thresholdFilter, searchQuery, sortConfig]);
 
   const paginatedData = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -646,43 +697,10 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
 
         </div>
 
-        {/* Sorting Options & Result Count */}
+        {/* Result Count */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
           <div className="text-slate-500 dark:text-slate-400 font-medium">
             Menampilkan <strong className="text-slate-900 dark:text-white font-semibold tabular-nums">{filteredData.length}</strong> siswa berdasarkan filter aktif.
-          </div>
-          
-          <div className="flex items-center gap-2">
-            <span className="text-slate-500 dark:text-slate-400 text-[11px] font-semibold">Urutkan:</span>
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-lg border border-slate-200 dark:border-slate-700/60">
-              <button
-                type="button"
-                onClick={() => setSortBy('count_desc')}
-                className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer ${
-                  sortBy === 'count_desc' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Terlambat Terbanyak
-              </button>
-              <button
-                type="button"
-                onClick={() => setSortBy('duration_desc')}
-                className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer ${
-                  sortBy === 'duration_desc' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Durasi Terlama
-              </button>
-              <button
-                type="button"
-                onClick={() => setSortBy('name_asc')}
-                className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer ${
-                  sortBy === 'name_asc' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Nama (A-Z)
-              </button>
-            </div>
           </div>
         </div>
       </div>
@@ -694,11 +712,11 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
             <thead className="bg-slate-50 dark:bg-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-12 text-center">No</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Siswa</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NISN / NIS</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kelas</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Frekuensi Terlambat</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right">Akumulasi Durasi</th>
+                <SortableTh sortKey="name" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Nama Siswa</SortableTh>
+                <SortableTh sortKey="nisn" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>NISN / NIS</SortableTh>
+                <SortableTh sortKey="class" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Kelas</SortableTh>
+                <SortableTh sortKey="count" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort} align="center">Frekuensi Terlambat</SortableTh>
+                <SortableTh sortKey="duration" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort} align="right">Akumulasi Durasi</SortableTh>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-28">Aksi</th>
               </tr>
             </thead>

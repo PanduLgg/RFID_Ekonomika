@@ -1,25 +1,36 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { Role, GateLocation, SchoolSchedule, Student, AuthUser, DailyAttendanceRecap } from './types';
 import { AttendanceStorage } from './lib/storage';
 import { hasPermission, getDefaultPermissionsForRole } from './lib/permissions';
 import { formatToDDMMYYYY } from './lib/dateUtils';
-import { Navbar } from './components/Navbar';
 import { KioskMonitor } from './components/KioskMonitor';
-import { GuruPiketDashboard } from './components/GuruPiketDashboard';
-import { AdminDashboard } from './components/AdminDashboard';
-import { ManualCheckinModal } from './components/ManualCheckinModal';
-import { CardPairingModal } from './components/CardPairingModal';
-import { LoginModal } from './components/LoginModal';
-import { LoginPage } from './components/LoginPage';
-import { DayRolloverModal } from './components/DayRolloverModal';
-import { OfflineSyncModal, OfflineSyncPromptModal } from './components/modals/OfflineSyncManager';
-import { LogoutConfirmModal } from './components/LogoutConfirmModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CalendarCheck2, Database, X, ArrowRight, ShieldCheck, WifiOff } from 'lucide-react';
 import { getTabFromPath, getPathFromTab } from './config/sidebarMenu';
 import { ToastProvider } from './context/ToastContext';
 import { ToastContainer } from './components/ui/ToastContainer';
+
+// Lazy-loaded components to eliminate HTTP 429 and isolate Kiosk initial load
+const Navbar = React.lazy(() => import('./components/Navbar').then(m => ({ default: m.Navbar })));
+const GuruPiketDashboard = React.lazy(() => import('./components/GuruPiketDashboard').then(m => ({ default: m.GuruPiketDashboard })));
+const AdminDashboard = React.lazy(() => import('./components/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const ManualCheckinModal = React.lazy(() => import('./components/ManualCheckinModal').then(m => ({ default: m.ManualCheckinModal })));
+const CardPairingModal = React.lazy(() => import('./components/CardPairingModal').then(m => ({ default: m.CardPairingModal })));
+const LoginModal = React.lazy(() => import('./components/LoginModal').then(m => ({ default: m.LoginModal })));
+const LoginPage = React.lazy(() => import('./components/LoginPage').then(m => ({ default: m.LoginPage })));
+const DayRolloverModal = React.lazy(() => import('./components/DayRolloverModal').then(m => ({ default: m.DayRolloverModal })));
+const OfflineSyncModal = React.lazy(() => import('./components/modals/OfflineSyncManager').then(m => ({ default: m.OfflineSyncModal })));
+const OfflineSyncPromptModal = React.lazy(() => import('./components/modals/OfflineSyncManager').then(m => ({ default: m.OfflineSyncPromptModal })));
+const LogoutConfirmModal = React.lazy(() => import('./components/LogoutConfirmModal').then(m => ({ default: m.LogoutConfirmModal })));
+
+function LoadingFallback() {
+  return (
+    <div className="flex items-center justify-center min-h-[200px] h-full w-full p-8">
+      <div className="w-8 h-8 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-blue-600 animate-spin" />
+    </div>
+  );
+}
 
 function AppInner() {
   const navigate = useNavigate();
@@ -293,20 +304,22 @@ function AppInner() {
       
       {/* Top Navigation Bar (Hidden in Kiosk mode, Admin, and Guru Piket; both dashboards have their own unified topbar and sidebar layouts) */}
       {location.pathname !== '/login' && location.pathname !== '/kiosk' && (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'guru_piket' && currentUser.role !== 'kesiswaan')) && (
-        <Navbar
-          currentRole={currentRole}
-          setCurrentRole={handleRoleChangeRequest}
-          currentUser={currentUser}
-          onOpenLoginModal={() => navigate('/login')}
-          onLogout={handleRequestLogout}
-          selectedGate={selectedGate}
-          setSelectedGate={setSelectedGate}
-          onOpenManualCheckin={() => setIsManualCheckinOpen(true)}
-          isMuted={isMuted}
-          setIsMuted={setIsMuted}
-          onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
-          schoolName={schedule.schoolName || 'Sistem Presensi Sekolah'}
-        />
+        <Suspense fallback={<div className="h-14 bg-white dark:bg-[#151F32]" />}>
+          <Navbar
+            currentRole={currentRole}
+            setCurrentRole={handleRoleChangeRequest}
+            currentUser={currentUser}
+            onOpenLoginModal={() => navigate('/login')}
+            onLogout={handleRequestLogout}
+            selectedGate={selectedGate}
+            setSelectedGate={setSelectedGate}
+            onOpenManualCheckin={() => setIsManualCheckinOpen(true)}
+            isMuted={isMuted}
+            setIsMuted={setIsMuted}
+            onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
+            schoolName={schedule.schoolName || 'Sistem Presensi Sekolah'}
+          />
+        </Suspense>
       )}
 
       {/* Offline Status Alert Banner */}
@@ -333,7 +346,8 @@ function AppInner() {
       {/* Main View Router */}
       <main className="flex-1 min-h-0 overflow-hidden">
         <ErrorBoundary fallbackTitle="Tampilan Mengalami Kendala">
-          <Routes>
+          <Suspense fallback={<LoadingFallback />}>
+            <Routes>
               {/* Root Navigation: Directs to /kiosk when opening default app URL */}
               <Route
                 path="/"
@@ -442,6 +456,7 @@ function AppInner() {
                 element={<Navigate to="/kiosk" replace />}
               />
             </Routes>
+          </Suspense>
         </ErrorBoundary>
       </main>
 
@@ -502,74 +517,76 @@ function AppInner() {
         </aside>
       )}
 
-      {/* Day Rollover Detail Modal */}
-      {dayRolloverData && (
-        <DayRolloverModal
-          isOpen={isDayRolloverModalOpen}
-          onClose={() => setIsDayRolloverModalOpen(false)}
-          previousDate={dayRolloverData.previousDate}
-          newDate={dayRolloverData.newDate}
-          recap={dayRolloverData.recap}
-          onViewReports={() => {
-            if (currentUser?.role === 'admin') {
-              setCurrentRole('admin');
-            } else if (currentUser?.role === 'guru_piket' || currentUser?.role === 'kesiswaan') {
-              setCurrentRole('guru_piket');
-            }
+      <Suspense fallback={null}>
+        {/* Day Rollover Detail Modal */}
+        {dayRolloverData && (
+          <DayRolloverModal
+            isOpen={isDayRolloverModalOpen}
+            onClose={() => setIsDayRolloverModalOpen(false)}
+            previousDate={dayRolloverData.previousDate}
+            newDate={dayRolloverData.newDate}
+            recap={dayRolloverData.recap}
+            onViewReports={() => {
+              if (currentUser?.role === 'admin') {
+                setCurrentRole('admin');
+              } else if (currentUser?.role === 'guru_piket' || currentUser?.role === 'kesiswaan') {
+                setCurrentRole('guru_piket');
+              }
+            }}
+          />
+        )}
+
+        {/* Single Login Modal */}
+        <LoginModal
+          isOpen={isLoginModalOpen}
+          onClose={() => setIsLoginModalOpen(false)}
+          onLoginSuccess={handleLoginSuccess}
+        />
+
+        {/* Manual Checkin Modal */}
+        <ManualCheckinModal
+          isOpen={isManualCheckinOpen}
+          onClose={() => setIsManualCheckinOpen(false)}
+          onSuccess={() => {
+            // Trigger refresh event
           }}
         />
-      )}
 
-      {/* Single Login Modal */}
-      <LoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-        onLoginSuccess={handleLoginSuccess}
-      />
+        {/* Card Pairing Modal */}
+        <CardPairingModal
+          student={pairingStudent}
+          onClose={() => setPairingStudent(null)}
+          onSuccess={() => {
+            // Card paired successfully
+          }}
+        />
 
-      {/* Manual Checkin Modal */}
-      <ManualCheckinModal
-        isOpen={isManualCheckinOpen}
-        onClose={() => setIsManualCheckinOpen(false)}
-        onSuccess={() => {
-          // Trigger refresh event
-        }}
-      />
+        {/* Offline Sync & Auto-Save Center Modal */}
+        <OfflineSyncModal
+          isOpen={isOfflineModalOpen}
+          onClose={() => setIsOfflineModalOpen(false)}
+          onSyncCompleted={() => {
+            setSchedule(AttendanceStorage.getSchedule());
+          }}
+        />
 
-      {/* Card Pairing Modal */}
-      <CardPairingModal
-        student={pairingStudent}
-        onClose={() => setPairingStudent(null)}
-        onSuccess={() => {
-          // Card paired successfully
-        }}
-      />
+        {/* Confirmation Dialog on Network Recovery with Pending Queue */}
+        <OfflineSyncPromptModal
+          onSyncCompleted={() => {
+            setSchedule(AttendanceStorage.getSchedule());
+          }}
+        />
 
-      {/* Offline Sync & Auto-Save Center Modal */}
-      <OfflineSyncModal
-        isOpen={isOfflineModalOpen}
-        onClose={() => setIsOfflineModalOpen(false)}
-        onSyncCompleted={() => {
-          setSchedule(AttendanceStorage.getSchedule());
-        }}
-      />
-
-      {/* Confirmation Dialog on Network Recovery with Pending Queue */}
-      <OfflineSyncPromptModal
-        onSyncCompleted={() => {
-          setSchedule(AttendanceStorage.getSchedule());
-        }}
-      />
-
-      {/* Logout Confirmation Dialog for All Users */}
-      <LogoutConfirmModal
-        isOpen={isLogoutModalOpen}
-        onClose={() => setIsLogoutModalOpen(false)}
-        onConfirm={handleConfirmLogout}
-        userName={currentUser?.name}
-        userRole={currentUser?.role}
-        pendingOfflineCount={syncSummary.pendingQueueCount}
-      />
+        {/* Logout Confirmation Dialog for All Users */}
+        <LogoutConfirmModal
+          isOpen={isLogoutModalOpen}
+          onClose={() => setIsLogoutModalOpen(false)}
+          onConfirm={handleConfirmLogout}
+          userName={currentUser?.name}
+          userRole={currentUser?.role}
+          pendingOfflineCount={syncSummary.pendingQueueCount}
+        />
+      </Suspense>
 
     </div>
   );

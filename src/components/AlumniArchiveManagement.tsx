@@ -4,6 +4,7 @@ import { AttendanceStorage } from '../lib/storage';
 import { exportAlumniToExcel, exportAlumniToCSV } from '../lib/exportUtils';
 import { formatToDDMMYYYY } from '../lib/dateUtils';
 import { TablePagination } from './TablePagination';
+import { SortableTh, toggleSortState } from './ui/SortableTh';
 import { 
   GraduationCap, 
   Archive, 
@@ -53,6 +54,15 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
 
+  // Table Sort State
+  type AlumniSortKey = 'year' | 'nisn' | 'name' | 'lastClass' | 'gender' | 'graduatedAt';
+  const [sortConfig, setSortConfig] = useState<{ key: AlumniSortKey; dir: 'asc' | 'desc' }>({ key: 'graduatedAt', dir: 'desc' });
+
+  const handleSort = (key: string) => {
+    setSortConfig(prev => toggleSortState(prev.key, prev.dir, key as AlumniSortKey, ['graduatedAt', 'year']));
+    setCurrentPage(1);
+  };
+
   // Available graduation years
   const availableGraduationYears = useMemo(() => {
     const years = new Set<string>();
@@ -64,7 +74,7 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
 
   // Filtered alumni
   const filteredAlumni = useMemo(() => {
-    return alumniList.filter(a => {
+    const list = alumniList.filter(a => {
       if (selectedGraduationYear !== 'ALL' && a.graduationYear !== selectedGraduationYear) {
         return false;
       }
@@ -78,7 +88,34 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
       }
       return true;
     });
-  }, [alumniList, selectedGraduationYear, searchQuery]);
+
+    return list.sort((a, b) => {
+      let comparison = 0;
+      switch (sortConfig.key) {
+        case 'year':
+          comparison = (a.graduationYear || '').localeCompare(b.graduationYear || '', undefined, { numeric: true });
+          break;
+        case 'nisn':
+          comparison = (a.nisn || '').localeCompare(b.nisn || '', undefined, { numeric: true });
+          break;
+        case 'name':
+          comparison = (a.name || '').localeCompare(b.name || '', 'id');
+          break;
+        case 'lastClass':
+          comparison = (a.lastClass || '').localeCompare(b.lastClass || '', 'id', { numeric: true });
+          break;
+        case 'gender':
+          comparison = (a.gender || '').localeCompare(b.gender || '');
+          break;
+        case 'graduatedAt':
+          comparison = (a.graduatedAt || '').localeCompare(b.graduatedAt || '');
+          break;
+        default:
+          comparison = 0;
+      }
+      return sortConfig.dir === 'desc' ? -comparison : comparison;
+    });
+  }, [alumniList, selectedGraduationYear, searchQuery, sortConfig]);
 
   const paginatedAlumni = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -283,13 +320,13 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
                 <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <tr>
                     <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-12">No</th>
-                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Tahun Kelulusan</th>
-                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NISN</th>
-                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Lengkap</th>
-                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kelas Terakhir</th>
-                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">L/P</th>
+                    <SortableTh sortKey="year" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Tahun Kelulusan</SortableTh>
+                    <SortableTh sortKey="nisn" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>NISN</SortableTh>
+                    <SortableTh sortKey="name" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Nama Lengkap</SortableTh>
+                    <SortableTh sortKey="lastClass" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Kelas Terakhir</SortableTh>
+                    <SortableTh sortKey="gender" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort} align="center">L/P</SortableTh>
                     <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">RFID UID Terakhir</th>
-                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Tanggal Lulus</th>
+                    <SortableTh sortKey="graduatedAt" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Tanggal Lulus</SortableTh>
                     <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Catatan</th>
                     <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-16">Aksi</th>
                   </tr>

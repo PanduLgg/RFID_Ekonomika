@@ -18,6 +18,7 @@ import { hasPermission } from '../../lib/permissions';
 import { TablePagination } from '../TablePagination';
 import { BaseModal } from '../ui/BaseModal';
 import { StatusBadge } from '../ui/StatusBadge';
+import { SortableTh, toggleSortState } from '../ui/SortableTh';
 
 export interface ClassManagementProps {
   currentUser?: { username: string; role: Role; name: string; permissions?: string[]; allowedFeatures?: string[] } | null;
@@ -64,7 +65,13 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
   const [selectedClassNames, setSelectedClassNames] = useState<string[]>([]);
   const [classSearchQuery, setClassSearchQuery] = useState<string>('');
   const [classGradeFilter, setClassGradeFilter] = useState<'ALL' | 'X' | 'XI' | 'XII' | 'OTHER'>('ALL');
-  const [classSortBy, setClassSortBy] = useState<'name_asc' | 'name_desc' | 'students_desc' | 'students_asc'>('name_asc');
+  type ClassSortKey = 'name' | 'grade' | 'students' | 'status';
+  const [sortConfig, setSortConfig] = useState<{ key: ClassSortKey; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' });
+
+  const handleSort = (key: string) => {
+    setSortConfig(prev => toggleSortState(prev.key, prev.dir, key as ClassSortKey));
+    setClassCurrentPage(1);
+  };
 
   // Pagination
   const [classCurrentPage, setClassCurrentPage] = useState<number>(1);
@@ -84,7 +91,7 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
   // Auto-reset page when filter changes
   useEffect(() => {
     setClassCurrentPage(1);
-  }, [classSearchQuery, classGradeFilter, classSortBy]);
+  }, [classSearchQuery, classGradeFilter, sortConfig]);
 
   // Student counts per class
   const classStudentCounts = useMemo(() => {
@@ -96,6 +103,13 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
     }
     return counts;
   }, [students]);
+
+  const getGradeOrder = (cls: string): number => {
+    if (cls.startsWith('X ') || cls.startsWith('X-') || cls.startsWith('10')) return 10;
+    if (cls.startsWith('XI ') || cls.startsWith('XI-') || cls.startsWith('11')) return 11;
+    if (cls.startsWith('XII ') || cls.startsWith('XII-') || cls.startsWith('12')) return 12;
+    return 99;
+  };
 
   // Filter & Sort Logic
   const filteredAndSortedClasses = useMemo(() => {
@@ -119,13 +133,47 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
     });
 
     return [...filtered].sort((a, b) => {
-      if (classSortBy === 'name_asc') return a.localeCompare(b, undefined, { numeric: true });
-      if (classSortBy === 'name_desc') return b.localeCompare(a, undefined, { numeric: true });
-      if (classSortBy === 'students_desc') return (classStudentCounts[b] || 0) - (classStudentCounts[a] || 0);
-      if (classSortBy === 'students_asc') return (classStudentCounts[a] || 0) - (classStudentCounts[b] || 0);
-      return 0;
+      let comparison = 0;
+      switch (sortConfig.key) {
+        case 'name':
+          comparison = a.localeCompare(b, undefined, { numeric: true });
+          break;
+        case 'grade': {
+          const orderA = getGradeOrder(a);
+          const orderB = getGradeOrder(b);
+          if (orderA !== orderB) {
+            comparison = orderA - orderB;
+          } else {
+            comparison = a.localeCompare(b, undefined, { numeric: true });
+          }
+          break;
+        }
+        case 'students': {
+          const countA = classStudentCounts[a] || 0;
+          const countB = classStudentCounts[b] || 0;
+          if (countA !== countB) {
+            comparison = countA - countB;
+          } else {
+            comparison = a.localeCompare(b, undefined, { numeric: true });
+          }
+          break;
+        }
+        case 'status': {
+          const countA = (classStudentCounts[a] || 0) > 0 ? 1 : 0;
+          const countB = (classStudentCounts[b] || 0) > 0 ? 1 : 0;
+          if (countA !== countB) {
+            comparison = countA - countB;
+          } else {
+            comparison = a.localeCompare(b, undefined, { numeric: true });
+          }
+          break;
+        }
+        default:
+          comparison = 0;
+      }
+      return sortConfig.dir === 'asc' ? comparison : -comparison;
     });
-  }, [classes, classSearchQuery, classGradeFilter, classSortBy, classStudentCounts]);
+  }, [classes, classSearchQuery, classGradeFilter, sortConfig, classStudentCounts]);
 
   const paginatedClasses = useMemo(() => {
     const start = (classCurrentPage - 1) * classPageSize;
@@ -360,11 +408,11 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
             <Filter className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <span>Filter & Urutkan Daftar Kelas</span>
+            <span>Filter Daftar Kelas</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
           {/* Search */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
@@ -392,20 +440,6 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
             </select>
           </div>
 
-          {/* Sort By */}
-          <div>
-            <select
-              value={classSortBy}
-              onChange={(e) => setClassSortBy(e.target.value as any)}
-              className="ui-input w-full text-xs font-medium cursor-pointer"
-            >
-              <option value="name_asc">Urutan Nama (A - Z)</option>
-              <option value="name_desc">Urutan Nama (Z - A)</option>
-              <option value="students_desc">Siswa Terbanyak</option>
-              <option value="students_asc">Siswa Tersedikit</option>
-            </select>
-          </div>
-
           {/* Select All / Deselect Action */}
           <div className="flex items-center justify-between px-3.5 h-10 bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-lg">
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none">
@@ -427,6 +461,16 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
               </button>
             )}
           </div>
+        </div>
+
+        {/* Indikator Data Ditemukan */}
+        <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+          <span>
+            Ditemukan <strong className="text-slate-800 dark:text-slate-200 font-mono tabular-nums">{filteredAndSortedClasses.length}</strong> dari total <span className="font-mono tabular-nums">{classes.length}</span> kelas
+          </span>
+          <span className="text-[11px] text-slate-400 dark:text-slate-500 hidden sm:inline">
+            Klik judul kolom di tabel untuk mengurutkan data
+          </span>
         </div>
       </div>
 
@@ -460,18 +504,35 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
                       className="ui-checkbox cursor-pointer"
                     />
                   </th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">
-                    Nama Kelas
-                  </th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">
-                    Tingkat
-                  </th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider">
-                    Jumlah Siswa Terdaftar
-                  </th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-[11px] font-semibold uppercase tracking-wider">
-                    Status Data
-                  </th>
+                  <SortableTh
+                    label="Nama Kelas"
+                    sortKey="name"
+                    activeKey={sortConfig.key}
+                    direction={sortConfig.dir}
+                    onSort={handleSort}
+                  />
+                  <SortableTh
+                    label="Tingkat"
+                    sortKey="grade"
+                    activeKey={sortConfig.key}
+                    direction={sortConfig.dir}
+                    onSort={handleSort}
+                  />
+                  <SortableTh
+                    label="Jumlah Siswa Terdaftar"
+                    sortKey="students"
+                    activeKey={sortConfig.key}
+                    direction={sortConfig.dir}
+                    onSort={handleSort}
+                  />
+                  <SortableTh
+                    label="Status Data"
+                    sortKey="status"
+                    activeKey={sortConfig.key}
+                    direction={sortConfig.dir}
+                    onSort={handleSort}
+                    align="center"
+                  />
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right text-[11px] font-semibold uppercase tracking-wider w-36">
                     Aksi Pengelolaan
                   </th>

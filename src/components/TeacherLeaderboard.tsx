@@ -20,6 +20,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
+import { SortableTh, toggleSortState } from './ui/SortableTh';
 
 interface TeacherLeaderboardProps {
   teachers: Teacher[];
@@ -88,7 +89,20 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
   const [selectedYear, setSelectedYear] = useState<number>(today.getFullYear());
   const [customStartDate, setCustomStartDate] = useState<string>(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`);
   const [customEndDate, setCustomEndDate] = useState<string>(todayDateStr);
-  const [sortBy, setSortBy] = useState<'hours' | 'days' | 'name'>('hours');
+  // Interactive Table Sort States
+  type TeacherDailySortKey = 'date' | 'name' | 'position' | 'entryTime' | 'exitTime' | 'duration' | 'status';
+  const [dailySort, setDailySort] = useState<{ key: TeacherDailySortKey; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
+
+  const handleDailySort = (key: string) => {
+    setDailySort(prev => toggleSortState(prev.key, prev.dir, key as TeacherDailySortKey, ['date', 'entryTime', 'exitTime', 'duration']));
+  };
+
+  type TeacherRecapSortKey = 'name' | 'position' | 'days' | 'hours' | 'avgHours' | 'earliestEntry' | 'latestExit';
+  const [recapSort, setRecapSort] = useState<{ key: TeacherRecapSortKey; dir: 'asc' | 'desc' }>({ key: 'hours', dir: 'desc' });
+
+  const handleRecapSort = (key: string) => {
+    setRecapSort(prev => toggleSortState(prev.key, prev.dir, key as TeacherRecapSortKey, ['days', 'hours', 'avgHours']));
+  };
 
   // Search filter
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -101,6 +115,40 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
     });
     return () => unsub();
   }, []);
+
+  // Ambil data absensi historis jika rentang berada di luar 7 hari terakhir
+  useEffect(() => {
+    let sDate = selectedDate;
+    let eDate = selectedDate;
+    if (viewMode === 'daily') {
+      if (dailyDateMode === 'single') {
+        sDate = selectedDate;
+        eDate = selectedDate;
+      } else {
+        sDate = rangeStartDate <= rangeEndDate ? rangeStartDate : rangeEndDate;
+        eDate = rangeStartDate <= rangeEndDate ? rangeEndDate : rangeStartDate;
+      }
+    } else {
+      if (recapPeriod === 'this_week') {
+        const d = new Date();
+        d.setDate(d.getDate() - 6);
+        sDate = d.toISOString().split('T')[0];
+        eDate = todayDateStr;
+      } else if (recapPeriod === 'this_month') {
+        const mStr = String(selectedMonth).padStart(2, '0');
+        const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
+        sDate = `${selectedYear}-${mStr}-01`;
+        eDate = `${selectedYear}-${mStr}-${String(lastDay).padStart(2, '0')}`;
+      } else if (recapPeriod === 'custom') {
+        sDate = customStartDate <= customEndDate ? customStartDate : customEndDate;
+        eDate = customStartDate <= customEndDate ? customEndDate : customStartDate;
+      }
+    }
+
+    if (sDate && eDate) {
+      AttendanceStorage.fetchAttendanceByDateRange(sDate, eDate).catch(() => {});
+    }
+  }, [viewMode, dailyDateMode, selectedDate, rangeStartDate, rangeEndDate, recapPeriod, selectedMonth, selectedYear, customStartDate, customEndDate, todayDateStr]);
 
   // 1. DATA: Daily / Date Range Attendance History
   const dailyHistory = useMemo(() => {
@@ -131,8 +179,38 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
       );
     }
 
-    return result;
-  }, [dailyHistory, dailyStatusFilter, searchQuery]);
+    const sorted = [...result].sort((a, b) => {
+      let comparison = 0;
+      switch (dailySort.key) {
+        case 'date':
+          comparison = (a.dateFormatted || '').localeCompare(b.dateFormatted || '');
+          break;
+        case 'name':
+          comparison = (a.teacher.name || '').localeCompare(b.teacher.name || '', 'id');
+          break;
+        case 'position':
+          comparison = (a.teacher.position || '').localeCompare(b.teacher.position || '', 'id');
+          break;
+        case 'entryTime':
+          comparison = (a.entryTime || '').localeCompare(b.entryTime || '');
+          break;
+        case 'exitTime':
+          comparison = (a.exitTime || '').localeCompare(b.exitTime || '');
+          break;
+        case 'duration':
+          comparison = (a.durationMinutes || 0) - (b.durationMinutes || 0);
+          break;
+        case 'status':
+          comparison = (a.status || '').localeCompare(b.status || '');
+          break;
+        default:
+          comparison = 0;
+      }
+      return dailySort.dir === 'desc' ? -comparison : comparison;
+    });
+
+    return sorted;
+  }, [dailyHistory, dailyStatusFilter, searchQuery, dailySort]);
 
   // Daily Statistics
   const dailyStats = useMemo(() => {
@@ -178,23 +256,37 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
     }
 
     result.sort((a, b) => {
-      if (sortBy === 'hours') {
-        if (b.totalWorkingMinutes !== a.totalWorkingMinutes) {
-          return b.totalWorkingMinutes - a.totalWorkingMinutes;
-        }
-        return b.totalPresentDays - a.totalPresentDays;
-      } else if (sortBy === 'days') {
-        if (b.totalPresentDays !== a.totalPresentDays) {
-          return b.totalPresentDays - a.totalPresentDays;
-        }
-        return b.totalWorkingMinutes - a.totalWorkingMinutes;
-      } else {
-        return a.teacherName.localeCompare(b.teacherName);
+      let comparison = 0;
+      switch (recapSort.key) {
+        case 'name':
+          comparison = (a.teacherName || '').localeCompare(b.teacherName || '', 'id');
+          break;
+        case 'position':
+          comparison = (a.position || '').localeCompare(b.position || '', 'id');
+          break;
+        case 'days':
+          comparison = (a.totalPresentDays || 0) - (b.totalPresentDays || 0);
+          break;
+        case 'hours':
+          comparison = (a.totalWorkingMinutes || 0) - (b.totalWorkingMinutes || 0);
+          break;
+        case 'avgHours':
+          comparison = (a.avgDailyMinutes || 0) - (b.avgDailyMinutes || 0);
+          break;
+        case 'earliestEntry':
+          comparison = (a.earliestEntryTime || '').localeCompare(b.earliestEntryTime || '');
+          break;
+        case 'latestExit':
+          comparison = (a.latestExitTime || '').localeCompare(b.latestExitTime || '');
+          break;
+        default:
+          comparison = 0;
       }
+      return recapSort.dir === 'desc' ? -comparison : comparison;
     });
 
     return result;
-  }, [workAnalytics, searchQuery, sortBy]);
+  }, [workAnalytics, searchQuery, recapSort]);
 
   // Recap Statistics
   const recapStats = useMemo(() => {
@@ -533,16 +625,6 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                 </div>
               )}
 
-              {/* Sorting */}
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
-                className="ui-input h-9 text-xs px-2.5 cursor-pointer"
-              >
-                <option value="hours">Urut: Jam Kerja Terbanyak</option>
-                <option value="days">Urut: Hari Hadir Terbanyak</option>
-                <option value="name">Urut: Nama Guru (A-Z)</option>
-              </select>
             </>
           )}
 
@@ -790,14 +872,14 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
                 <tr>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-12">No</th>
                   {dailyDateMode === 'range' && (
-                    <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Tanggal</th>
+                    <SortableTh sortKey="date" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Tanggal</SortableTh>
                   )}
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Guru / PTK</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Jabatan / Mapel</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Hadir Masuk</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Hadir Pulang</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Durasi Kerja</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Status Presensi</th>
+                  <SortableTh sortKey="name" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Guru / PTK</SortableTh>
+                  <SortableTh sortKey="position" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Jabatan / Mapel</SortableTh>
+                  <SortableTh sortKey="entryTime" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Hadir Masuk</SortableTh>
+                  <SortableTh sortKey="exitTime" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Hadir Pulang</SortableTh>
+                  <SortableTh sortKey="duration" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Durasi Kerja</SortableTh>
+                  <SortableTh sortKey="status" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort} align="center">Status Presensi</SortableTh>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
@@ -907,13 +989,13 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center w-14">Urutan</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Guru / PTK</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Jabatan / Mapel</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono">Hari Hadir</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Akumulasi Jam Kerja</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Rata-rata / Hari</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Jam Masuk Terpagi</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono">Jam Pulang Terakhir</th>
+                  <SortableTh sortKey="name" currentSortKey={recapSort.key} currentSortDir={recapSort.dir} onSort={handleRecapSort}>Guru / PTK</SortableTh>
+                  <SortableTh sortKey="position" currentSortKey={recapSort.key} currentSortDir={recapSort.dir} onSort={handleRecapSort}>Jabatan / Mapel</SortableTh>
+                  <SortableTh sortKey="days" currentSortKey={recapSort.key} currentSortDir={recapSort.dir} onSort={handleRecapSort} align="center">Hari Hadir</SortableTh>
+                  <SortableTh sortKey="hours" currentSortKey={recapSort.key} currentSortDir={recapSort.dir} onSort={handleRecapSort}>Akumulasi Jam Kerja</SortableTh>
+                  <SortableTh sortKey="avgHours" currentSortKey={recapSort.key} currentSortDir={recapSort.dir} onSort={handleRecapSort}>Rata-rata / Hari</SortableTh>
+                  <SortableTh sortKey="earliestEntry" currentSortKey={recapSort.key} currentSortDir={recapSort.dir} onSort={handleRecapSort}>Jam Masuk Terpagi</SortableTh>
+                  <SortableTh sortKey="latestExit" currentSortKey={recapSort.key} currentSortDir={recapSort.dir} onSort={handleRecapSort}>Jam Pulang Terakhir</SortableTh>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">

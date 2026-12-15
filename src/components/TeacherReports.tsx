@@ -26,6 +26,7 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { TablePagination } from './TablePagination';
+import { SortableTh, toggleSortState } from './ui/SortableTh';
 
 interface TeacherReportsProps {
   schedule: SchoolSchedule;
@@ -86,7 +87,22 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [gateFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [sortBy, setSortBy] = useState<string>('time_desc');
+  // Interactive Table Sort States
+  type TeacherDailySortKey = 'date' | 'name' | 'nip' | 'entryTime' | 'exitTime' | 'status';
+  const [logSort, setLogSort] = useState<{ key: TeacherDailySortKey; dir: 'asc' | 'desc' }>({ key: 'entryTime', dir: 'desc' });
+
+  const handleLogSort = (key: string) => {
+    setLogSort(prev => toggleSortState(prev.key, prev.dir, key as TeacherDailySortKey, ['date', 'entryTime', 'exitTime']));
+    setCurrentPage(1);
+  };
+
+  type TeacherSummarySortKey = 'nip' | 'name' | 'position' | 'present' | 'absent' | 'onTime' | 'late' | 'rate';
+  const [summarySort, setSummarySort] = useState<{ key: TeacherSummarySortKey; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' });
+
+  const handleSummarySort = (key: string) => {
+    setSummarySort(prev => toggleSortState(prev.key, prev.dir, key as TeacherSummarySortKey, ['present', 'absent', 'onTime', 'late', 'rate']));
+    setCurrentPage(1);
+  };
 
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -95,7 +111,7 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
   // Auto-reset page when period or filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [reportPeriodMode, reportDailyDate, reportWeeklyRefDate, reportMonth, reportYear, reportCustomStartDate, reportCustomEndDate, searchTerm, gateFilter, statusFilter, sortBy, reportViewFormat]);
+  }, [reportPeriodMode, reportDailyDate, reportWeeklyRefDate, reportMonth, reportYear, reportCustomStartDate, reportCustomEndDate, searchTerm, gateFilter, statusFilter, logSort, summarySort, reportViewFormat]);
 
   // Calculate effective date bounds and labels
   const { effectiveStartDate, effectiveEndDate, periodTitleLabel, periodFilePrefix } = useMemo(() => {
@@ -152,6 +168,15 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
     };
   }, [reportPeriodMode, reportDailyDate, reportWeeklyRefDate, reportMonth, reportYear, reportCustomStartDate, reportCustomEndDate]);
 
+  // Ambil data absensi historis dari Firestore jika di luar jendela 7 hari terakhir
+  useEffect(() => {
+    if (effectiveStartDate && effectiveEndDate) {
+      AttendanceStorage.fetchAttendanceByDateRange(effectiveStartDate, effectiveEndDate).then(fetched => {
+        setAttendanceRecords(fetched);
+      }).catch(() => {});
+    }
+  }, [effectiveStartDate, effectiveEndDate]);
+
   // Filter raw records for teachers in date range
   const filteredTeacherRecords = useMemo(() => {
     return attendanceRecords.filter(r => {
@@ -190,21 +215,41 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
     });
 
     return filteredByStatus.sort((a, b) => {
-      if (sortBy === 'time_desc') {
-        return (b.dateFormatted + (b.entryTime || '')).localeCompare(a.dateFormatted + (a.entryTime || ''));
+      let comparison = 0;
+      switch (logSort.key) {
+        case 'date': {
+          const timeA = (a.dateFormatted || '') + (a.entryTime || '');
+          const timeB = (b.dateFormatted || '') + (b.entryTime || '');
+          comparison = timeA.localeCompare(timeB);
+          break;
+        }
+        case 'name':
+          comparison = (a.teacherName || '').localeCompare(b.teacherName || '', 'id');
+          break;
+        case 'nip':
+          comparison = (a.nip || '').localeCompare(b.nip || '', undefined, { numeric: true });
+          break;
+        case 'entryTime': {
+          const timeA = (a.dateFormatted || '') + (a.entryTime || '');
+          const timeB = (b.dateFormatted || '') + (b.entryTime || '');
+          comparison = timeA.localeCompare(timeB);
+          break;
+        }
+        case 'exitTime': {
+          const timeA = (a.dateFormatted || '') + (a.exitTime || '');
+          const timeB = (b.dateFormatted || '') + (b.exitTime || '');
+          comparison = timeA.localeCompare(timeB);
+          break;
+        }
+        case 'status':
+          comparison = (a.entryStatus || '').localeCompare(b.entryStatus || '');
+          break;
+        default:
+          comparison = 0;
       }
-      if (sortBy === 'time_asc') {
-        return (a.dateFormatted + (a.entryTime || '')).localeCompare(b.dateFormatted + (b.entryTime || ''));
-      }
-      if (sortBy === 'name_asc') {
-        return (a.teacherName || '').localeCompare(b.teacherName || '');
-      }
-      if (sortBy === 'name_desc') {
-        return (b.teacherName || '').localeCompare(a.teacherName || '');
-      }
-      return 0;
+      return logSort.dir === 'desc' ? -comparison : comparison;
     });
-  }, [filteredTeacherRecords, statusFilter, sortBy, teachers]);
+  }, [filteredTeacherRecords, statusFilter, logSort, teachers]);
 
   // Aggregate Periodic Summary for Teachers
   const periodicTeacherSummary = useMemo(() => {
@@ -218,11 +263,44 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
         (s.teacherPosition && s.teacherPosition.toLowerCase().includes(q))
       );
     }
+    const sortedList = [...list].sort((a, b) => {
+      let comparison = 0;
+      switch (summarySort.key) {
+        case 'nip':
+          comparison = (a.nip || '').localeCompare(b.nip || '', undefined, { numeric: true });
+          break;
+        case 'name':
+          comparison = (a.teacherName || '').localeCompare(b.teacherName || '', 'id');
+          break;
+        case 'position':
+          comparison = (a.teacherPosition || '').localeCompare(b.teacherPosition || '', 'id');
+          break;
+        case 'present':
+          comparison = (a.daysPresent || 0) - (b.daysPresent || 0);
+          break;
+        case 'absent':
+          comparison = (a.daysAbsent || 0) - (b.daysAbsent || 0);
+          break;
+        case 'onTime':
+          comparison = (a.onTimeCount || 0) - (b.onTimeCount || 0);
+          break;
+        case 'late':
+          comparison = (a.lateCount || 0) - (b.lateCount || 0);
+          break;
+        case 'rate':
+          comparison = (a.attendancePercentage || 0) - (b.attendancePercentage || 0);
+          break;
+        default:
+          comparison = 0;
+      }
+      return summarySort.dir === 'desc' ? -comparison : comparison;
+    });
+
     return {
       ...aggregated,
-      summaries: list
+      summaries: sortedList
     };
-  }, [filteredTeacherRecords, teachers, searchTerm]);
+  }, [filteredTeacherRecords, teachers, searchTerm, summarySort]);
 
   // Paginated items
   const paginatedDailyAttendance = useMemo(() => {
@@ -548,7 +626,7 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
         </div>
 
         {/* Filter controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -570,19 +648,6 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
               <option value="TEPAT_WAKTU">Hadir Tepat Waktu</option>
               <option value="TERLAMBAT">Hadir Terlambat</option>
               <option value="PULANG">Sudah Tap Pulang</option>
-            </select>
-          </div>
-
-          <div>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="ui-input w-full h-10 text-xs px-3 cursor-pointer"
-            >
-              <option value="time_desc">Waktu: Paling Baru</option>
-              <option value="time_asc">Waktu: Paling Pagi</option>
-              <option value="name_asc">Nama Guru A - Z</option>
-              <option value="name_desc">Nama Guru Z - A</option>
             </select>
           </div>
         </div>
@@ -652,16 +717,16 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-10 text-center">No</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NIP / NUPTK</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Guru / PTK</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Jabatan / Mapel</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-emerald-600 dark:text-emerald-400">Hadir</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-rose-600 dark:text-rose-400">Tidak Hadir</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-emerald-600 dark:text-emerald-400">Tepat Waktu</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-amber-600 dark:text-amber-400">Terlambat</th>
+                  <SortableTh sortKey="nip" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort}>NIP / NUPTK</SortableTh>
+                  <SortableTh sortKey="name" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort}>Nama Guru / PTK</SortableTh>
+                  <SortableTh sortKey="position" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort}>Jabatan / Mapel</SortableTh>
+                  <SortableTh sortKey="present" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Hadir</SortableTh>
+                  <SortableTh sortKey="absent" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Tidak Hadir</SortableTh>
+                  <SortableTh sortKey="onTime" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Tepat Waktu</SortableTh>
+                  <SortableTh sortKey="late" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Terlambat</SortableTh>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Rata-rata Masuk</th>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Rata-rata Pulang</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">% Kehadiran</th>
+                  <SortableTh sortKey="rate" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">% Kehadiran</SortableTh>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Status</th>
                 </tr>
               </thead>
@@ -735,13 +800,13 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-10 text-center">No</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Tanggal</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Nama Guru / Gelar</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">NIP / Jabatan</th>
+                  <SortableTh sortKey="date" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Tanggal</SortableTh>
+                  <SortableTh sortKey="name" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Nama Guru / Gelar</SortableTh>
+                  <SortableTh sortKey="nip" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>NIP / Jabatan</SortableTh>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">UID RFID</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-emerald-600 dark:text-emerald-400">Jam Tap Masuk</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-slate-700 dark:text-slate-300">Jam Tap Pulang</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Status Kehadiran</th>
+                  <SortableTh sortKey="entryTime" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Jam Tap Masuk</SortableTh>
+                  <SortableTh sortKey="exitTime" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Jam Tap Pulang</SortableTh>
+                  <SortableTh sortKey="status" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort} align="center">Status Kehadiran</SortableTh>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Keterangan</th>
                 </tr>
               </thead>

@@ -46,6 +46,15 @@ export const StudentMonthlyMatrixReport: React.FC<StudentMonthlyMatrixReportProp
     return () => unsub();
   }, []);
 
+  // Ambil data absensi historis jika bulan yang dipilih berada di luar 7 hari terakhir
+  useEffect(() => {
+    const mStr = String(selectedMonth).padStart(2, '0');
+    const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
+    const sDate = `${selectedYear}-${mStr}-01`;
+    const eDate = `${selectedYear}-${mStr}-${String(lastDay).padStart(2, '0')}`;
+    AttendanceStorage.fetchAttendanceByDateRange(sDate, eDate).catch(() => {});
+  }, [selectedMonth, selectedYear]);
+
   const activeRecords = useMemo(() => {
     const raw = records || (typeof window !== 'undefined' ? AttendanceStorage.getAttendanceRecords() : []);
     return raw.filter(r => isStudentAttendance(r, students));

@@ -51,25 +51,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           theme === 'light' ? 'bg-slate-50 border-slate-200' : 'bg-[#0f172a] border-slate-700/70'
         }`}>
           <div className="relative z-10">
-            {/* School Logo */}
-            <div className="bg-white px-3.5 py-2 rounded-xl inline-flex items-center justify-center border border-slate-200 shadow-xs mb-4">
-              <SchoolLogo size="md" variant="full" />
-            </div>
+            {/* Branding Wrapper: Logo, Nama Sekolah & Judul Center */}
+            <div className="flex flex-col items-center text-center">
+              {/* School Logo */}
+              <div className="bg-white px-3.5 py-2 rounded-xl inline-flex items-center justify-center border border-slate-200 shadow-xs mb-4">
+                <SchoolLogo size="md" variant="full" />
+              </div>
 
-            <div className="mt-1">
-              <h2 className={`text-base sm:text-lg font-bold tracking-tight uppercase truncate ${
-                theme === 'light' ? 'text-slate-900' : 'text-white'
-              }`}>
-                {schoolName}
-              </h2>
-              <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 mt-0.5">
-                Smart RFID Attendance System
-              </p>
-              <p className={`text-[11px] leading-relaxed mt-2.5 font-normal ${
-                theme === 'light' ? 'text-slate-600' : 'text-slate-400'
-              }`}>
-                Portal autentikasi petugas piket dan administrator untuk manajemen kehadiran, konfigurasi jadwal gerbang, dan audit log kartu RFID.
-              </p>
+              <div className="mt-1 w-full">
+                <h2 className={`text-base sm:text-lg font-bold tracking-tight uppercase ${
+                  theme === 'light' ? 'text-slate-900' : 'text-white'
+                }`}>
+                  {schoolName}
+                </h2>
+                <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 mt-0.5">
+                  Smart RFID Attendance System
+                </p>
+                <p className={`text-[11px] leading-relaxed mt-2.5 font-normal max-w-xs mx-auto ${
+                  theme === 'light' ? 'text-slate-600' : 'text-slate-400'
+                }`}>
+                  Portal autentikasi petugas piket dan administrator untuk manajemen kehadiran, konfigurasi jadwal gerbang, dan audit log kartu RFID.
+                </p>
+              </div>
             </div>
 
             {/* Feature Highlights */}

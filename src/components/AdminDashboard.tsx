@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Student,
@@ -18,35 +18,45 @@ import {
 import { hasPermission, TAB_PERMISSION_MAP } from '../lib/permissions';
 import { Sidebar } from './Sidebar';
 import { ErrorBoundary } from './ErrorBoundary';
-import { DayRolloverModal } from './DayRolloverModal';
-import { OfflineSyncModal } from './modals/OfflineSyncManager';
-import { AcademicRolloverModal } from './AcademicRolloverModal';
-import { EarlyCheckoutModal } from './modals/EarlyCheckoutModal';
 import { subscribeTodayEarlyCheckoutTickets } from '../services/earlyCheckoutService';
 import { EarlyCheckoutTicket } from '../types';
 import { useToast } from '../context/ToastContext';
 
-// Tab Components
-import { OverviewTab } from './reports/OverviewTab';
-import { StudentManagement } from './students/StudentManagement';
-import { TeacherManagement } from './TeacherManagement';
-import { ClassManagement } from './students/ClassManagement';
-import { StudentAttendanceRecap } from './reports/StudentAttendanceRecap';
-import { StudentLateRecapReport } from './StudentLateRecapReport';
-import { TeacherReports } from './TeacherReports';
-import { StudentLeaderboard } from './reports/StudentLeaderboard';
-import { TeacherLeaderboard } from './TeacherLeaderboard';
-import { UserManagement } from './UserManagement';
-import { AlumniArchiveManagement } from './AlumniArchiveManagement';
-import { StudentMonthlyMatrixReport } from './StudentMonthlyMatrixReport';
-import { TeacherMonthlyMatrixReport } from './TeacherMonthlyMatrixReport';
-import { EarlyCheckoutPage } from './reports/EarlyCheckoutPage';
+// Modals (Lazy-loaded)
+const DayRolloverModal = React.lazy(() => import('./DayRolloverModal').then(m => ({ default: m.DayRolloverModal })));
+const OfflineSyncModal = React.lazy(() => import('./modals/OfflineSyncManager').then(m => ({ default: m.OfflineSyncModal })));
+const AcademicRolloverModal = React.lazy(() => import('./AcademicRolloverModal').then(m => ({ default: m.AcademicRolloverModal })));
+const EarlyCheckoutModal = React.lazy(() => import('./modals/EarlyCheckoutModal').then(m => ({ default: m.EarlyCheckoutModal })));
 
-// Settings Components (Refactored Phase 1C)
-import { KioskScheduleSettings } from './settings/KioskScheduleSettings';
-import { KioskAppearanceSettings } from './settings/KioskAppearanceSettings';
-import { CloudBackupTab } from './settings/CloudBackupTab';
-import { RfidSimulatorTab } from './settings/RfidSimulatorTab';
+// Tab Components (Lazy-loaded to eliminate upfront request flood and avoid 429)
+const OverviewTab = React.lazy(() => import('./reports/OverviewTab').then(m => ({ default: m.OverviewTab })));
+const StudentManagement = React.lazy(() => import('./students/StudentManagement').then(m => ({ default: m.StudentManagement })));
+const TeacherManagement = React.lazy(() => import('./TeacherManagement').then(m => ({ default: m.TeacherManagement })));
+const ClassManagement = React.lazy(() => import('./students/ClassManagement').then(m => ({ default: m.ClassManagement })));
+const StudentAttendanceRecap = React.lazy(() => import('./reports/StudentAttendanceRecap').then(m => ({ default: m.StudentAttendanceRecap })));
+const StudentLateRecapReport = React.lazy(() => import('./StudentLateRecapReport').then(m => ({ default: m.StudentLateRecapReport })));
+const TeacherReports = React.lazy(() => import('./TeacherReports').then(m => ({ default: m.TeacherReports })));
+const StudentLeaderboard = React.lazy(() => import('./reports/StudentLeaderboard').then(m => ({ default: m.StudentLeaderboard })));
+const TeacherLeaderboard = React.lazy(() => import('./TeacherLeaderboard').then(m => ({ default: m.TeacherLeaderboard })));
+const UserManagement = React.lazy(() => import('./UserManagement').then(m => ({ default: m.UserManagement })));
+const AlumniArchiveManagement = React.lazy(() => import('./AlumniArchiveManagement').then(m => ({ default: m.AlumniArchiveManagement })));
+const StudentMonthlyMatrixReport = React.lazy(() => import('./StudentMonthlyMatrixReport').then(m => ({ default: m.StudentMonthlyMatrixReport })));
+const TeacherMonthlyMatrixReport = React.lazy(() => import('./TeacherMonthlyMatrixReport').then(m => ({ default: m.TeacherMonthlyMatrixReport })));
+const EarlyCheckoutPage = React.lazy(() => import('./reports/EarlyCheckoutPage').then(m => ({ default: m.EarlyCheckoutPage })));
+
+// Settings Components (Lazy-loaded)
+const KioskScheduleSettings = React.lazy(() => import('./settings/KioskScheduleSettings').then(m => ({ default: m.KioskScheduleSettings })));
+const KioskAppearanceSettings = React.lazy(() => import('./settings/KioskAppearanceSettings').then(m => ({ default: m.KioskAppearanceSettings })));
+const CloudBackupTab = React.lazy(() => import('./settings/CloudBackupTab').then(m => ({ default: m.CloudBackupTab })));
+const RfidSimulatorTab = React.lazy(() => import('./settings/RfidSimulatorTab').then(m => ({ default: m.RfidSimulatorTab })));
+
+function AdminTabFallback() {
+  return (
+    <div className="flex items-center justify-center min-h-[300px] w-full p-12">
+      <div className="w-8 h-8 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-blue-600 animate-spin" />
+    </div>
+  );
+}
 
 import { getTabFromPath, getPathFromTab, SIDEBAR_MENU_ITEMS } from '../config/sidebarMenu';
 import {
@@ -508,7 +518,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
             </div>
           ) : (
-            <>
+            <Suspense fallback={<AdminTabFallback />}>
               {/* TAB 1: OVERVIEW */}
               {activeTab === 'overview' && (
                 <OverviewTab
@@ -892,56 +902,57 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <TeacherLeaderboard teachers={teachers} onNavigateTab={(tab) => setActiveTab(tab as any)} />
                 </ErrorBoundary>
               )}
-            </>
+            </Suspense>
           )}
         </div>
       </div>
 
       {/* Global Modals */}
+      <Suspense fallback={null}>
+        {/* Daily Archive Recap / Day Rollover Modal */}
+        {activeRecapData && (
+          <DayRolloverModal
+            isOpen={isArchiveRecapModalOpen}
+            onClose={() => setIsArchiveRecapModalOpen(false)}
+            previousDate={activeRecapData.previousDate}
+            newDate={activeRecapData.newDate}
+            recap={activeRecapData.recap}
+            onViewReports={() => setActiveTab('reports')}
+          />
+        )}
 
-      {/* Daily Archive Recap / Day Rollover Modal */}
-      {activeRecapData && (
-        <DayRolloverModal
-          isOpen={isArchiveRecapModalOpen}
-          onClose={() => setIsArchiveRecapModalOpen(false)}
-          previousDate={activeRecapData.previousDate}
-          newDate={activeRecapData.newDate}
-          recap={activeRecapData.recap}
-          onViewReports={() => setActiveTab('reports')}
+        {/* Offline Auto-Save & Resilience Modal */}
+        <OfflineSyncModal
+          isOpen={isOfflineModalOpen}
+          onClose={() => setIsOfflineModalOpen(false)}
+          onSyncCompleted={refreshAllData}
         />
-      )}
 
-      {/* Offline Auto-Save & Resilience Modal */}
-      <OfflineSyncModal
-        isOpen={isOfflineModalOpen}
-        onClose={() => setIsOfflineModalOpen(false)}
-        onSyncCompleted={refreshAllData}
-      />
+        {/* Academic Year Rollover & Promotion Wizard Modal */}
+        <AcademicRolloverModal
+          isOpen={isAcademicRolloverModalOpen}
+          onClose={() => setIsAcademicRolloverModalOpen(false)}
+          onRolloverSuccess={(msg) => {
+            refreshAllData();
+            showToast(msg);
+          }}
+          currentSchedule={schedule}
+          adminName={currentUser?.name || 'Super Administrator'}
+          onNavigateToStudents={() => setActiveTab('students')}
+          onNavigateToAlumni={() => setActiveTab('alumni_archive')}
+        />
 
-      {/* Academic Year Rollover & Promotion Wizard Modal */}
-      <AcademicRolloverModal
-        isOpen={isAcademicRolloverModalOpen}
-        onClose={() => setIsAcademicRolloverModalOpen(false)}
-        onRolloverSuccess={(msg) => {
-          refreshAllData();
-          showToast(msg);
-        }}
-        currentSchedule={schedule}
-        adminName={currentUser?.name || 'Super Administrator'}
-        onNavigateToStudents={() => setActiveTab('students')}
-        onNavigateToAlumni={() => setActiveTab('alumni_archive')}
-      />
-
-      {/* Early Checkout Modal */}
-      <EarlyCheckoutModal
-        isOpen={isTicketModalOpen}
-        onClose={() => setIsTicketModalOpen(false)}
-        currentUser={currentUser}
-        onSuccess={(msg) => {
-          showToast(msg);
-          refreshAllData();
-        }}
-      />
+        {/* Early Checkout Modal */}
+        <EarlyCheckoutModal
+          isOpen={isTicketModalOpen}
+          onClose={() => setIsTicketModalOpen(false)}
+          currentUser={currentUser}
+          onSuccess={(msg) => {
+            showToast(msg);
+            refreshAllData();
+          }}
+        />
+      </Suspense>
     </div>
   );
 };

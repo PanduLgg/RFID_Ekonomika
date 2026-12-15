@@ -9,7 +9,6 @@ import {
   Calendar, 
   Sliders, 
   Search, 
-  ArrowUpDown, 
   RefreshCw, 
   Trash2, 
   Users, 
@@ -34,6 +33,7 @@ import { formatToDDMMYYYY } from '../../lib/dateUtils';
 import { TablePagination } from '../TablePagination';
 import { BaseModal } from '../ui/BaseModal';
 import { StatusBadge } from '../ui/StatusBadge';
+import { SortableTh, toggleSortState } from '../ui/SortableTh';
 import { useToast } from '../../context/ToastContext';
 
 export interface PeriodicStudentSummary {
@@ -97,7 +97,23 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
   const [gateFilter, setGateFilter] = useState<string>('ALL');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [sortBy, setSortBy] = useState<string>('time_desc');
+
+  // Interactive Table Sort States
+  type StudentDailySortKey = 'date' | 'nisn' | 'name' | 'class' | 'entryTime' | 'exitTime' | 'status';
+  const [dailySort, setDailySort] = useState<{ key: StudentDailySortKey; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
+
+  const handleDailySort = (key: string) => {
+    setDailySort(prev => toggleSortState(prev.key, prev.dir, key as StudentDailySortKey, ['date', 'entryTime', 'exitTime']));
+    setCurrentPage(1);
+  };
+
+  type StudentSummarySortKey = 'name' | 'nisn' | 'class' | 'present' | 'absent' | 'avgEntry' | 'onTime' | 'late';
+  const [summarySort, setSummarySort] = useState<{ key: StudentSummarySortKey; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' });
+
+  const handleSummarySort = (key: string) => {
+    setSummarySort(prev => toggleSortState(prev.key, prev.dir, key as StudentSummarySortKey, ['present', 'absent', 'onTime', 'late']));
+    setCurrentPage(1);
+  };
 
   // Pagination & view mode
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -158,6 +174,38 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
     return () => unsubscribe();
   }, []);
 
+  // Ambil data absensi historis jika rentang berada di luar 7 hari terakhir
+  useEffect(() => {
+    let sDate = dailyDate;
+    let eDate = dailyDate;
+    if (periodMode === 'daily') {
+      sDate = dailyDate;
+      eDate = dailyDate;
+    } else if (periodMode === 'weekly') {
+      const ref = new Date(weeklyRefDate + 'T00:00:00');
+      const day = ref.getDay();
+      const diff = ref.getDate() - day + (day === 0 ? -6 : 1);
+      const monday = new Date(ref.setDate(diff));
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      sDate = monday.toISOString().split('T')[0];
+      eDate = sunday.toISOString().split('T')[0];
+    } else if (periodMode === 'monthly') {
+      const mStr = String(month).padStart(2, '0');
+      const lastDay = new Date(year, month, 0).getDate();
+      sDate = `${year}-${mStr}-01`;
+      eDate = `${year}-${mStr}-${String(lastDay).padStart(2, '0')}`;
+    } else if (periodMode === 'custom') {
+      sDate = customStartDate <= customEndDate ? customStartDate : customEndDate;
+      eDate = customStartDate <= customEndDate ? customEndDate : customStartDate;
+    }
+    if (sDate && eDate) {
+      AttendanceStorage.fetchAttendanceByDateRange(sDate, eDate).then(fetched => {
+        setRecords(fetched);
+      }).catch(() => {});
+    }
+  }, [periodMode, dailyDate, weeklyRefDate, month, year, customStartDate, customEndDate]);
+
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
@@ -174,7 +222,8 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
     gateFilter,
     typeFilter,
     statusFilter,
-    sortBy,
+    dailySort,
+    summarySort,
     viewFormat
   ]);
 
@@ -306,26 +355,45 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
     });
 
     return filtered.sort((a, b) => {
-      switch (sortBy) {
-        case 'time_desc':
-          return (b.entryTimestamp || b.exitTimestamp || '').localeCompare(a.entryTimestamp || a.exitTimestamp || '');
-        case 'time_asc':
-          return (a.entryTimestamp || a.exitTimestamp || '').localeCompare(b.entryTimestamp || b.exitTimestamp || '');
-        case 'name_asc':
-          return (a.studentName || '').localeCompare(b.studentName || '', 'id');
-        case 'name_desc':
-          return (b.studentName || '').localeCompare(a.studentName || '', 'id');
-        case 'nisn_asc':
-          return (a.nisn || '').localeCompare(b.nisn || '', undefined, { numeric: true });
-        case 'nisn_desc':
-          return (b.nisn || '').localeCompare(a.nisn || '', undefined, { numeric: true });
-        case 'class_asc':
-          return (a.studentClass || '').localeCompare(b.studentClass || '');
-        case 'late_desc':
-          return (b.lateMinutes || 0) - (a.lateMinutes || 0);
+      let comparison = 0;
+      switch (dailySort.key) {
+        case 'date': {
+          const timeA = a.entryTimestamp || a.exitTimestamp || a.dateFormatted || '';
+          const timeB = b.entryTimestamp || b.exitTimestamp || b.dateFormatted || '';
+          comparison = timeA.localeCompare(timeB);
+          break;
+        }
+        case 'nisn':
+          comparison = (a.nisn || '').localeCompare(b.nisn || '', undefined, { numeric: true });
+          break;
+        case 'name':
+          comparison = (a.studentName || '').localeCompare(b.studentName || '', 'id');
+          break;
+        case 'class':
+          comparison = (a.studentClass || '').localeCompare(b.studentClass || '', 'id', { numeric: true });
+          break;
+        case 'entryTime': {
+          const timeA = a.entryTimestamp || a.entryTime || '';
+          const timeB = b.entryTimestamp || b.entryTime || '';
+          comparison = timeA.localeCompare(timeB);
+          break;
+        }
+        case 'exitTime': {
+          const timeA = a.exitTimestamp || a.exitTime || '';
+          const timeB = b.exitTimestamp || b.exitTime || '';
+          comparison = timeA.localeCompare(timeB);
+          break;
+        }
+        case 'status': {
+          const statA = a.entryStatus || '';
+          const statB = b.entryStatus || '';
+          comparison = statA.localeCompare(statB);
+          break;
+        }
         default:
-          return 0;
+          comparison = 0;
       }
+      return dailySort.dir === 'desc' ? -comparison : comparison;
     });
   }, [
     studentRecords,
@@ -338,7 +406,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
     gateFilter,
     statusFilter,
     typeFilter,
-    sortBy
+    dailySort
   ]);
 
   // Statistics summary for current filtered view
@@ -436,8 +504,39 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
       };
     });
 
-    return summaries.sort((a, b) => a.name.localeCompare(b.name, 'id'));
-  }, [filteredAndSortedReports]);
+    return summaries.sort((a, b) => {
+      let comparison = 0;
+      switch (summarySort.key) {
+        case 'name':
+          comparison = (a.name || '').localeCompare(b.name || '', 'id');
+          break;
+        case 'nisn':
+          comparison = (a.nisn || '').localeCompare(b.nisn || '', undefined, { numeric: true });
+          break;
+        case 'class':
+          comparison = (a.className || '').localeCompare(b.className || '', 'id', { numeric: true });
+          break;
+        case 'present':
+          comparison = (a.totalPresent || 0) - (b.totalPresent || 0);
+          break;
+        case 'absent':
+          comparison = (a.daysAbsent || 0) - (b.daysAbsent || 0);
+          break;
+        case 'avgEntry':
+          comparison = (a.averageEntryTime || '').localeCompare(b.averageEntryTime || '');
+          break;
+        case 'onTime':
+          comparison = (a.onTimeCount || 0) - (b.onTimeCount || 0);
+          break;
+        case 'late':
+          comparison = (a.lateCount || 0) - (b.lateCount || 0);
+          break;
+        default:
+          comparison = 0;
+      }
+      return summarySort.dir === 'desc' ? -comparison : comparison;
+    });
+  }, [filteredAndSortedReports, summarySort]);
 
   // Paginated items
   const paginatedReports = useMemo(() => {
@@ -574,7 +673,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
   };
 
   return (
-    <div className="space-y-5 animate-view-fade">
+    <div className="space-y-5 animate-view-fade w-full max-w-full min-w-0">
       {/* Header & Export Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -592,12 +691,12 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-auto">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
           {onManualCheckin && (
             <button
               type="button"
               onClick={onManualCheckin}
-              className="h-10 px-3.5 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
+              className="w-full sm:w-auto h-10 px-3 sm:px-4 justify-center whitespace-nowrap text-xs sm:text-sm rounded-lg font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>Presensi Manual</span>
@@ -605,11 +704,11 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
           )}
 
           {/* Download & Print Dropdown Menu */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setIsExportDropdownOpen(prev => !prev)}
-              className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
+              className="w-full sm:w-auto h-10 px-3 sm:px-4 justify-center whitespace-nowrap text-xs sm:text-sm rounded-lg font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
               title={`Ekspor atau cetak rekap absensi ${periodTitleLabel}`}
             >
               <FileSpreadsheet className="w-4 h-4" />
@@ -678,16 +777,16 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
       </div>
 
       {/* UNIFIED CONTROL HUB: PERIODE, TANGGAL & FILTER DATA ABSENSI */}
-      <div className="ui-card p-4 sm:p-5 space-y-4">
+      <div className="ui-card p-4 sm:p-5 space-y-4 w-full max-w-full min-w-0 overflow-hidden">
         {/* ROW 1: MODE PERIODE & PEMILIH TANGGAL */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 w-full min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full min-w-0">
             {/* Segmented Mode Buttons */}
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/90 p-1 rounded-lg border border-slate-200/80 dark:border-slate-700/80">
+            <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 p-1 rounded-lg border border-slate-200/80 dark:border-slate-700/80">
               <button
                 type="button"
                 onClick={() => setPeriodMode('daily')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                className={`flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition-colors cursor-pointer ${
                   periodMode === 'daily'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
@@ -699,7 +798,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
               <button
                 type="button"
                 onClick={() => setPeriodMode('weekly')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                className={`flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition-colors cursor-pointer ${
                   periodMode === 'weekly'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
@@ -711,7 +810,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
               <button
                 type="button"
                 onClick={() => setPeriodMode('monthly')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                className={`flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition-colors cursor-pointer ${
                   periodMode === 'monthly'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
@@ -723,7 +822,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
               <button
                 type="button"
                 onClick={() => setPeriodMode('custom')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                className={`flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition-colors cursor-pointer ${
                   periodMode === 'custom'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
@@ -736,33 +835,33 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
 
             {/* Date inputs per mode */}
             {periodMode === 'daily' && (
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1.5 w-full sm:w-auto">
                 <input
                   type="date"
                   value={dailyDate}
                   onChange={(e) => setDailyDate(e.target.value)}
-                  className="ui-input text-xs font-medium font-mono tabular-nums cursor-pointer"
+                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium font-mono tabular-nums cursor-pointer"
                 />
               </div>
             )}
 
             {periodMode === 'weekly' && (
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1.5 w-full sm:w-auto">
                 <input
                   type="date"
                   value={weeklyRefDate}
                   onChange={(e) => setWeeklyRefDate(e.target.value)}
-                  className="ui-input text-xs font-medium font-mono tabular-nums cursor-pointer"
+                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium font-mono tabular-nums cursor-pointer"
                 />
               </div>
             )}
 
             {periodMode === 'monthly' && (
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="grid grid-cols-2 sm:flex items-center gap-1.5 w-full sm:w-auto">
                 <select
                   value={month}
                   onChange={(e) => setMonth(Number(e.target.value))}
-                  className="ui-input text-xs font-medium cursor-pointer"
+                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium cursor-pointer"
                 >
                   {MONTH_NAMES.map((m, idx) => (
                     <option key={m} value={idx + 1}>{m}</option>
@@ -771,7 +870,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
                 <select
                   value={year}
                   onChange={(e) => setYear(Number(e.target.value))}
-                  className="ui-input text-xs font-medium cursor-pointer font-mono tabular-nums"
+                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium cursor-pointer font-mono tabular-nums"
                 >
                   {[2025, 2026, 2027, 2028].map(y => (
                     <option key={y} value={y}>{y}</option>
@@ -781,19 +880,19 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
             )}
 
             {periodMode === 'custom' && (
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-1.5 w-full sm:w-auto">
                 <input
                   type="date"
                   value={customStartDate}
                   onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="ui-input text-xs font-medium font-mono tabular-nums cursor-pointer"
+                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium font-mono tabular-nums cursor-pointer"
                 />
-                <span className="text-xs text-slate-400 font-medium">s/d</span>
+                <span className="text-xs text-slate-400 font-medium text-center">s/d</span>
                 <input
                   type="date"
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="ui-input text-xs font-medium font-mono tabular-nums cursor-pointer"
+                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium font-mono tabular-nums cursor-pointer"
                 />
               </div>
             )}
@@ -801,9 +900,9 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
         </div>
 
         {/* ROW 2: FILTERS (CARI, KELAS, TITIK PINTU, TIPE TAP, STATUS) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+        <div className="grid grid-cols-2 lg:grid-cols-12 gap-2.5 items-end w-full min-w-0">
           {/* Search */}
-          <div className="lg:col-span-4 relative">
+          <div className="col-span-2 lg:col-span-4 min-w-0 relative">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Cari Data Siswa</label>
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3 pointer-events-none" />
@@ -818,12 +917,12 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
           </div>
 
           {/* Filter Kelas */}
-          <div className="lg:col-span-2">
+          <div className="col-span-1 lg:col-span-2 min-w-0">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Filter Kelas</label>
             <select
               value={classFilter}
               onChange={(e) => setClassFilter(e.target.value)}
-              className="ui-input w-full text-xs font-medium cursor-pointer"
+              className="ui-input w-full px-3 min-w-0 max-w-full text-xs font-medium cursor-pointer"
             >
               <option value="ALL">Semua Kelas</option>
               {uniqueClasses.map(cls => (
@@ -833,12 +932,12 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
           </div>
 
           {/* Filter Titik Pintu */}
-          <div className="lg:col-span-2">
+          <div className="col-span-1 lg:col-span-2 min-w-0">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Filter Titik Pintu</label>
             <select
               value={gateFilter}
               onChange={(e) => setGateFilter(e.target.value)}
-              className="ui-input w-full text-xs font-medium cursor-pointer"
+              className="ui-input w-full px-3 min-w-0 max-w-full text-xs font-medium cursor-pointer"
             >
               <option value="ALL">Semua Titik</option>
               <option value="pintu_depan">Pintu Depan</option>
@@ -847,26 +946,26 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
           </div>
 
           {/* Filter Tipe Tap */}
-          <div className="lg:col-span-2">
+          <div className="col-span-1 lg:col-span-2 min-w-0">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Filter Tipe Tap</label>
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="ui-input w-full text-xs font-medium cursor-pointer"
+              className="ui-input w-full px-3 min-w-0 max-w-full text-xs font-medium cursor-pointer"
             >
-              <option value="ALL">Semua Tipe (Masuk & Pulang)</option>
+              <option value="ALL">Semua Tipe</option>
               <option value="MASUK">Absen Masuk</option>
               <option value="PULANG">Absen Pulang</option>
             </select>
           </div>
 
           {/* Filter Status */}
-          <div className="lg:col-span-2">
+          <div className="col-span-1 lg:col-span-2 min-w-0">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Filter Status</label>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="ui-input w-full text-xs font-medium cursor-pointer"
+              className="ui-input w-full px-3 min-w-0 max-w-full text-xs font-medium cursor-pointer"
             >
               <option value="ALL">Semua Status</option>
               <option value="TEPAT_WAKTU">Tepat Waktu</option>
@@ -878,7 +977,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
       </div>
 
       {/* STRIP RINGKASAN DATA ABSENSI */}
-      <div className="ui-card px-5 py-3 flex flex-wrap items-center justify-between sm:justify-start gap-4 sm:gap-6 text-xs text-slate-600 dark:text-slate-300">
+      <div className="ui-card px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between sm:justify-start gap-3 sm:gap-6 text-xs text-slate-600 dark:text-slate-300 w-full max-w-full min-w-0">
         <div className="flex items-center gap-1.5">
           <span className="text-slate-500 dark:text-slate-400 font-medium">Total Rekam:</span>
           <span className="text-slate-900 dark:text-white font-bold font-mono tabular-nums text-sm">{reportStats.total}</span>
@@ -904,28 +1003,8 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
       </div>
 
       {/* PENGURUTAN DATA & TOMBOL AKSI TERPADU */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1 w-full max-w-full min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Dropdown Pengurutan */}
-          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 bg-white dark:bg-[#151F32] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm dark:shadow-none">
-            <ArrowUpDown className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span className="font-semibold text-slate-700 dark:text-slate-300">Urutkan:</span>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="bg-transparent text-xs text-slate-800 dark:text-slate-200 font-semibold focus:outline-none cursor-pointer"
-            >
-              <option value="time_desc">Waktu Absen (Terbaru)</option>
-              <option value="time_asc">Waktu Absen (Terlama)</option>
-              <option value="name_asc">Nama Siswa (A - Z)</option>
-              <option value="name_desc">Nama Siswa (Z - A)</option>
-              <option value="nisn_asc">NISN (Terkecil)</option>
-              <option value="nisn_desc">NISN (Terbesar)</option>
-              <option value="late_desc">Keterlambatan</option>
-              <option value="class_asc">Kelas (A - Z)</option>
-            </select>
-          </div>
-
           {/* Data Clean / Heal Tools (if authorized) */}
           {canCleanData && (
             <>
@@ -1008,15 +1087,15 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
               <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="py-3 px-4 text-center w-12 text-[11px] font-semibold uppercase tracking-wider">No</th>
-                  <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Nama Siswa</th>
-                  <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">NISN</th>
-                  <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Kelas</th>
-                  <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Hadir</th>
-                  <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Tidak Hadir</th>
+                  <SortableTh sortKey="name" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort}>Nama Siswa</SortableTh>
+                  <SortableTh sortKey="nisn" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort}>NISN</SortableTh>
+                  <SortableTh sortKey="class" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort}>Kelas</SortableTh>
+                  <SortableTh sortKey="present" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Hadir</SortableTh>
+                  <SortableTh sortKey="absent" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Tidak Hadir</SortableTh>
                   <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Total Hari</th>
-                  <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Rata-rata Masuk</th>
-                  <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Tepat Waktu</th>
-                  <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Terlambat</th>
+                  <SortableTh sortKey="avgEntry" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Rata-rata Masuk</SortableTh>
+                  <SortableTh sortKey="onTime" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Tepat Waktu</SortableTh>
+                  <SortableTh sortKey="late" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Terlambat</SortableTh>
                   <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Predikat Disiplin</th>
                   <th className="py-3 px-4 text-center w-28 text-[11px] font-semibold uppercase tracking-wider">Aksi</th>
                 </tr>
@@ -1132,13 +1211,13 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
               <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">No</th>
-                  <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Tanggal</th>
-                  <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">NISN</th>
-                  <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Nama Siswa</th>
-                  <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Kelas</th>
-                  <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Tap Masuk</th>
-                  <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Tap Pulang</th>
-                  <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Status Kehadiran</th>
+                  <SortableTh sortKey="date" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Tanggal</SortableTh>
+                  <SortableTh sortKey="nisn" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>NISN</SortableTh>
+                  <SortableTh sortKey="name" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Nama Siswa</SortableTh>
+                  <SortableTh sortKey="class" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Kelas</SortableTh>
+                  <SortableTh sortKey="entryTime" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Tap Masuk</SortableTh>
+                  <SortableTh sortKey="exitTime" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Tap Pulang</SortableTh>
+                  <SortableTh sortKey="status" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Status Kehadiran</SortableTh>
                   <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Keterangan</th>
                   {canDelete && (
                     <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Aksi</th>

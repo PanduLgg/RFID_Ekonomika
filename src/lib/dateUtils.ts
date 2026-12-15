@@ -111,3 +111,14 @@ export function getLocalTodayDateString(): string {
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
+
+/**
+ * Format to standard HH:mm:ss with colon separators (e.g., "14:25:08")
+ */
+export function formatToHHMMSS(input?: Date | string | number | null): string {
+  const d = input ? parseDateInput(input) : new Date();
+  const hours = String(d.getHours()).padStart(2, '0');
+  const minutes = String(d.getMinutes()).padStart(2, '0');
+  const seconds = String(d.getSeconds()).padStart(2, '0');
+  return `${hours}:${minutes}:${seconds}`;
+}

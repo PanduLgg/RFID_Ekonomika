@@ -344,6 +344,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     const currentStudents = AttendanceStorage.getStudents();
     const currentTeachers = AttendanceStorage.getTeachers();
     const accumulatorStudents = [...currentStudents];
+    const newlyAddedStudents: Student[] = [];
     const newClassesToRegister: string[] = [];
     const skippedRows: { rowNumber: number; name: string; reason: string }[] = [];
     let successCount = 0;
@@ -377,6 +378,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
           newClassesToRegister.push(finalClass);
         }
         accumulatorStudents.push(candidateStudent);
+        newlyAddedStudents.push(candidateStudent);
         successCount++;
       }
     });
@@ -386,7 +388,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     }
 
     if (successCount > 0) {
-      await AttendanceStorage.saveStudents(accumulatorStudents);
+      await AttendanceStorage.upsertStudentsBatch(newlyAddedStudents);
     }
 
     if (skippedRows.length > 0) {

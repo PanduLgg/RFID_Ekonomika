@@ -2,6 +2,9 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { 
   getFirestore, 
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   doc, 
   getDocFromServer,
   collection,
@@ -10,8 +13,13 @@ import {
   deleteDoc,
   onSnapshot,
   writeBatch,
-  Unsubscribe
+  query,
+  where,
+  Unsubscribe,
+  Firestore
 } from 'firebase/firestore';
+
+export { query, where };
 
 export enum OperationType {
   CREATE = 'create',
@@ -77,7 +85,20 @@ const activeConfig = isFirebaseConfigured
 // Initialize Firebase App
 const app = initializeApp(activeConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+
+// Inisialisasi Firestore dengan IndexedDB Persistent Cache bawaan (multi-tab support)
+let dbInstance: Firestore;
+try {
+  dbInstance = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager()
+    })
+  });
+} catch {
+  // Fallback jika Firestore sudah pernah diinisialisasi atau lingkungan tidak mendukung IndexedDB
+  dbInstance = getFirestore(app);
+}
+export const db = dbInstance;
 
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
   if (!isFirebaseConfigured) {

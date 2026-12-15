@@ -44,6 +44,7 @@ import {
 import { db, isFirebaseConfigured } from '../lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { TablePagination } from './TablePagination';
+import { SortableTh, toggleSortState } from './ui/SortableTh';
 import { useToast } from '../context/ToastContext';
 
 interface UserManagementProps {
@@ -232,10 +233,19 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     }
   };
 
+  // Table Sort State
+  type UserSortKey = 'name' | 'role' | 'sessions' | 'status' | 'lastLogin';
+  const [sortConfig, setSortConfig] = useState<{ key: UserSortKey; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' });
+
+  const handleSort = (key: string) => {
+    setSortConfig(prev => toggleSortState(prev.key, prev.dir, key as UserSortKey, ['lastLogin', 'sessions']));
+    setCurrentPage(1);
+  };
+
   // Filtered users
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return users.filter(u => {
+    const list = users.filter(u => {
       const matchSearch =
         !q ||
         (u.name && u.name.toLowerCase().includes(q)) ||
@@ -251,7 +261,41 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
       return matchSearch && matchRole && matchStatus;
     });
-  }, [users, searchQuery, roleFilter, statusFilter]);
+
+    return list.sort((a, b) => {
+      let comparison = 0;
+      switch (sortConfig.key) {
+        case 'name':
+          comparison = (a.name || '').localeCompare(b.name || '', 'id');
+          break;
+        case 'role':
+          comparison = (a.role || '').localeCompare(b.role || '');
+          break;
+        case 'sessions': {
+          const countA = a.activeSessions?.length || 0;
+          const countB = b.activeSessions?.length || 0;
+          comparison = countA - countB;
+          break;
+        }
+        case 'status': {
+          const statusA = a.isActive ? 1 : 0;
+          const statusB = b.isActive ? 1 : 0;
+          comparison = statusA - statusB;
+          break;
+        }
+        case 'lastLogin': {
+          if (!a.lastLogin && !b.lastLogin) comparison = 0;
+          else if (!a.lastLogin) comparison = -1;
+          else if (!b.lastLogin) comparison = 1;
+          else comparison = a.lastLogin.localeCompare(b.lastLogin);
+          break;
+        }
+        default:
+          comparison = 0;
+      }
+      return sortConfig.dir === 'desc' ? -comparison : comparison;
+    });
+  }, [users, searchQuery, roleFilter, statusFilter, sortConfig]);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -259,7 +303,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, roleFilter, statusFilter]);
+  }, [searchQuery, roleFilter, statusFilter, sortConfig]);
 
   const paginatedUsers = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -663,13 +707,13 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           <table className="w-full min-w-[720px] text-left text-xs text-slate-700 dark:text-slate-200">
             <thead className="bg-slate-50 dark:bg-slate-800/80 text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-700/80">
               <tr>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Pengguna & Akun</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Peran (Role)</th>
+                <SortableTh sortKey="name" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Pengguna & Akun</SortableTh>
+                <SortableTh sortKey="role" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Peran (Role)</SortableTh>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Hak Akses Fitur</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Perangkat Aktif (Maks 2)</th>
+                <SortableTh sortKey="sessions" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Perangkat Aktif (Maks 2)</SortableTh>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Kontak</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Status Akun</th>
-                <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Terakhir Login</th>
+                <SortableTh sortKey="status" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Status Akun</SortableTh>
+                <SortableTh sortKey="lastLogin" currentSortKey={sortConfig.key} currentSortDir={sortConfig.dir} onSort={handleSort}>Terakhir Login</SortableTh>
                 <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right">Aksi</th>
               </tr>
             </thead>
