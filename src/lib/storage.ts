@@ -3042,7 +3042,10 @@ export class AttendanceStorage {
       nightLockEnd: base.nightLockEnd || '05:00',
       manualGateOverride: Boolean(base.manualGateOverride),
       manualScannerLock: Boolean(base.manualScannerLock),
-      isKioskLocked: Boolean(base.isKioskLocked)
+      isKioskLocked: Boolean(base.isKioskLocked),
+      kioskRemoteNote: base.kioskRemoteNote !== undefined ? String(base.kioskRemoteNote) : undefined,
+      kioskRemoteUpdatedAt: base.kioskRemoteUpdatedAt !== undefined ? String(base.kioskRemoteUpdatedAt) : undefined,
+      kioskRemoteUpdatedBy: base.kioskRemoteUpdatedBy !== undefined ? String(base.kioskRemoteUpdatedBy) : undefined
     };
   }
 

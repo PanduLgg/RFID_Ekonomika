@@ -16,13 +16,18 @@ import {
   ArrowRight,
   GraduationCap,
   Sparkles,
-  ChevronRight
+  ChevronRight,
+  Lock,
+  Unlock,
+  Radio
 } from 'lucide-react';
 import { Student, Teacher, SchoolSchedule, AttendanceRecord, AttendanceStats } from '../../types';
 import { AttendanceStorage, isStudentAttendance, isTeacherAttendance } from '../../lib/storage';
 import { formatToDDMMYYYY } from '../../lib/dateUtils';
 import { WeeklyAttendanceBarChart } from '../WeeklyAttendanceBarChart';
 import { StatusBadge } from '../ui/StatusBadge';
+import { useToast } from '../../context/ToastContext';
+import { evaluateOperationalState } from '../../services/scheduleService';
 
 export interface OverviewTabProps {
   role?: 'admin' | 'guru_piket';
@@ -44,6 +49,100 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   const [records, setRecords] = useState<AttendanceRecord[]>(() => AttendanceStorage.getAttendanceRecords());
   const [stats, setStats] = useState<AttendanceStats>(() => AttendanceStorage.getStatsToday());
   const [theme, setTheme] = useState<'dark' | 'light'>(() => AttendanceStorage.getTheme());
+  const { toast } = useToast();
+  const [remoteNote, setRemoteNote] = useState<string>(() => schedule.kioskRemoteNote || '');
+  const [ticker, setTicker] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setTicker(t => t + 1);
+    }, 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (schedule.kioskRemoteNote !== undefined) {
+      setRemoteNote(schedule.kioskRemoteNote || '');
+    }
+  }, [schedule.kioskRemoteNote]);
+
+  const liveOpState = useMemo(() => {
+    return evaluateOperationalState(schedule);
+  }, [schedule, ticker]);
+
+  const isModeClose = Boolean(schedule.manualScannerLock);
+  const isModeOverride = Boolean(schedule.manualGateOverride && !schedule.manualScannerLock);
+  const isModeAuto = !isModeClose && !isModeOverride;
+
+  const handleSetRemoteMode = (mode: 'close' | 'auto' | 'override', customNote?: string) => {
+    const activeUser = AttendanceStorage.getActiveAuthUser();
+    const activeUserName = activeUser?.name || activeUser?.username || 'Super Admin';
+    const nowIso = new Date().toISOString();
+    const noteToSave = (customNote !== undefined ? customNote : remoteNote).trim();
+
+    let manualScannerLock = false;
+    let manualGateOverride = false;
+    let toastTitle = '';
+    let toastMsg = '';
+
+    if (mode === 'close') {
+      manualScannerLock = true;
+      manualGateOverride = false;
+      toastTitle = 'Kiosk Ditutup Remote';
+      toastMsg = 'Perintah Tutup Kiosk terkirim ke PC Gerbang.';
+    } else if (mode === 'override') {
+      manualScannerLock = false;
+      manualGateOverride = true;
+      toastTitle = 'Gerbang Dibuka Paksa';
+      toastMsg = 'Kiosk dibuka paksa di luar jadwal operasional.';
+    } else {
+      manualScannerLock = false;
+      manualGateOverride = false;
+      toastTitle = 'Mode Otomatis Aktif';
+      toastMsg = 'Kiosk kembali mengikuti jadwal jam sekolah.';
+    }
+
+    const updated: SchoolSchedule = {
+      ...schedule,
+      manualScannerLock,
+      manualGateOverride,
+      kioskRemoteNote: noteToSave || undefined,
+      kioskRemoteUpdatedAt: nowIso,
+      kioskRemoteUpdatedBy: activeUserName
+    };
+
+    AttendanceStorage.saveSchedule(updated);
+    setSchedule(updated);
+    toast.success(toastTitle, toastMsg);
+  };
+
+  const handleSaveNoteOnly = () => {
+    const activeUser = AttendanceStorage.getActiveAuthUser();
+    const activeUserName = activeUser?.name || activeUser?.username || 'Super Admin';
+    const nowIso = new Date().toISOString();
+    const updated: SchoolSchedule = {
+      ...schedule,
+      kioskRemoteNote: remoteNote.trim() || undefined,
+      kioskRemoteUpdatedAt: nowIso,
+      kioskRemoteUpdatedBy: activeUserName
+    };
+    AttendanceStorage.saveSchedule(updated);
+    setSchedule(updated);
+    toast.success('Pesan Disimpan', 'Pesan pengumuman layar Kiosk berhasil diperbarui.');
+  };
+
+  const formatTimeWIB = (isoStr?: string): string => {
+    if (!isoStr) return '';
+    try {
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return '';
+      const h = String(d.getHours()).padStart(2, '0');
+      const m = String(d.getMinutes()).padStart(2, '0');
+      return `${h}:${m}`;
+    } catch {
+      return '';
+    }
+  };
 
   const loadData = () => {
     setStudents(AttendanceStorage.getStudents());
@@ -152,6 +251,166 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           )}
         </div>
       </div>
+
+      {/* REMOTE KONTROL KIOSK WIDGET (KHUSUS ADMIN, LIVE AUTO-SYNC, RAMAH HP) */}
+      {role === 'admin' && (
+        <div className="ui-card p-4 sm:p-5 border-l-4 border-l-blue-600 dark:border-l-blue-500 space-y-3.5 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <Radio className="w-4 h-4 animate-pulse" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                    Remote Kontrol Kiosk (Live)
+                  </h3>
+                  <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20 font-bold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+                    LIVE CLOUD
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Kontrol status buka/tutup pemindai RFID di PC Gerbang secara real-time dari HP.
+                </p>
+              </div>
+            </div>
+
+            {/* Live Operational State Badge */}
+            <div className="flex items-center gap-2 shrink-0">
+              {isModeClose ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20 shadow-2xs">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>DITUTUP REMOTE</span>
+                </span>
+              ) : isModeOverride ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20 shadow-2xs">
+                  <Unlock className="w-3.5 h-3.5 shrink-0" />
+                  <span>TERBUKA • BUKA PAKSA</span>
+                </span>
+              ) : liveOpState.isKioskClosed ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20 shadow-2xs">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>KUNCI MALAM ({schedule.nightLockEnd || '05:00'})</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20 shadow-2xs">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                  <span>TERBUKA • {liveOpState.statusTitle}</span>
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 3 Touch-Friendly Segmented Buttons */}
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            {/* 1. TUTUP KIOSK */}
+            <button
+              type="button"
+              onClick={() => handleSetRemoteMode('close')}
+              className={`h-11 sm:h-12 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer shadow-xs active:scale-[0.98] ${
+                isModeClose
+                  ? 'bg-rose-600 hover:bg-rose-700 text-white ring-2 ring-rose-500/40 shadow-rose-600/20'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-950/20 hover:text-rose-700 dark:hover:text-rose-400 border border-slate-200 dark:border-slate-700'
+              }`}
+              title="Tutup & Nonaktifkan scanner Kiosk dari jauh"
+            >
+              <Lock className="w-4 h-4 shrink-0" />
+              <span>Tutup Kiosk</span>
+            </button>
+
+            {/* 2. OTOMATIS */}
+            <button
+              type="button"
+              onClick={() => handleSetRemoteMode('auto')}
+              className={`h-11 sm:h-12 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer shadow-xs active:scale-[0.98] ${
+                isModeAuto
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-500/40 shadow-emerald-600/20'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 hover:text-emerald-700 dark:hover:text-emerald-400 border border-slate-200 dark:border-slate-700'
+              }`}
+              title="Ikuti jadwal otomatis sekolah"
+            >
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>Otomatis</span>
+            </button>
+
+            {/* 3. BUKA PAKSA */}
+            <button
+              type="button"
+              onClick={() => handleSetRemoteMode('override')}
+              className={`h-11 sm:h-12 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer shadow-xs active:scale-[0.98] ${
+                isModeOverride
+                  ? 'bg-amber-600 hover:bg-amber-700 text-white ring-2 ring-amber-500/40 shadow-amber-600/20'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-amber-950/20 hover:text-amber-700 dark:hover:text-amber-400 border border-slate-200 dark:border-slate-700'
+              }`}
+              title="Buka scanner Kiosk di luar jam operasional"
+            >
+              <Unlock className="w-4 h-4 shrink-0" />
+              <span>Buka Paksa</span>
+            </button>
+          </div>
+
+          {/* Baris Opsional Pesan Layar Tutup (Muncul saat Tutup Kiosk aktif) */}
+          {isModeClose && (
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Pesan Layar Tutup (Tampil di monitor Kiosk):
+                </label>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {['Hari Libur', 'Pemeliharaan', 'Acara Sekolah'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setRemoteNote(preset);
+                        handleSetRemoteMode('close', preset);
+                      }}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={remoteNote}
+                  onChange={(e) => setRemoteNote(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveNoteOnly();
+                    }
+                  }}
+                  placeholder="Ketik keterangan pengumuman (misal: Hari Libur Sekolah)..."
+                  className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500/40"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveNoteOnly}
+                  className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-lg text-xs font-semibold shrink-0 cursor-pointer transition-colors shadow-2xs"
+                >
+                  Simpan Pesan
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Footer Metadata */}
+          {schedule.kioskRemoteUpdatedAt && (
+            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+              <span className="truncate">
+                Terakhir diubah oleh <strong className="font-semibold text-slate-700 dark:text-slate-300">{schedule.kioskRemoteUpdatedBy || 'Super Admin'}</strong> • {formatTimeWIB(schedule.kioskRemoteUpdatedAt)} WIB
+              </span>
+              <span className="font-mono text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 shrink-0">
+                Cloud Sync
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* KPI SUMMARY CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">

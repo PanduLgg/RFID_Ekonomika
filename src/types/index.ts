@@ -300,6 +300,9 @@ export interface SchoolSchedule {
   nightLockEnabled?: boolean; // Mode Kunci Keamanan Malam Anti-Spam (Default: true)
   nightLockStart?: string; // Jam Mulai Kunci Keamanan Malam (Default: "20:00")
   nightLockEnd?: string; // Jam Buka Otomatis Pagi (Default: "05:00")
+  kioskRemoteNote?: string; // Pesan opsional yang tampil di layar kunci Kiosk saat ditutup remote
+  kioskRemoteUpdatedAt?: string; // ISO timestamp terakhir kali status buka/tutup Kiosk diubah
+  kioskRemoteUpdatedBy?: string; // Nama akun Admin/petugas yang mengubah status
 }
 
 export type LateFollowUpStatus = 

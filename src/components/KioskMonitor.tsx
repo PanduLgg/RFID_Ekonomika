@@ -271,35 +271,35 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   // Pre-Approved Early Checkout Tickets (Tiket Pulang Cepat dari HP Guru Piket)
   const [todayTickets, setTodayTickets] = useState<EarlyCheckoutTicket[]>([]);
 
-  // Centralized schedule & lock state synchronizer
-  const applyScheduleUpdate = useCallback((newSchedule: SchoolSchedule) => {
-    if (!newSchedule) return;
+  // Centralized schedule & lock state synchronizer for both props & remote cloud events
+  const applyIncomingSchedule = useCallback((nextSchedule: SchoolSchedule) => {
+    if (!nextSchedule) return;
     setCurrentSchedule(prev => ({
       ...prev,
-      ...newSchedule,
-      schoolName: newSchedule.schoolName || prev.schoolName,
-      schoolSubtitle: newSchedule.schoolSubtitle || prev.schoolSubtitle,
-      marqueeSpeed: newSchedule.marqueeSpeed || prev.marqueeSpeed || 'normal'
+      ...nextSchedule,
+      schoolName: nextSchedule.schoolName || prev.schoolName,
+      schoolSubtitle: nextSchedule.schoolSubtitle || prev.schoolSubtitle,
+      marqueeSpeed: nextSchedule.marqueeSpeed || prev.marqueeSpeed || 'normal'
     }));
 
-    if (newSchedule.manualScannerLock !== undefined) {
-      const isScannerLocked = Boolean(newSchedule.manualScannerLock);
-      setManualLock(isScannerLocked);
-      if (isScannerLocked) {
-        setManualUnlockOverride(false);
-      }
-    }
+    // Sinkronkan status scanner lock langsung dari remote cloud
+    setManualLock(Boolean(nextSchedule.manualScannerLock));
 
-    if (newSchedule.isKioskLocked !== undefined) {
-      setIsKioskLocked(Boolean(newSchedule.isKioskLocked));
+    // Reset override lokal agar perintah remote (Tutup, Otomatis, Buka Paksa) selalu berlaku seketika
+    setManualUnlockOverride(false);
+
+    if (nextSchedule.isKioskLocked !== undefined) {
+      setIsKioskLocked(Boolean(nextSchedule.isKioskLocked));
     }
   }, []);
 
+  const applyScheduleUpdate = applyIncomingSchedule;
+
   useEffect(() => {
     if (schedule) {
-      applyScheduleUpdate(schedule);
+      applyIncomingSchedule(schedule);
     }
-  }, [schedule, applyScheduleUpdate]);
+  }, [schedule, applyIncomingSchedule]);
 
   const [stats, setStats] = useState<AttendanceStats>({
     totalStudents: 0,
@@ -844,15 +844,23 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             setPendingProtectedAction(() => () => {
               setManualLock(false);
               setManualUnlockOverride(true);
-              if (currentSchedule.manualScannerLock) {
-                AttendanceStorage.saveSchedule({ ...currentSchedule, manualScannerLock: false });
-              }
+              AttendanceStorage.saveSchedule({
+                ...currentSchedule,
+                manualScannerLock: false,
+                kioskRemoteUpdatedAt: new Date().toISOString(),
+                kioskRemoteUpdatedBy: currentUser?.name || 'Petugas Gerbang'
+              });
             });
             setIsPinModalOpen(true);
           } else {
             setManualLock(true);
             setManualUnlockOverride(false);
-            AttendanceStorage.saveSchedule({ ...currentSchedule, manualScannerLock: true });
+            AttendanceStorage.saveSchedule({
+              ...currentSchedule,
+              manualScannerLock: true,
+              kioskRemoteUpdatedAt: new Date().toISOString(),
+              kioskRemoteUpdatedBy: currentUser?.name || 'Petugas Gerbang'
+            });
           }
         }}
         dismissOverlay={dismissOverlay}
@@ -990,9 +998,12 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
           setPendingProtectedAction(() => () => {
             setManualLock(false);
             setManualUnlockOverride(true);
-            if (currentSchedule.manualScannerLock) {
-              AttendanceStorage.saveSchedule({ ...currentSchedule, manualScannerLock: false });
-            }
+            AttendanceStorage.saveSchedule({
+              ...currentSchedule,
+              manualScannerLock: false,
+              kioskRemoteUpdatedAt: new Date().toISOString(),
+              kioskRemoteUpdatedBy: currentUser?.name || 'Petugas Gerbang'
+            });
           });
           setIsPinModalOpen(true);
         }}

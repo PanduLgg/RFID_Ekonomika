@@ -76,13 +76,25 @@ export const KioskNightLock: React.FC<KioskNightLockProps> = ({
             {/* Lock Badge */}
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs sm:text-sm font-bold shadow-lg">
               <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>{isManual ? 'SCANNER DIKUNCI MANUAL' : 'MODE KUNCI MALAM AKTIF'}</span>
+              <span>{isManual ? 'MESIN KIOSK TERKUNCI' : 'MODE KUNCI MALAM AKTIF'}</span>
             </div>
+
+            {/* Remote Custom Announcement Note */}
+            {isManual && schedule.kioskRemoteNote?.trim() && (
+              <div className="w-full max-w-sm px-4 py-3 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-center shadow-lg">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block mb-0.5">
+                  Pemberitahuan Khusus
+                </span>
+                <p className="text-xs sm:text-sm font-medium text-amber-100 leading-snug">
+                  {schedule.kioskRemoteNote.trim()}
+                </p>
+              </div>
+            )}
 
             {/* Description */}
             <p className="text-xs sm:text-sm text-slate-300 max-w-sm leading-relaxed">
               {isManual
-                ? 'Pemindai kartu RFID dinonaktifkan sementara secara manual oleh petugas keamanan.'
+                ? 'Pemindai kartu RFID dinonaktifkan sementara secara manual oleh pengelola sistem.'
                 : `Pemindai kartu RFID dinonaktifkan sementara (Mode Kunci Malam). Terbuka otomatis pukul ${schedule.nightLockEnd || '05:00'} WIB.`}
             </p>
 

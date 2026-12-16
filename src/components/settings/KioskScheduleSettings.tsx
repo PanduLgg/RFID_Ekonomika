@@ -47,12 +47,18 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
   const handleToggleManualScannerLock = () => {
     const newStatus = !scheduleForm.manualScannerLock;
     const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
+    const activeUser = AttendanceStorage.getActiveAuthUser();
+    const activeUserName = activeUser?.name || activeUser?.username || 'Super Admin';
+    const nowIso = new Date().toISOString();
+
     const updatedSchedule: SchoolSchedule = {
       ...scheduleForm,
       cooldownSeconds: effectiveCooldown,
       antiSpamCooldownSeconds: effectiveCooldown,
       manualScannerLock: newStatus,
-      manualGateOverride: newStatus ? false : scheduleForm.manualGateOverride
+      manualGateOverride: newStatus ? false : scheduleForm.manualGateOverride,
+      kioskRemoteUpdatedAt: nowIso,
+      kioskRemoteUpdatedBy: activeUserName
     };
     AttendanceStorage.saveSchedule(updatedSchedule);
     setScheduleForm(updatedSchedule);
@@ -70,12 +76,18 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
   const handleToggleManualGateOverride = () => {
     const newStatus = !scheduleForm.manualGateOverride;
     const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
+    const activeUser = AttendanceStorage.getActiveAuthUser();
+    const activeUserName = activeUser?.name || activeUser?.username || 'Super Admin';
+    const nowIso = new Date().toISOString();
+
     const updatedSchedule: SchoolSchedule = {
       ...scheduleForm,
       cooldownSeconds: effectiveCooldown,
       antiSpamCooldownSeconds: effectiveCooldown,
       manualGateOverride: newStatus,
-      manualScannerLock: newStatus ? false : scheduleForm.manualScannerLock
+      manualScannerLock: newStatus ? false : scheduleForm.manualScannerLock,
+      kioskRemoteUpdatedAt: nowIso,
+      kioskRemoteUpdatedBy: activeUserName
     };
     AttendanceStorage.saveSchedule(updatedSchedule);
     setScheduleForm(updatedSchedule);
