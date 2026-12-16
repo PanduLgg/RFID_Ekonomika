@@ -8,7 +8,6 @@ import {
   AlertTriangle, 
   Search, 
   Download, 
-  Trash2, 
   ShieldAlert, 
   HeartPulse, 
   Home, 
@@ -41,7 +40,6 @@ import {
   cancelEarlyCheckoutTicket, 
   subscribeTodayEarlyCheckoutTickets, 
   subscribeEarlyCheckoutLogs, 
-  deleteEarlyCheckoutLog,
   getMonthlyEarlyCheckoutAccumulation
 } from '../../services/earlyCheckoutService';
 import { getLocalTodayDateString, formatToHHMMSS } from '../../lib/dateUtils';
@@ -338,21 +336,7 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
     }
   };
 
-  // Handle Delete Log (Admin Only)
-  const handleDeleteLog = async (log: EarlyCheckoutLog) => {
-    if (!confirm(`Hapus permanen log izin pulang siswa "${log.studentName}" tanggal ${log.date}? Log absensi terkait juga akan disinkronkan.`)) {
-      return;
-    }
-    try {
-      await deleteEarlyCheckoutLog(log.id);
-      if (log.attendanceRecordId) {
-        await AttendanceStorage.deleteAttendanceRecordByIds([log.attendanceRecordId]);
-      }
-      showToast(`Log izin pulang "${log.studentName}" berhasil dihapus.`, 'info');
-    } catch (err) {
-      showToast('Gagal menghapus log.', 'error');
-    }
-  };
+
 
   // ==========================================================================
   // KPI CALCULATIONS
@@ -1296,16 +1280,6 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
                             {log.studentClass} • Pulang: <strong className="font-mono text-blue-600 dark:text-blue-400">{log.checkoutTime} WIB</strong>
                           </span>
                         </div>
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteLog(log)}
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors cursor-pointer shrink-0"
-                            title="Hapus log ini (Khusus Admin)"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
                       </div>
 
                       <div className="text-[11px] text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
@@ -1419,13 +1393,12 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
                     <th className="py-3 px-3.5">Penjemput & Bukti</th>
                     <SortableTh sortKey="teacher" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Guru yang Mengizinkan</SortableTh>
                     <SortableTh sortKey="method" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Metode</SortableTh>
-                    {isAdmin && <th className="py-3 px-3.5 text-center">Aksi</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
                   {paginatedDailyLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={isAdmin ? 9 : 8} className="py-12 text-center text-slate-400 text-xs">
+                      <td colSpan={8} className="py-12 text-center text-slate-400 text-xs">
                         Tidak ada catatan izin pulang pada filter ini.
                       </td>
                     </tr>
@@ -1482,18 +1455,6 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
                             size="xs"
                           />
                         </td>
-                        {isAdmin && (
-                          <td className="py-3 px-3.5 text-center whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteLog(log)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
-                              title="Hapus log ini"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        )}
                       </tr>
                     ))
                   )}
@@ -1620,13 +1581,12 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
                     <th className="py-3 px-3.5">Alasan & Catatan</th>
                     <SortableTh sortKey="teacher" currentSortKey={monthlySort.key} currentSortDir={monthlySort.dir} onSort={handleMonthlySort}>Guru Pengizin</SortableTh>
                     <SortableTh sortKey="method" currentSortKey={monthlySort.key} currentSortDir={monthlySort.dir} onSort={handleMonthlySort}>Metode</SortableTh>
-                    {isAdmin && <th className="py-3 px-3.5 text-center">Aksi</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
                   {paginatedMonthlyLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={isAdmin ? 9 : 8} className="py-12 text-center text-slate-400 text-xs">
+                      <td colSpan={8} className="py-12 text-center text-slate-400 text-xs">
                         Tidak ada catatan izin pulang pada bulan yang dipilih.
                       </td>
                     </tr>
@@ -1673,18 +1633,6 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
                             size="xs"
                           />
                         </td>
-                        {isAdmin && (
-                          <td className="py-3 px-3.5 text-center whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteLog(log)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
-                              title="Hapus log ini"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        )}
                       </tr>
                     ))
                   )}

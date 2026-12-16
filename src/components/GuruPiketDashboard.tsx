@@ -409,8 +409,6 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
           {activeMainTab === 'reports' && (
             <StudentAttendanceRecap
               schedule={currentSchedule}
-              canDelete={false}
-              canCleanData={false}
               onManualCheckin={canManualCheckin ? onOpenManualCheckin : undefined}
               showToast={showToast}
             />

@@ -1038,9 +1038,7 @@ export class AttendanceStorage {
     for (const item of queue) {
       try {
         if (item.action === 'DELETE') {
-          if (item.entity === 'ATTENDANCE_RECORD') {
-            await deleteDoc(doc(db, 'attendance_records', item.id));
-          } else if (item.entity === 'STUDENT') {
+          if (item.entity === 'STUDENT') {
             await deleteDoc(doc(db, 'students', item.id));
           } else if (item.entity === 'TEACHER') {
             await deleteDoc(doc(db, 'teachers', item.id));
@@ -3247,138 +3245,25 @@ export class AttendanceStorage {
   }
 
   static async clearAllAttendanceData(): Promise<{ success: boolean; message: string }> {
-    this.saveAttendanceRecords([]);
-    this.broadcastSync('ATTENDANCE_UPDATED');
-    
-    if (!isFirebaseConfigured || !this.isNetworkOnline()) {
-      return { success: true, message: 'Seluruh riwayat log presensi lokal telah dikosongkan.' };
-    }
-
-    // Clear all in cloud (attendance_records collection) using chunked batch operations
-    try {
-      const snapshot = await getDocs(collection(db, 'attendance_records'));
-      if (!snapshot.empty) {
-        const ops: FirestoreBatchOp[] = snapshot.docs.map(docSnap => ({
-          type: 'delete',
-          ref: docSnap.ref
-        }));
-        await this.commitBatchOperations(ops);
-      }
-      return { success: true, message: 'Seluruh riwayat log presensi berhasil dikosongkan secara permanen.' };
-    } catch (err) {
-      console.warn('Error clearing attendance records in cloud:', err);
-      return { success: true, message: 'Seluruh riwayat log presensi lokal telah dikosongkan, namun terjadi kendala saat menghapus di cloud.' };
-    }
+    return {
+      success: false,
+      message: 'Penghapusan data presensi dinonaktifkan demi keamanan integritas data.'
+    };
   }
 
-  static async deleteAttendanceRecordByIds(recordIds: string[]): Promise<{ success: boolean; deletedCount: number; message: string }> {
-    if (!recordIds || recordIds.length === 0) return { success: false, deletedCount: 0, message: 'Tidak ada data log yang dipilih' };
-    const idSet = new Set(recordIds);
-    const allRecords = this.getAttendanceRecords();
-    const remaining = allRecords.filter(r => !idSet.has(r.id));
-    const deletedCount = allRecords.length - remaining.length;
-
-    this.saveAttendanceRecords(remaining);
-    this.broadcastSync('ATTENDANCE_UPDATED');
-
-    // Remove from Firestore or add to offline delete queue
-    if (!this.isNetworkOnline()) {
-      for (const id of recordIds) {
-        this.addToSyncQueue({
-          id,
-          entity: 'ATTENDANCE_RECORD',
-          action: 'DELETE',
-          payload: null,
-          timestamp: new Date().toISOString(),
-          retryCount: 0,
-          isOfflineCreated: true
-        });
-      }
-    } else {
-      const results = await Promise.allSettled(
-        recordIds.map(id => deleteDoc(doc(db, 'attendance_records', id)).then(() => id))
-      );
-      results.forEach((res, index) => {
-        if (res.status === 'rejected') {
-          const failedId = recordIds[index];
-          this.addToSyncQueue({
-            id: failedId,
-            entity: 'ATTENDANCE_RECORD',
-            action: 'DELETE',
-            payload: null,
-            timestamp: new Date().toISOString(),
-            retryCount: 0,
-            lastError: res.reason instanceof Error ? res.reason.message : String(res.reason),
-            isOfflineCreated: true
-          });
-        }
-      });
-    }
-
-    // Hapus juga entri di early_checkout_logs jika record ini terkait izin pulang cepat
-    for (const id of recordIds) {
-      deleteEarlyCheckoutLogByAttendanceId(id).catch(err => {
-        console.warn('[Storage] Error deleting linked early checkout log:', err);
-      });
-    }
-
+  static async deleteAttendanceRecordByIds(_recordIds: string[]): Promise<{ success: boolean; deletedCount: number; message: string }> {
     return {
-      success: true,
-      deletedCount,
-      message: `Berhasil menghapus ${deletedCount} riwayat log absensi.`
+      success: false,
+      deletedCount: 0,
+      message: 'Penghapusan data presensi dinonaktifkan demi keamanan integritas data.'
     };
   }
 
   static cleanOrphanAttendanceRecords(): { success: boolean; deletedCount: number; message: string } {
-    const students = this.getStudents();
-    const teachers = this.getTeachers();
-    const validStudentUids = new Set(students.map(s => s.rfidUid.trim().toUpperCase()));
-    const validStudentIds = new Set(students.map(s => s.id));
-
-    const allRecords = this.getAttendanceRecords();
-    const orphanIds: string[] = [];
-
-    const validRecords = allRecords.filter(r => {
-      // TIDAK PERNAH menyentuh atau menghapus record absensi milik Guru/PTK
-      if (isTeacherAttendance(r, teachers)) {
-        return true;
-      }
-
-      const uid = (r.rfidUid || '').trim().toUpperCase();
-      const hasValidStudent = (r.studentId && validStudentIds.has(r.studentId)) || 
-                              (uid && validStudentUids.has(uid)) || 
-                              (r.studentName && r.studentName.trim().length > 0 && r.studentName !== '(Data Siswa Kosong / Terhapus)');
-      
-      const isOrphan = !hasValidStudent;
-      if (isOrphan) {
-        orphanIds.push(r.id);
-        return false;
-      }
-      return true;
-    });
-
-    const deletedCount = orphanIds.length;
-    if (deletedCount > 0) {
-      this.saveAttendanceRecords(validRecords);
-      this.broadcastSync('ATTENDANCE_UPDATED');
-      // Delete in Firestore using chunked batch operations
-      if (isFirebaseConfigured && this.isNetworkOnline()) {
-        const ops: FirestoreBatchOp[] = orphanIds.map(id => ({
-          type: 'delete',
-          ref: doc(db, 'attendance_records', id)
-        }));
-        this.commitBatchOperations(ops).catch(err => {
-          console.warn('Error deleting orphan records from cloud:', err);
-        });
-      }
-    }
-
     return {
-      success: true,
-      deletedCount,
-      message: deletedCount > 0 
-        ? `Berhasil membersihkan ${deletedCount} log absensi tidak bertuan / data kosong!`
-        : 'Semua data absensi sudah bersih dan valid!'
+      success: false,
+      deletedCount: 0,
+      message: 'Penghapusan data presensi dinonaktifkan demi keamanan integritas data.'
     };
   }
 
@@ -3722,40 +3607,11 @@ export class AttendanceStorage {
     return recaps.find(r => r.dateFormatted === dateStr) || null;
   }
 
-  static async resetTodayAttendance(targetDateStr?: string): Promise<{ success: boolean; message: string; deletedCount: number }> {
-    const dateToReset = targetDateStr || this.getTodayDate();
-    
-    // Auto-save recap snapshot before any manual reset to ensure data is safely backed up
-    await this.saveDailyRecapSnapshot(dateToReset, 'MANUAL_BEFORE_RESET');
-
-    const allRecords = this.getAttendanceRecords();
-    const recordsToKeep = allRecords.filter(r => r.dateFormatted !== dateToReset);
-    const deletedCount = allRecords.length - recordsToKeep.length;
-
-    this.saveAttendanceRecords(recordsToKeep);
-    this.broadcastSync('ATTENDANCE_UPDATED');
-
-    // Also remove target date records from active attendance_records in Firestore using chunked batch operations
-    if (isFirebaseConfigured && this.isNetworkOnline()) {
-      try {
-        const targetQuery = query(collection(db, 'attendance_records'), where('dateFormatted', '==', dateToReset));
-        const snapshot = await getDocs(targetQuery);
-        if (!snapshot.empty) {
-          const ops: FirestoreBatchOp[] = snapshot.docs.map(docSnap => ({
-            type: 'delete',
-            ref: docSnap.ref
-          }));
-          await this.commitBatchOperations(ops);
-        }
-      } catch (err) {
-        console.warn('Error resetting cloud attendance for target date:', err);
-      }
-    }
-
+  static async resetTodayAttendance(_targetDateStr?: string): Promise<{ success: boolean; message: string; deletedCount: number }> {
     return {
-      success: true,
-      deletedCount,
-      message: `Data absensi tanggal ${dateToReset} telah tersimpan aman di database laporan dan hitungan hari ini berhasil direset ke 0.`
+      success: false,
+      deletedCount: 0,
+      message: 'Penghapusan data presensi dinonaktifkan demi keamanan integritas data.'
     };
   }
 

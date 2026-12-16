@@ -10,7 +10,6 @@ import {
   Sliders, 
   Search, 
   RefreshCw, 
-  Trash2, 
   Users, 
   Eye, 
   CheckCircle2, 
@@ -56,8 +55,6 @@ export interface PeriodicStudentSummary {
 
 export interface StudentAttendanceRecapProps {
   schedule?: SchoolSchedule;
-  canDelete?: boolean;
-  canCleanData?: boolean;
   onManualCheckin?: () => void;
   showToast?: (message: string) => void;
 }
@@ -69,8 +66,6 @@ const MONTH_NAMES = [
 
 export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
   schedule: scheduleProp,
-  canDelete = true,
-  canCleanData = true,
   onManualCheckin,
   showToast: parentShowToast
 }) => {
@@ -644,34 +639,6 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
     }
   };
 
-  const handleCleanOrphanRecords = () => {
-    if (!window.confirm('Bersihkan catatan absensi kosong/tidak bertuan?')) return;
-    const res = AttendanceStorage.cleanOrphanAttendanceRecords();
-    loadData();
-    notify(res.message);
-  };
-
-  // Single record deletion
-  const handleDeletePairedRecord = async (rec: PairedDailyAttendance) => {
-    if (!canDelete) return;
-    const nameLabel = rec.studentName || `Kartu ${rec.rfidUid}`;
-    if (!window.confirm(`Hapus catatan absensi untuk ${nameLabel} pada tanggal ${formatToDDMMYYYY(rec.dateFormatted)}?`)) return;
-
-    if (rec.recordIds && rec.recordIds.length > 0) {
-      const res = await AttendanceStorage.deleteAttendanceRecordByIds(rec.recordIds);
-      loadData();
-      notify(res.message);
-    } else {
-      const all = AttendanceStorage.getAttendanceRecords();
-      const toDelete = all.filter(r => r.dateFormatted === rec.dateFormatted && ((rec.rfidUid && r.rfidUid === rec.rfidUid) || (rec.studentId && r.studentId === rec.studentId)));
-      if (toDelete.length > 0) {
-        const res = await AttendanceStorage.deleteAttendanceRecordByIds(toDelete.map(r => r.id));
-        loadData();
-        notify(res.message);
-      }
-    }
-  };
-
   return (
     <div className="space-y-5 animate-view-fade w-full max-w-full min-w-0">
       {/* Header & Export Action Bar */}
@@ -1005,29 +972,16 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
       {/* PENGURUTAN DATA & TOMBOL AKSI TERPADU */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 w-full max-w-full min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Data Clean / Heal Tools (if authorized) */}
-          {canCleanData && (
-            <>
-              <button
-                type="button"
-                onClick={handleAutoHealRecords}
-                className="h-9 px-3 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                title="Cocokkan kembali data siswa jika nama sempat hilang atau kosong"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>Perbaiki & Sinkron Data</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleCleanOrphanRecords}
-                className="h-9 px-3 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 border border-slate-300 dark:border-slate-700 text-rose-600 dark:text-rose-400 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                title="Hapus baris absensi yang tidak bertuan / data siswa kosong"
-              >
-                <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                <span>Bersihkan Data Kosong</span>
-              </button>
-            </>
-          )}
+          {/* Data Heal Tool */}
+          <button
+            type="button"
+            onClick={handleAutoHealRecords}
+            className="h-9 px-3 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            title="Cocokkan kembali data siswa jika nama sempat hilang atau kosong"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+            <span>Perbaiki & Sinkron Data</span>
+          </button>
 
           {/* View Format Toggle (if not daily mode) */}
           {periodMode !== 'daily' && (
@@ -1219,15 +1173,12 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
                   <SortableTh sortKey="exitTime" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Tap Pulang</SortableTh>
                   <SortableTh sortKey="status" currentSortKey={dailySort.key} currentSortDir={dailySort.dir} onSort={handleDailySort}>Status Kehadiran</SortableTh>
                   <th className="py-3 px-4 text-[11px] font-semibold uppercase tracking-wider">Keterangan</th>
-                  {canDelete && (
-                    <th className="py-3 px-4 text-center text-[11px] font-semibold uppercase tracking-wider">Aksi</th>
-                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {filteredAndSortedReports.length === 0 ? (
                   <tr>
-                    <td colSpan={canDelete ? 10 : 9} className="py-12 text-center text-slate-400 dark:text-slate-500 text-sm">
+                    <td colSpan={9} className="py-12 text-center text-slate-400 dark:text-slate-500 text-sm">
                       Tidak ada data absensi untuk periode atau filter yang dipilih.
                     </td>
                   </tr>
@@ -1358,19 +1309,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
                           )}
                         </td>
 
-                        {/* Action Column */}
-                        {canDelete && (
-                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => handleDeletePairedRecord(rec)}
-                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
-                              title="Hapus baris absensi ini"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        )}
+
                       </tr>
                     );
                   })

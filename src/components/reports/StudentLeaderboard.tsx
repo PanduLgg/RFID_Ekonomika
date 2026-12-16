@@ -7,7 +7,6 @@ import {
   Printer,
   ChevronRight,
   X,
-  Trash2,
   UserX,
   AlertTriangle
 } from 'lucide-react';
@@ -299,49 +298,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
     }
   }, [period, customStartDate, customEndDate]);
 
-  // Action Handlers
-  const handleClearAllAttendance = async () => {
-    const confirmationText =
-      mode === 'early'
-        ? 'KONFIRMASI RESET / HAPUS TOTAL DATA PRESENSI:\n\nApakah Anda yakin ingin MENGHAPUS SELURUH RIWAYAT LOG PRESENSI?\n\nSemua data kehadiran, jam terpagi, dan keterlambatan akan di-reset menjadi kosong (0 data).'
-        : 'KONFIRMASI RESET / HAPUS TOTAL DATA KETERLAMBATAN & PRESENSI:\n\nApakah Anda yakin ingin MENGHAPUS SELURUH RIWAYAT LOG PRESENSI & KETERLAMBATAN?\n\nSeluruh catatan siswa terlambat akan di-reset menjadi kosong (0 data).';
 
-    if (window.confirm(confirmationText)) {
-      const res = await AttendanceStorage.clearAllAttendanceData();
-      alert(res.message);
-      setSelectedEarlyStudent(null);
-      setSelectedLateStudent(null);
-    }
-  };
-
-  const handleDeleteRecord = async (recId: string) => {
-    if (window.confirm('Hapus catatan log presensi ini dari database?')) {
-      await AttendanceStorage.deleteAttendanceRecordByIds([recId]);
-      if (selectedEarlyStudent) {
-        const updated = selectedEarlyStudent.records.filter((r) => r.id !== recId);
-        if (updated.length === 0) {
-          setSelectedEarlyStudent(null);
-        } else {
-          setSelectedEarlyStudent({
-            ...selectedEarlyStudent,
-            records: updated
-          });
-        }
-      }
-      if (selectedLateStudent) {
-        const updated = selectedLateStudent.records.filter((r) => r.id !== recId);
-        if (updated.length === 0) {
-          setSelectedLateStudent(null);
-        } else {
-          setSelectedLateStudent({
-            ...selectedLateStudent,
-            records: updated,
-            lateCount: updated.length
-          });
-        }
-      }
-    }
-  };
 
   // Export CSV
   const handleExportCSV = () => {
@@ -646,15 +603,6 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={handleClearAllAttendance}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center gap-2 transition-colors cursor-pointer"
-            title="Reset Seluruh Catatan Presensi / Keterlambatan"
-          >
-            <Trash2 className="w-4 h-4 text-rose-500" />
-            <span>{mode === 'early' ? 'Reset Data Presensi' : 'Reset Data Terlambat'}</span>
-          </button>
           <button
             type="button"
             onClick={handleExportCSV}
@@ -1310,14 +1258,6 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
                           {r.status === 'TEPAT_WAKTU' ? 'Tepat Waktu' : 'Terlambat'}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRecord(r.id)}
-                        className="w-7 h-7 rounded-lg flex items-center justify-center text-rose-500 hover:text-white hover:bg-rose-600 transition-colors cursor-pointer"
-                        title="Hapus Catatan Log Ini"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
                     </div>
                   </div>
                 ))}
@@ -1401,16 +1341,6 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
                           Batas: {schedule.entryDeadlineTime}
                         </div>
                       </div>
-                      {rec.id && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRecord(rec.id)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-rose-500 hover:text-white hover:bg-rose-600 transition-colors cursor-pointer"
-                          title="Hapus Kejadian Keterlambatan Ini"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
                     </div>
                   </div>
                 ))}

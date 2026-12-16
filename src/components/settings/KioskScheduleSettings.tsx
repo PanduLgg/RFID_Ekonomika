@@ -1,15 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { SchoolSchedule } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
-import { BaseModal } from '../ui/BaseModal';
 import {
   Clock,
   Save,
   Lock,
   KeyRound,
   Database,
-  RotateCcw,
-  AlertTriangle,
   RotateCw,
   Radio,
   ShieldCheck,
@@ -22,7 +19,6 @@ export interface KioskScheduleSettingsProps {
   schedule: SchoolSchedule;
   onScheduleUpdated: (updated: SchoolSchedule) => void;
   showToast?: (msg: string) => void;
-  onResetTodayAttendance: () => void;
   onManualArchiveToday: () => void;
 }
 
@@ -30,13 +26,11 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
   schedule,
   onScheduleUpdated,
   showToast,
-  onResetTodayAttendance,
   onManualArchiveToday
 }) => {
   const { toast } = useToast();
   const [scheduleForm, setScheduleForm] = useState<SchoolSchedule>(schedule);
   const [kioskPinInput, setKioskPinInput] = useState<string>(() => AttendanceStorage.getKioskPin());
-  const [isResetTodayModalOpen, setIsResetTodayModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
     setScheduleForm(schedule);
@@ -583,7 +577,7 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
         </div>
       </form>
 
-      {/* DANGER ZONE: RESET ABSENSI HARI INI & SNAPSHOT */}
+      {/* ARSIP & SNAPSHOT OTOMATIS PRESENSI */}
       <div className="pt-2 w-full space-y-4">
         {/* Snapshot Archive Action Box */}
         <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 p-5 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 w-full shadow-sm dark:shadow-none">
@@ -605,76 +599,7 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
             <span>Simpan Snapshot Hari Ini</span>
           </button>
         </div>
-
-        {/* Reset Today Action Box */}
-        <div className="ui-card bg-white dark:bg-[#151F32] border border-rose-200/80 dark:border-rose-500/20 p-5 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 w-full shadow-sm dark:shadow-none">
-          <div>
-            <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-semibold text-sm">
-              <AlertTriangle className="w-4 h-4 text-rose-500" />
-              <span>Zona Reset: Bersihkan Data Presensi Hari Ini</span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xl">
-              Gunakan tombol ini jika terdapat kesalahan penginputan kartu atau ingin mengulang pencatatan absensi hari ini ({new Date().toISOString().split('T')[0]}) dari awal. Data snapshot sebelum reset akan otomatis diarsipkan.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsResetTodayModalOpen(true)}
-            className="h-10 px-4 bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs rounded-lg transition-colors cursor-pointer shrink-0 shadow-sm flex items-center gap-2"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>Reset Absensi Hari Ini</span>
-          </button>
-        </div>
       </div>
-
-      {/* MODAL KONFIRMASI RESET ABSENSI HARI INI */}
-      <BaseModal
-        isOpen={isResetTodayModalOpen}
-        onClose={() => setIsResetTodayModalOpen(false)}
-        title="Reset Absensi Hari Ini"
-        subtitle="Konfirmasi Pembersihan Log Hari Ini"
-        icon={<RotateCcw className="w-5 h-5 text-rose-600 dark:text-rose-400" />}
-        size="md"
-        footer={
-          <div className="flex justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={() => setIsResetTodayModalOpen(false)}
-              className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium cursor-pointer transition-colors"
-            >
-              Batal
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsResetTodayModalOpen(false);
-                onResetTodayAttendance();
-              }}
-              className="h-10 px-5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-medium shadow-sm transition-colors cursor-pointer flex items-center gap-2"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Ya, Reset Absensi Hari Ini</span>
-            </button>
-          </div>
-        }
-      >
-        <div className="p-4 bg-rose-50 dark:bg-rose-500/10 rounded-xl border border-rose-200 dark:border-rose-500/20 text-xs text-slate-700 dark:text-slate-300 space-y-2">
-          <p className="font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
-            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            Tindakan ini akan menghapus seluruh rekaman tap masuk & pulang tanggal:
-          </p>
-          <div className="p-2.5 bg-white dark:bg-[#0B1120] rounded-lg text-center font-mono font-bold text-slate-900 dark:text-slate-100 text-sm border border-slate-200 dark:border-slate-700">
-            {new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-          </div>
-          <ul className="list-disc list-inside space-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-1">
-            <li>Cocok digunakan jika ada pengujian atau kesalahan pembacaan kartu RFID.</li>
-            <li>
-              <strong className="text-emerald-600 dark:text-emerald-400">Aman:</strong> Data master siswa, kelas, nomor RFID, dan riwayat hari sebelumnya <strong>TIDAK</strong> akan terhapus.
-            </li>
-          </ul>
-        </div>
-      </BaseModal>
     </div>
   );
 };

@@ -689,36 +689,16 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Menghapus log pulang cepat dari cache lokal, antrean pending, dan Firestore
+ * Menghapus log pulang cepat dinonaktifkan demi integritas data presensi
  */
-export async function deleteEarlyCheckoutLog(logId: string): Promise<boolean> {
-  const localLogs = getAllEarlyCheckoutLogsFromLocal();
-  const remaining = localLogs.filter(l => l.id !== logId);
-  saveAllEarlyCheckoutLogsToLocal(remaining);
-
-  removeLogFromPending(logId);
-
-  if (isFirebaseConfigured && db) {
-    try {
-      const docRef = doc(db, resolveDocPath(EARLY_CHECKOUT_LOGS_COLLECTION, logId));
-      await deleteDoc(docRef);
-    } catch (err) {
-      console.warn('[EarlyCheckout] Gagal menghapus log dari Firestore:', err);
-    }
-  }
-
-  return true;
+export async function deleteEarlyCheckoutLog(_logId: string): Promise<boolean> {
+  return false;
 }
 
 /**
- * Menghapus log pulang cepat berdasarkan tautan attendanceRecordId
+ * Menghapus log pulang cepat berdasarkan tautan attendanceRecordId dinonaktifkan demi integritas data presensi
  */
-export async function deleteEarlyCheckoutLogByAttendanceId(attendanceRecordId: string): Promise<boolean> {
-  const localLogs = getAllEarlyCheckoutLogsFromLocal();
-  const target = localLogs.find(l => l.attendanceRecordId === attendanceRecordId);
-  if (target) {
-    return deleteEarlyCheckoutLog(target.id);
-  }
+export async function deleteEarlyCheckoutLogByAttendanceId(_attendanceRecordId: string): Promise<boolean> {
   return false;
 }
 

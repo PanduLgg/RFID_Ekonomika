@@ -318,20 +318,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, []);
 
-  // Reset Today Attendance Action
-  const handleResetTodayAttendance = async () => {
-    const today = AttendanceStorage.getTodayDate();
-    const res = await AttendanceStorage.resetTodayAttendance();
-    refreshAllData();
-    const recap = AttendanceStorage.getDailyRecapByDate(today);
-    setActiveRecapData({
-      previousDate: today,
-      newDate: AttendanceStorage.getTodayDate(),
-      recap
-    });
-    setIsArchiveRecapModalOpen(true);
-    showToast(`${res.message}`);
-  };
+
 
   // Manual Archive Today Action
   const handleManualArchiveToday = async () => {
@@ -577,7 +564,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setSchedule(updated);
                   }}
                   showToast={showToast}
-                  onResetTodayAttendance={handleResetTodayAttendance}
                   onManualArchiveToday={handleManualArchiveToday}
                 />
               )}
@@ -586,8 +572,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {activeTab === 'reports' && (
                 <StudentAttendanceRecap
                   schedule={schedule}
-                  canDelete={true}
-                  canCleanData={true}
                   onManualCheckin={onOpenManualCheckin}
                   showToast={showToast}
                 />
