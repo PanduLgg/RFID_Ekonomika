@@ -1065,7 +1065,46 @@ export class AttendanceStorage {
           } else if (item.entity === 'SYSTEM_USER') {
             await setDoc(doc(db, 'system_users', item.id), sanitizeForFirestore(item.payload));
           } else if (item.entity === 'SCHEDULE') {
-            await setDoc(doc(db, 'settings', 'school_schedule'), sanitizeForFirestore(item.payload), { merge: true });
+            const queueSchedule = (item.payload || {}) as Partial<SchoolSchedule>;
+            const queueUpdatedAt = queueSchedule.kioskRemoteUpdatedAt;
+            let shouldSkipUpload = false;
+
+            // 1. Cek terhadap cache jadwal lokal yang telah disinkronkan oleh onSnapshot Firestore
+            const currentLocalSchedule = this.getSchedule();
+            if (currentLocalSchedule?.kioskRemoteUpdatedAt && queueUpdatedAt) {
+              const localTime = new Date(currentLocalSchedule.kioskRemoteUpdatedAt).getTime();
+              const queueTime = new Date(queueUpdatedAt).getTime();
+              if (localTime > queueTime) {
+                shouldSkipUpload = true;
+              }
+            }
+
+            // 2. Jika belum pasti dilewati, verifikasi langsung dengan snapshot server Firestore
+            if (!shouldSkipUpload) {
+              try {
+                const serverDocSnap = await getDocFromServer(doc(db, 'settings', 'school_schedule'));
+                if (serverDocSnap.exists()) {
+                  const serverData = serverDocSnap.data() as Partial<SchoolSchedule>;
+                  if (serverData.kioskRemoteUpdatedAt) {
+                    const serverTime = new Date(serverData.kioskRemoteUpdatedAt).getTime();
+                    const queueTime = queueUpdatedAt ? new Date(queueUpdatedAt).getTime() : 0;
+                    if (serverTime > queueTime) {
+                      shouldSkipUpload = true;
+                      // Pastikan cache lokal diperbarui ke data server yang lebih baru
+                      const normalized = this.normalizeSchedule(serverData);
+                      safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalized));
+                      this.broadcastSync('SCHEDULE_UPDATED', normalized);
+                    }
+                  }
+                }
+              } catch {
+                // Abaikan jika server doc gagal diambil sementara
+              }
+            }
+
+            if (!shouldSkipUpload) {
+              await setDoc(doc(db, 'settings', 'school_schedule'), sanitizeForFirestore(item.payload), { merge: true });
+            }
           } else if (item.entity === 'ALUMNI') {
             const list = Array.isArray(item.payload) ? item.payload : [];
             await setDoc(doc(db, 'settings', 'alumni_data'), {

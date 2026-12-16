@@ -14,6 +14,7 @@ import { SchoolLogo } from '../SchoolLogo';
 import { UserAvatar } from '../UserAvatar';
 import { StatusBadge } from '../ui/StatusBadge';
 import { BaseModal } from '../ui/BaseModal';
+import { getKioskAttendanceBadge } from './kioskStatusBadge';
 import {
   Lock,
   Unlock,
@@ -277,27 +278,8 @@ export const KioskMobileMonitor: React.FC<KioskMobileMonitorProps> = ({
                 : (log.studentClass || matchedStudent?.class || 'Siswa');
               const isEntry = log.type === 'MASUK';
 
-              // Derive StatusBadge variant & label
-              let statusVariant: 'hadir' | 'terlambat' | 'pulang' | 'netral' = 'hadir';
-              let statusLabel = 'Hadir';
-
-              if (isEntry) {
-                if (log.status === 'TERLAMBAT') {
-                  statusVariant = 'terlambat';
-                  statusLabel = `Terlambat +${log.lateMinutes || 0}m`;
-                } else {
-                  statusVariant = 'hadir';
-                  statusLabel = 'Hadir';
-                }
-              } else if (log.type === 'PULANG') {
-                if (log.status === 'PULANG_CEPAT') {
-                  statusVariant = 'terlambat';
-                  statusLabel = 'Pulang Awal';
-                } else {
-                  statusVariant = 'pulang';
-                  statusLabel = 'Pulang';
-                }
-              }
+              // Standardized Kiosk Attendance Status Badge
+              const { variant: statusVariant, label: statusLabel } = getKioskAttendanceBadge(log, isTeacher);
 
               return (
                 <div
@@ -371,7 +353,7 @@ export const KioskMobileMonitor: React.FC<KioskMobileMonitorProps> = ({
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
         size="sm"
-        title="Kontrol Kiosk RFID"
+        title="Pengaturan Kiosk"
         subtitle={currentSchedule.schoolName || 'Sistem Presensi Sekolah'}
         icon={<Monitor className="w-5 h-5" />}
       >
@@ -388,12 +370,16 @@ export const KioskMobileMonitor: React.FC<KioskMobileMonitorProps> = ({
               ) : (
                 <Unlock className="w-4 h-4 text-slate-400 shrink-0" />
               )}
-              <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <span className="font-bold text-xs truncate">
-                  {isKioskLocked ? 'Mode Kiosk Terkunci' : 'Kiosk Tidak Terkunci'}
+                  Kunci Layar PIN
                 </span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  {isKioskLocked ? 'PIN keamanan aktif' : 'Bebas akses menu'}
+                <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
+                  isKioskLocked 
+                    ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-700' 
+                    : 'bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600'
+                }`}>
+                  {isKioskLocked ? 'AKTIF' : 'NONAKTIF'}
                 </span>
               </div>
             </div>
@@ -463,10 +449,19 @@ export const KioskMobileMonitor: React.FC<KioskMobileMonitorProps> = ({
                   setIsMobileMenuOpen(false);
                 }, 'Buka Kunci untuk Mengubah Mode Layar Penuh');
               }}
-              className="w-full h-10 px-3 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-2xs"
+              className="w-full h-10 px-3 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors shadow-2xs"
             >
-              {isFullscreen ? <Minimize2 className="w-4 h-4 text-slate-500 dark:text-slate-400" /> : <Maximize2 className="w-4 h-4 text-slate-500 dark:text-slate-400" />}
-              <span>{isFullscreen ? 'Keluar Mode Layar Penuh' : 'Mode Layar Penuh (Fullscreen)'}</span>
+              <div className="flex items-center gap-2.5">
+                {isFullscreen ? <Minimize2 className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" /> : <Maximize2 className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />}
+                <span>Layar Penuh</span>
+              </div>
+              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
+                isFullscreen
+                  ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700'
+                  : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600'
+              }`}>
+                {isFullscreen ? 'AKTIF' : 'NONAKTIF'}
+              </span>
             </button>
 
             {/* Audio Bell Button */}
@@ -474,14 +469,19 @@ export const KioskMobileMonitor: React.FC<KioskMobileMonitorProps> = ({
               <button
                 type="button"
                 onClick={() => setIsMuted(!isMuted)}
-                className={`w-full h-10 px-3 border rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-2xs ${
-                  isMuted
-                    ? 'bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/50'
-                    : 'bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
-                }`}
+                className="w-full h-10 px-3 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors shadow-2xs"
               >
-                {isMuted ? <BellOff className="w-4 h-4 text-rose-500" /> : <Bell className="w-4 h-4 text-emerald-500" />}
-                <span>{isMuted ? 'Suara Bel: Senyap' : 'Suara Bel: Aktif'}</span>
+                <div className="flex items-center gap-2.5">
+                  {isMuted ? <BellOff className="w-4 h-4 text-rose-500 shrink-0" /> : <Bell className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />}
+                  <span>Suara Bel</span>
+                </div>
+                <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
+                  isMuted
+                    ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-700'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700'
+                }`}>
+                  {isMuted ? 'SENYAP' : 'AKTIF'}
+                </span>
               </button>
             )}
 
@@ -494,21 +494,22 @@ export const KioskMobileMonitor: React.FC<KioskMobileMonitorProps> = ({
                   setIsMobileMenuOpen(false);
                 }, 'Buka Kunci untuk Lihat Auto-Save Offline');
               }}
-              className={`w-full h-10 px-3 border rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-2xs ${
-                isOnline && pendingOfflineCount === 0
-                  ? 'bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700/80'
-                  : 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
-              }`}
+              className="w-full h-10 px-3 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors shadow-2xs"
             >
-              {isOnline && pendingOfflineCount === 0 ? (
-                <Database className="w-4 h-4 text-emerald-500" />
-              ) : (
-                <WifiOff className="w-4 h-4 text-amber-500" />
-              )}
-              <span>
-                {isOnline && pendingOfflineCount === 0
-                  ? 'Status Database Cloud'
-                  : `Auto-Save Offline (${pendingOfflineCount} antrean)`}
+              <div className="flex items-center gap-2.5 min-w-0">
+                {isOnline && pendingOfflineCount === 0 ? (
+                  <Database className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                ) : (
+                  <WifiOff className="w-4 h-4 text-amber-500 shrink-0 animate-pulse" />
+                )}
+                <span>Sinkron Cloud</span>
+              </div>
+              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
+                isOnline && pendingOfflineCount === 0
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700'
+                  : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700'
+              }`}>
+                {isOnline && pendingOfflineCount === 0 ? 'TERHUBUNG' : (pendingOfflineCount > 0 ? `OFFLINE (${pendingOfflineCount})` : 'OFFLINE')}
               </span>
             </button>
 

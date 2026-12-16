@@ -18,6 +18,7 @@ import { UserAvatar } from '../UserAvatar';
 import { StatusBadge } from '../ui/StatusBadge';
 import { AnimatedDigitalClock } from './AnimatedDigitalClock';
 import { KioskTapPopup } from './KioskTapPopup';
+import { getKioskAttendanceBadge } from './kioskStatusBadge';
 import {
   MapPin,
   Lock,
@@ -341,7 +342,7 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                             <span>Layar Penuh</span>
                           </div>
                           <span className="text-[10px] font-mono text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
-                            F11
+                            {isFullscreen ? 'AKTIF' : 'F11'}
                           </span>
                         </button>
 
@@ -428,7 +429,7 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-amber-50 text-amber-700 border-amber-200'
                           }`}>
-                            {isOnline && pendingOfflineCount === 0 ? 'TERHUBUNG' : 'OFFLINE'}
+                            {isOnline && pendingOfflineCount === 0 ? 'TERHUBUNG' : (pendingOfflineCount > 0 ? `OFFLINE (${pendingOfflineCount})` : 'OFFLINE')}
                           </span>
                         </button>
                       </motion.div>
@@ -773,33 +774,8 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                     })();
                     const isEntry = log.type === 'MASUK';
 
-                    // Derive StatusBadge variant & label
-                    let statusVariant: 'hadir' | 'terlambat' | 'pulang' | 'netral' = 'hadir';
-                    let statusLabel = 'MASUK';
-
-                    if (isEntry) {
-                      if (log.status === 'TERLAMBAT') {
-                        statusVariant = 'terlambat';
-                        statusLabel = 'TERLAMBAT';
-                      } else if (log.status === 'TEPAT_WAKTU') {
-                        statusVariant = 'hadir';
-                        statusLabel = 'TEPAT WAKTU';
-                      } else {
-                        statusVariant = 'hadir';
-                        statusLabel = isTeacher ? 'MASUK' : 'HADIR';
-                      }
-                    } else if (log.type === 'PULANG') {
-                      if (log.status === 'PULANG_CEPAT') {
-                        statusVariant = 'terlambat';
-                        statusLabel = 'PULANG AWAL';
-                      } else {
-                        statusVariant = 'pulang';
-                        statusLabel = 'PULANG';
-                      }
-                    } else {
-                      statusVariant = 'netral';
-                      statusLabel = log.status || 'HADIR';
-                    }
+                    // Standardized Kiosk Attendance Status Badge
+                    const { variant: statusVariant, label: statusLabel } = getKioskAttendanceBadge(log, isTeacher);
 
                     return (
                       <div

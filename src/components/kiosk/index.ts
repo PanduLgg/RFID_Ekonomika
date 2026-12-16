@@ -18,3 +18,6 @@ export type { KioskDesktopPanelProps } from './KioskDesktopPanel';
 
 export { KioskMobileMonitor } from './KioskMobileMonitor';
 export type { KioskMobileMonitorProps } from './KioskMobileMonitor';
+
+export { getKioskAttendanceBadge } from './kioskStatusBadge';
+export type { KioskStatusBadgeResult } from './kioskStatusBadge';
