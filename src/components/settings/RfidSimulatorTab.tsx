@@ -14,6 +14,7 @@ import {
   UserCheck
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { evaluateOperationalState } from '../../services/scheduleService';
 
 export interface RfidSimulatorTabProps {
   students: Student[];
@@ -50,6 +51,8 @@ export const RfidSimulatorTab: React.FC<RfidSimulatorTabProps> = ({
   const [simulatorGate, setSimulatorGate] = useState<GateLocation>('pintu_depan');
   const [simulatorLogs, setSimulatorLogs] = useState<SimulatorLogItem[]>([]);
   const [simulatedResultModal, setSimulatedResultModal] = useState<any | null>(null);
+
+  const opState = evaluateOperationalState(schedule);
 
   const handleToggleManualGateOverride = () => {
     const newStatus = !schedule.manualGateOverride;
@@ -134,18 +137,28 @@ export const RfidSimulatorTab: React.FC<RfidSimulatorTabProps> = ({
             </p>
           </div>
         </div>
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex items-center gap-2 border px-3 py-1.5 rounded-lg text-xs font-bold font-mono ${
+            opState.phase === 'locked'
+              ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-400'
+              : opState.phase === 'pre_entry'
+              ? 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+              : opState.phase === 'terlambat'
+              ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-400'
+              : opState.phase === 'pulang'
+              ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-400'
+              : 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+          }`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${opState.isKioskClosed ? 'bg-rose-500' : 'bg-emerald-500 animate-pulse'}`} />
+            <span>{opState.statusTitle}</span>
+          </div>
+
           {schedule.manualGateOverride ? (
             <div className="flex items-center gap-2 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/40 px-3 py-1.5 rounded-lg text-amber-800 dark:text-amber-300 text-xs font-bold font-mono">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              <span>OVERRIDE AKTIF: BEBAS TAP 24/7</span>
+              <span>OVERRIDE AKTIF</span>
             </div>
-          ) : (
-            <div className="flex items-center gap-2 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 px-3 py-1.5 rounded-lg text-emerald-800 dark:text-emerald-300 text-xs font-bold font-mono">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>STATUS NORMAL: SESUAI JADWAL</span>
-            </div>
-          )}
+          ) : null}
         </div>
       </div>
 

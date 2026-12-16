@@ -11,8 +11,12 @@ export const attendanceService = {
    * Enforces 1 Masuk + 1 Pulang per day, anti double-tap cooldown,
    * student vs teacher rules, and tolerance calculations.
    */
-  processRfidTap(rfidUid: string, gateLocation: GateLocation): AttendanceAttemptResult {
-    return AttendanceStorage.processRfidTap(rfidUid, gateLocation);
+  processRfidTap(
+    rfidUid: string,
+    gateLocation: GateLocation,
+    options?: { localUnlockOverride?: boolean; now?: Date }
+  ): AttendanceAttemptResult {
+    return AttendanceStorage.processRfidTap(rfidUid, gateLocation, options);
   },
 
   /**

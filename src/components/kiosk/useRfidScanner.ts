@@ -30,6 +30,7 @@ export interface UseRfidScannerOptions {
   isMuted: boolean;
   isLocked: boolean;
   isKioskLocked?: boolean;
+  localUnlockOverride?: boolean;
   isModalOpen?: boolean;
   isCheckoutSession?: boolean;
   teacherMap?: Map<string, Teacher>;
@@ -61,6 +62,7 @@ export function useRfidScanner({
   isMuted,
   isLocked,
   isKioskLocked = false,
+  localUnlockOverride = false,
   isModalOpen = false,
   isCheckoutSession = false,
   teacherMap,
@@ -147,8 +149,8 @@ export function useRfidScanner({
 
   // Main tap handling logic
   const handleRfidCardTap = useCallback((rfidUid: string) => {
-    // PROTEKSI 1: SAAT MESIN TERKUNCI (MODE MALAM / MANUAL LOCK)
-    if (isLocked || isKioskLocked) {
+    // PROTEKSI 1: SAAT MESIN TERKUNCI (MODE MALAM / MANUAL SCANNER LOCK)
+    if (isLocked) {
       return;
     }
 
@@ -290,74 +292,105 @@ export function useRfidScanner({
       const activeTicket = findActiveTicketForStudent(effectiveTickets, student.id, student.rfidUid);
 
       if (activeTicket) {
-        const gateTitle = gateLocation === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang';
-        const approvedBy = activeTicket.approvedByTeacher || activeTicket.issuedBy;
-        const checkoutRes = attendanceService.processEarlyCheckout({
-          studentId: student.id,
-          rfidUid: student.rfidUid,
-          reason: activeTicket.reason,
-          notes: activeTicket.notes,
-          gateLocation,
-          officerName: activeTicket.issuedBy,
-          earlyCheckoutMethod: 'pre_approval_ticket',
-          approvedBy,
-          approvedByTeacher: approvedBy,
-          recordedByAccount: activeTicket.recordedByAccount,
-          pickupBy: activeTicket.pickupBy,
-          parentVerified: activeTicket.parentVerified,
-          evidenceType: activeTicket.evidenceType,
-          ticketId: activeTicket.id
-        });
+        // Guard: Tiket pulang cepat HANYA diproses jika siswa SUDAH absen masuk dan BELUM absen pulang hari ini
+        const todayRecords = attendanceService.getTodayRecords().filter(r => r.studentId === student.id);
+        const todayEntry = todayRecords.find(r => r.type === 'MASUK');
+        const todayExit = todayRecords.find(r => r.type === 'PULANG');
 
-        if (checkoutRes.success) {
-          // Tandai tiket telah digunakan
-          consumeEarlyCheckoutTicket(activeTicket.id, gateTitle);
-
-          if (!isMuted) {
-            soundEngine.playSuccess();
-            soundEngine.speakText(`Izin pulang cepat disetujui untuk ${student.name}. Alasan: ${activeTicket.reason}. Hati-hati di jalan.`);
+        if (todayEntry && !todayExit) {
+          // Cek jeda anti-spam cooldown antara tap masuk dan tap izin pulang
+          const entryTimeMs = new Date(todayEntry.timestamp).getTime();
+          const diffSeconds = Math.floor((nowMs - entryTimeMs) / 1000);
+          if (diffSeconds < schedule.cooldownSeconds) {
+            if (!isMuted) {
+              soundEngine.playWarning();
+              soundEngine.speakText(`Mohon tunggu ${schedule.cooldownSeconds - diffSeconds} detik sebelum tap izin pulang.`);
+            }
+            if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+            setActiveOverlay({
+              success: false,
+              userType: 'STUDENT',
+              student,
+              rfidUid: cleanUid,
+              scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
+              message: `DITOLAK: Mohon tunggu ${schedule.cooldownSeconds - diffSeconds} detik untuk tap ulang kartu.`,
+              reason: 'COOLDOWN_ACTIVE'
+            });
+            overlayTimerRef.current = setTimeout(() => {
+              setActiveOverlay(null);
+            }, 2500);
+            return;
           }
 
-          if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
-          setActiveOverlay({
-            ...checkoutRes,
-            success: true,
-            reason: 'EARLY_APPROVED',
-            message: `IZIN PULANG CEPAT DISETUJUI: ${student.name} (${student.class})`,
-            student,
-            isEarlyCheckout: true,
+          const gateTitle = gateLocation === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang';
+          const approvedBy = activeTicket.approvedByTeacher || activeTicket.issuedBy;
+          const checkoutRes = attendanceService.processEarlyCheckout({
+            studentId: student.id,
+            rfidUid: student.rfidUid,
+            reason: activeTicket.reason,
+            notes: activeTicket.notes,
+            gateLocation,
+            officerName: activeTicket.issuedBy,
             earlyCheckoutMethod: 'pre_approval_ticket',
-            earlyCheckoutReason: activeTicket.reason,
-            earlyCheckoutNotes: activeTicket.notes,
             approvedBy,
-            scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`
+            approvedByTeacher: approvedBy,
+            recordedByAccount: activeTicket.recordedByAccount,
+            pickupBy: activeTicket.pickupBy,
+            parentVerified: activeTicket.parentVerified,
+            evidenceType: activeTicket.evidenceType,
+            ticketId: activeTicket.id
           });
 
-          if (onRefreshLogsAndStats) {
-            onRefreshLogsAndStats();
-          }
+          if (checkoutRes.success) {
+            // Tandai tiket telah digunakan
+            consumeEarlyCheckoutTicket(activeTicket.id, gateTitle);
 
-          overlayTimerRef.current = setTimeout(() => {
-            setActiveOverlay(null);
-          }, 4000);
-          return;
-        } else if (checkoutRes.reason === 'ALREADY_CHECKED_OUT') {
-          if (!isMuted) {
-            soundEngine.playWarning();
-            soundEngine.speakText(`Siswa ${student.name} sudah tercatat pulang sebelumnya.`);
+            if (!isMuted) {
+              soundEngine.playSuccess();
+              soundEngine.speakText(`Izin pulang cepat disetujui untuk ${student.name}. Alasan: ${activeTicket.reason}. Hati-hati di jalan.`);
+            }
+
+            if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+            setActiveOverlay({
+              ...checkoutRes,
+              success: true,
+              reason: 'EARLY_APPROVED',
+              message: `IZIN PULANG CEPAT DISETUJUI: ${student.name} (${student.class})`,
+              student,
+              isEarlyCheckout: true,
+              earlyCheckoutMethod: 'pre_approval_ticket',
+              earlyCheckoutReason: activeTicket.reason,
+              earlyCheckoutNotes: activeTicket.notes,
+              approvedBy,
+              scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`
+            });
+
+            if (onRefreshLogsAndStats) {
+              onRefreshLogsAndStats();
+            }
+
+            overlayTimerRef.current = setTimeout(() => {
+              setActiveOverlay(null);
+            }, 4000);
+            return;
+          } else if (checkoutRes.reason === 'ALREADY_CHECKED_OUT') {
+            if (!isMuted) {
+              soundEngine.playWarning();
+              soundEngine.speakText(`Siswa ${student.name} sudah tercatat pulang sebelumnya.`);
+            }
+            if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+            setActiveOverlay(checkoutRes);
+            overlayTimerRef.current = setTimeout(() => {
+              setActiveOverlay(null);
+            }, 3000);
+            return;
           }
-          if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
-          setActiveOverlay(checkoutRes);
-          overlayTimerRef.current = setTimeout(() => {
-            setActiveOverlay(null);
-          }, 3000);
-          return;
         }
       }
     }
 
     // PRIORITAS 2: PROSES ABSENSI SISWA & GURU (FLEKSIBEL SEPANJANG HARI)
-    const result = attendanceService.processRfidTap(cleanUid, gateLocation);
+    const result = attendanceService.processRfidTap(cleanUid, gateLocation, { localUnlockOverride });
 
     // =========================================================================
     // JALUR 2: PULANG CEPAT SISWA SEBELUM JAM PULANG - DUAL-TAP GURU PIKET (30 DETIK)
@@ -440,7 +473,11 @@ export function useRfidScanner({
       // Rejection feedback with clear audio explanation
       if (!isMuted) {
         soundEngine.playError();
-        if (result.reason === 'COOLDOWN_ACTIVE') {
+        if (result.reason === 'BEFORE_ENTRY_OPEN') {
+          soundEngine.speakText(`Presensi masuk siswa belum dibuka. Dibuka mulai pukul ${schedule.entryStartTime || '06:00'} WIB.`);
+        } else if (result.reason === 'KIOSK_CLOSED') {
+          soundEngine.speakText('Presensi Ditolak. Mesin Kiosk sedang ditutup.');
+        } else if (result.reason === 'COOLDOWN_ACTIVE') {
           soundEngine.speakText(`Presensi Ditolak. Mohon tunggu beberapa detik sebelum tap ulang.`);
         } else if (result.reason === 'NO_CHECKIN_FOUND') {
           soundEngine.speakText('Perhatian. Data Absen Masuk Pagi Tidak Ditemukan. Silakan lapor Guru Piket.');
@@ -466,11 +503,13 @@ export function useRfidScanner({
   }, [
     gateLocation,
     isCheckoutSession,
-    isKioskLocked,
     isLocked,
     isMuted,
+    localUnlockOverride,
     onRefreshLogsAndStats,
     pendingEarlyAuth,
+    schedule.cooldownSeconds,
+    schedule.entryStartTime,
     schedule.exitStartTime,
     studentMap,
     teacherMap,
@@ -506,8 +545,8 @@ export function useRfidScanner({
         }
       }
 
-      // PROTEKSI ANTI-SPAM: Abaikan seluruh input keyboard/pemindai saat mode terkunci malam aktif
-      if (isLocked || isKioskLocked) {
+      // PROTEKSI ANTI-SPAM: Abaikan seluruh input keyboard/pemindai saat mode terkunci malam / manual scanner lock aktif
+      if (isLocked) {
         return;
       }
 

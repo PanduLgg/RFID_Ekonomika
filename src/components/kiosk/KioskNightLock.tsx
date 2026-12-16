@@ -8,6 +8,7 @@ import { Lock, KeyRound } from 'lucide-react';
 export interface KioskNightLockProps {
   isLocked: boolean;
   manualLock?: boolean;
+  lockReason?: 'manual_scanner_lock' | 'night_lock' | null;
   schedule: SchoolSchedule;
   timeStr: string;
   dateStr: string;
@@ -22,12 +23,15 @@ export interface KioskNightLockProps {
 export const KioskNightLock: React.FC<KioskNightLockProps> = ({
   isLocked,
   manualLock = false,
+  lockReason,
   schedule,
   timeStr,
   dateStr,
   sessionTheme,
   onUnlockClick
 }) => {
+  const isManual = lockReason === 'manual_scanner_lock' || manualLock;
+
   return (
     <AnimatePresence>
       {isLocked && (
@@ -72,14 +76,14 @@ export const KioskNightLock: React.FC<KioskNightLockProps> = ({
             {/* Lock Badge */}
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs sm:text-sm font-bold shadow-lg">
               <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>MESIN KIOSK TERKUNCI</span>
+              <span>{isManual ? 'SCANNER DIKUNCI MANUAL' : 'MODE KUNCI MALAM AKTIF'}</span>
             </div>
 
             {/* Description */}
             <p className="text-xs sm:text-sm text-slate-300 max-w-sm leading-relaxed">
-              {manualLock
+              {isManual
                 ? 'Pemindai kartu RFID dinonaktifkan sementara secara manual oleh petugas keamanan.'
-                : `Pemindai kartu RFID dinonaktifkan sementara. Terbuka otomatis pukul ${schedule.nightLockEnd || '05:00'} WIB.`}
+                : `Pemindai kartu RFID dinonaktifkan sementara (Mode Kunci Malam). Terbuka otomatis pukul ${schedule.nightLockEnd || '05:00'} WIB.`}
             </p>
 
             {/* Unlock Button triggering KioskPinModal */}

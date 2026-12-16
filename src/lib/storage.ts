@@ -56,6 +56,7 @@ import {
   Unsubscribe
 } from 'firebase/firestore';
 import { createEarlyCheckoutLog, deleteEarlyCheckoutLogByAttendanceId } from '../services/earlyCheckoutService';
+import { evaluateOperationalState } from '../services/scheduleService';
 
 export type FirestoreBatchOp =
   | { type: 'set'; ref: any; data: Record<string, unknown>; merge?: boolean }
@@ -3040,6 +3041,9 @@ export class AttendanceStorage {
       const effectiveCooldown = Number(parsed.cooldownSeconds ?? parsed.antiSpamCooldownSeconds ?? 60);
       parsed.cooldownSeconds = effectiveCooldown;
       parsed.antiSpamCooldownSeconds = effectiveCooldown;
+      parsed.entryStartTime = parsed.entryStartTime || '06:00';
+      parsed.entryDeadlineTime = parsed.entryDeadlineTime || '07:15';
+      parsed.exitStartTime = parsed.exitStartTime || '14:00';
       parsed.marqueeTheme = parsed.marqueeTheme || 'emerald';
       parsed.marqueeDisplayMode = parsed.marqueeDisplayMode || 'marquee_scroll';
       parsed.marqueeSpeed = parsed.marqueeSpeed || 'normal';
@@ -3047,6 +3051,9 @@ export class AttendanceStorage {
       parsed.nightLockEnabled = parsed.nightLockEnabled !== false;
       parsed.nightLockStart = parsed.nightLockStart || '20:00';
       parsed.nightLockEnd = parsed.nightLockEnd || '05:00';
+      parsed.manualGateOverride = Boolean(parsed.manualGateOverride);
+      parsed.manualScannerLock = Boolean(parsed.manualScannerLock);
+      parsed.isKioskLocked = Boolean(parsed.isKioskLocked);
       return parsed;
     } catch {
       return initialSchedule;
@@ -3058,6 +3065,9 @@ export class AttendanceStorage {
     const effectiveCooldown = Number(schedule.cooldownSeconds ?? schedule.antiSpamCooldownSeconds ?? 60);
     const normalizedSchedule: SchoolSchedule = {
       ...schedule,
+      entryStartTime: schedule.entryStartTime || '06:00',
+      entryDeadlineTime: schedule.entryDeadlineTime || '07:15',
+      exitStartTime: schedule.exitStartTime || '14:00',
       cooldownSeconds: effectiveCooldown,
       antiSpamCooldownSeconds: effectiveCooldown,
       marqueeSpeed: schedule.marqueeSpeed || 'normal',
@@ -3066,7 +3076,10 @@ export class AttendanceStorage {
       marqueeFontSize: schedule.marqueeFontSize || 'base',
       nightLockEnabled: schedule.nightLockEnabled !== false,
       nightLockStart: schedule.nightLockStart || '20:00',
-      nightLockEnd: schedule.nightLockEnd || '05:00'
+      nightLockEnd: schedule.nightLockEnd || '05:00',
+      manualGateOverride: Boolean(schedule.manualGateOverride),
+      manualScannerLock: Boolean(schedule.manualScannerLock),
+      isKioskLocked: Boolean(schedule.isKioskLocked)
     };
     localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalizedSchedule));
     this.broadcastSync('SCHEDULE_UPDATED', normalizedSchedule);
@@ -3817,19 +3830,39 @@ export class AttendanceStorage {
   }
 
   // --- CORE ATTENDANCE TAP PROCESSING ENGINE ---
-  static processRfidTap(rfidUidClean: string, gateLocation: GateLocation): AttendanceAttemptResult {
+  static processRfidTap(
+    rfidUidClean: string,
+    gateLocation: GateLocation,
+    options?: { localUnlockOverride?: boolean; now?: Date }
+  ): AttendanceAttemptResult {
     const cleanUid = rfidUidClean.trim().toUpperCase();
     const teachers = this.getTeachers();
     const students = this.getStudents();
     const schedule = this.getSchedule();
     const records = this.getAttendanceRecords();
 
-    const now = new Date();
+    const now = options?.now || new Date();
     const todayStr = this.getTodayDate();
     const timeFormatted = now.toTimeString().split(' ')[0]; // "HH:mm:ss"
     const scanTime = `${timeFormatted} WIB`;
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
     const gateName = gateLocation === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang';
+
+    // Single source of truth for time evaluation
+    const opState = evaluateOperationalState(schedule, options);
+
+    // GUARD 0: MESIN TERKUNCI (KUNCI SCANNER MANUAL / KUNCI MALAM)
+    if (opState.isKioskClosed) {
+      const lockMsg = opState.lockReason === 'manual_scanner_lock'
+        ? 'Presensi Ditolak: Kiosk sedang dikunci manual oleh petugas.'
+        : `Presensi Ditolak: Kiosk sedang tutup (Mode Kunci Malam). Dibuka otomatis pukul ${schedule.nightLockEnd || '05:00'} WIB.`;
+      return {
+        success: false,
+        reason: 'KIOSK_CLOSED',
+        rfidUid: cleanUid,
+        scanTime,
+        message: lockMsg
+      };
+    }
 
     // 1. Check if UID belongs to a TEACHER
     const teacher = teachers.find(t => t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid);
@@ -4024,13 +4057,18 @@ export class AttendanceStorage {
       }
     }
 
-    // Determine Attendance Type (MASUK vs PULANG)
-    const [entryStartH, entryStartM] = schedule.entryStartTime.split(':').map(Number);
-    const [deadlineH, deadlineM] = schedule.entryDeadlineTime.split(':').map(Number);
-    const [exitStartH, exitStartM] = schedule.exitStartTime.split(':').map(Number);
-
-    const deadlineMins = deadlineH * 60 + deadlineM;
-    const exitStartMins = exitStartH * 60 + exitStartM;
+    // ATURAN SISWA: CEK APAKAH PRA-MASUK (SESI BELUM DIBUKA)
+    if (opState.isBeforeStudentEntryOpen) {
+      return {
+        success: false,
+        userType: 'STUDENT',
+        student,
+        rfidUid: cleanUid,
+        scanTime,
+        reason: 'BEFORE_ENTRY_OPEN',
+        message: `Sesi absen masuk siswa belum dibuka. Dibuka mulai pukul ${schedule.entryStartTime || '06:00'} WIB.`
+      };
+    }
 
     // Duplicate Check for Student (1 Day = Max 1 Masuk & 1 Pulang)
     const todayRecords = records.filter(r => r.studentId === student.id && r.dateFormatted === todayStr);
@@ -4050,12 +4088,11 @@ export class AttendanceStorage {
       };
     }
 
-    const isExitSession = currentMinutes >= exitStartMins;
     let type: 'MASUK' | 'PULANG' = 'MASUK';
     let workDurationMinutes: number | undefined = undefined;
 
-    // KASUS 2: Sesi Masuk (currentMinutes < exitStartMins)
-    if (!isExitSession) {
+    // KASUS 2: Sesi Masuk (!opState.isStudentExitWindow)
+    if (!opState.isStudentExitWindow) {
       if (todayEntry) {
         return {
           success: false,
@@ -4064,12 +4101,12 @@ export class AttendanceStorage {
           rfidUid: cleanUid,
           scanTime,
           reason: 'ALREADY_CHECKED_IN',
-          message: `Anda Sudah Absen Masuk. Sesi Pulang dibuka pukul ${schedule.exitStartTime} WIB.`
+          message: `Anda Sudah Absen Masuk. Sesi Pulang dibuka pukul ${schedule.exitStartTime || '14:00'} WIB.`
         };
       }
       type = 'MASUK';
     } else {
-      // KASUS 3: Sesi Pulang (currentMinutes >= exitStartMins)
+      // KASUS 3: Sesi Pulang (opState.isStudentExitWindow)
       if (!todayEntry) {
         // Siswa belum punya absen masuk pagi
         return {
@@ -4104,9 +4141,9 @@ export class AttendanceStorage {
     let lateMinutes = 0;
 
     if (type === 'MASUK') {
-      if (currentMinutes > deadlineMins) {
+      if (opState.isStudentLateWindow) {
         status = 'TERLAMBAT';
-        lateMinutes = currentMinutes - deadlineMins;
+        lateMinutes = opState.currentMins - opState.entryDeadlineMins;
       } else {
         status = 'TEPAT_WAKTU';
       }

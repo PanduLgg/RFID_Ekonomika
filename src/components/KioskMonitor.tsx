@@ -29,7 +29,7 @@ import {
   getPopupResultType, 
   POPUP_RESULT_THEME 
 } from './kiosk';
-import { parseTimeToMinutes, isTimeInNightRange } from '../services/scheduleService';
+import { parseTimeToMinutes, isTimeInNightRange, evaluateOperationalState } from '../services/scheduleService';
 
 // =========================================================================
 // STATIC THEME CONFIGURATIONS FOR KIOSK SESSION LAYOUT
@@ -145,7 +145,7 @@ export const KIOSK_SESSION_LAYOUT_THEME: Record<KioskSessionType, KioskSessionLa
   },
   standby: {
     sessionBadgeClass: 'bg-slate-700 text-white shadow-xs',
-    sessionBadgeText: 'STANDBY',
+    sessionBadgeText: 'PRA-MASUK • KHUSUS GURU',
     subtitleClass: 'text-slate-600',
     clockContainerBorder: 'border-slate-300',
     activeGateBtnClass: 'bg-slate-800 text-white font-black shadow-xs',
@@ -324,7 +324,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const executeProtectedAction = (action: () => void, title: string = 'Buka Kunci Layar Kiosk') => {
     if (isKioskLocked) {
       setPinModalTitle(title);
-      setPendingProtectedAction(() => action);
+      setPendingProtectedAction(() => () => action());
       setIsPinModalOpen(true);
     } else {
       action();
@@ -353,7 +353,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const handleToggleLock = () => {
     if (isKioskLocked) {
       setPinModalTitle('Buka Kunci Layar Kiosk');
-      setPendingProtectedAction(() => {
+      setPendingProtectedAction(() => () => {
         setIsKioskLocked(false);
         AttendanceStorage.setKioskLocked(false);
       });
@@ -411,6 +411,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   }, []);
 
   // Realtime Clock State
+  const [currentTime, setCurrentTime] = useState<Date>(() => new Date());
   const [timeStr, setTimeStr] = useState<string>('');
   const [dateStr, setDateStr] = useState<string>('');
   const [dynamicGreeting, setDynamicGreeting] = useState<string>('Selamat Datang');
@@ -418,6 +419,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
+      setCurrentTime(now);
       setTimeStr(now.toLocaleTimeString('id-ID', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/:/g, '.'));
       
       const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -591,64 +593,22 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     };
   }, []);
 
-  // Real-time Firestore sync
-  useEffect(() => {
-    if (!isFirebaseConfigured || !db) return;
+  // Single source of truth for Kiosk operational state & theme
+  const opState = useMemo(() => {
+    const effectiveSchedule: SchoolSchedule = {
+      ...currentSchedule,
+      manualScannerLock: manualLock || currentSchedule.manualScannerLock
+    };
+    return evaluateOperationalState(effectiveSchedule, {
+      now: currentTime,
+      localUnlockOverride: manualUnlockOverride
+    });
+  }, [currentSchedule, currentTime, manualLock, manualUnlockOverride]);
 
-    try {
-      const scheduleDocRef = doc(db, 'settings', 'school_schedule');
-      const unsubscribe = onSnapshot(scheduleDocRef, (snap) => {
-        if (snap.exists()) {
-          const cloudSchedule = snap.data() as Partial<SchoolSchedule>;
-          setCurrentSchedule(prev => ({
-            ...prev,
-            ...cloudSchedule,
-            schoolName: cloudSchedule.schoolName || prev.schoolName || 'SMK Ekonomika Depok',
-            schoolSubtitle: cloudSchedule.schoolSubtitle || prev.schoolSubtitle || 'SMART SYSTEM RFID ATTENDANCE',
-            kioskClockAccent: cloudSchedule.kioskClockAccent || prev.kioskClockAccent || 'emerald',
-            marqueeTheme: cloudSchedule.marqueeTheme || prev.marqueeTheme || 'emerald',
-            marqueeDisplayMode: cloudSchedule.marqueeDisplayMode || prev.marqueeDisplayMode || 'marquee_scroll',
-            marqueeSpeed: cloudSchedule.marqueeSpeed || prev.marqueeSpeed || 'normal',
-            marqueeFontSize: cloudSchedule.marqueeFontSize || prev.marqueeFontSize || 'base'
-          }));
-        }
-      }, () => {});
-
-      return () => unsubscribe();
-    } catch {
-      // Ignore if offline
-    }
-  }, []);
-
-  // Operational schedules in minutes
-  const entryDeadlineMins = parseTimeToMinutes(currentSchedule.entryDeadlineTime || '07:15', 7 * 60 + 15);
-  const exitStartMins = parseTimeToMinutes(currentSchedule.exitStartTime, 14 * 60);
-  const nightLockStartMins = parseTimeToMinutes(currentSchedule.nightLockStart || '20:00', 20 * 60);
-  const nightLockEndMins = parseTimeToMinutes(currentSchedule.nightLockEnd || '05:00', 5 * 60);
-  const nightLockEnabled = currentSchedule.nightLockEnabled !== false;
-
-  const now = new Date();
-  const currentMins = now.getHours() * 60 + now.getMinutes();
-
-  // Night Lock & Session evaluation
-  const isNightTime = isTimeInNightRange(currentMins, nightLockStartMins, nightLockEndMins);
-  const isLocked = manualLock || (nightLockEnabled && isNightTime && !manualUnlockOverride);
-  const isKioskClosed = isLocked;
-  const isCheckoutSession = currentMins >= exitStartMins;
-
-  // Compute session layout theme key (masuk -> terlambat -> pulang -> closed)
-  const sessionStatusKey: KioskSessionType = useMemo(() => {
-    if (isLocked) {
-      return 'closed';
-    }
-    if (isCheckoutSession) {
-      return 'pulang';
-    }
-    if (currentMins > entryDeadlineMins) {
-      return 'terlambat';
-    }
-    return 'masuk';
-  }, [isLocked, isCheckoutSession, currentMins, entryDeadlineMins]);
+  const isLocked = opState.isKioskClosed;
+  const isKioskClosed = opState.isKioskClosed;
+  const isCheckoutSession = opState.isStudentExitWindow;
+  const sessionStatusKey: KioskSessionType = opState.kioskThemeKey;
 
   const sessionTheme = useMemo(() => {
     return KIOSK_SESSION_LAYOUT_THEME[sessionStatusKey];
@@ -690,6 +650,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     isMuted,
     isLocked,
     isKioskLocked,
+    localUnlockOverride: manualUnlockOverride,
     isModalOpen: isPinModalOpen || isDbInfoModalOpen,
     isCheckoutSession,
     teacherMap,
@@ -707,7 +668,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         e.stopPropagation();
         if (isKioskLocked) {
           setPinModalTitle('Buka Kunci Layar Kiosk untuk Ubah Layar Penuh / Minimize');
-          setPendingProtectedAction(() => {
+          setPendingProtectedAction(() => () => {
             toggleFullscreen();
           });
           setIsPinModalOpen(true);
@@ -724,7 +685,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
           e.stopPropagation();
           if (!isPinModalOpen && !isDbInfoModalOpen) {
             setPinModalTitle('Buka Kunci Layar Kiosk untuk Keluar');
-            setPendingProtectedAction(() => {
+            setPendingProtectedAction(() => () => {
               const doc = document as any;
               const exitFs = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
               if (exitFs) {
@@ -836,11 +797,15 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             setPendingProtectedAction(() => () => {
               setManualLock(false);
               setManualUnlockOverride(true);
+              if (currentSchedule.manualScannerLock) {
+                AttendanceStorage.saveSchedule({ ...currentSchedule, manualScannerLock: false });
+              }
             });
             setIsPinModalOpen(true);
           } else {
             setManualLock(true);
             setManualUnlockOverride(false);
+            AttendanceStorage.saveSchedule({ ...currentSchedule, manualScannerLock: true });
           }
         }}
         dismissOverlay={dismissOverlay}
@@ -967,7 +932,8 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       {/* 9. FULLSCREEN NIGHT SECURITY LOCK SCREEN OVERLAY */}
       <KioskNightLock
         isLocked={isLocked}
-        manualLock={manualLock}
+        manualLock={opState.lockReason === 'manual_scanner_lock' || manualLock}
+        lockReason={opState.lockReason}
         schedule={currentSchedule}
         timeStr={timeStr}
         dateStr={dateStr}
@@ -977,6 +943,9 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
           setPendingProtectedAction(() => () => {
             setManualLock(false);
             setManualUnlockOverride(true);
+            if (currentSchedule.manualScannerLock) {
+              AttendanceStorage.saveSchedule({ ...currentSchedule, manualScannerLock: false });
+            }
           });
           setIsPinModalOpen(true);
         }}

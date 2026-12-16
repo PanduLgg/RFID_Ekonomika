@@ -10,9 +10,13 @@ import {
   Database,
   RotateCcw,
   AlertTriangle,
-  RotateCw
+  RotateCw,
+  Radio,
+  ShieldCheck,
+  CheckCircle2
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { evaluateOperationalState, parseTimeToMinutes } from '../../services/scheduleService';
 
 export interface KioskScheduleSettingsProps {
   schedule: SchoolSchedule;
@@ -38,6 +42,31 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
     setScheduleForm(schedule);
   }, [schedule]);
 
+  const currentOpState = evaluateOperationalState(scheduleForm);
+
+  const handleToggleManualScannerLock = () => {
+    const newStatus = !scheduleForm.manualScannerLock;
+    const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
+    const updatedSchedule: SchoolSchedule = {
+      ...scheduleForm,
+      cooldownSeconds: effectiveCooldown,
+      antiSpamCooldownSeconds: effectiveCooldown,
+      manualScannerLock: newStatus,
+      manualGateOverride: newStatus ? false : scheduleForm.manualGateOverride
+    };
+    AttendanceStorage.saveSchedule(updatedSchedule);
+    setScheduleForm(updatedSchedule);
+    onScheduleUpdated(updatedSchedule);
+
+    if (newStatus) {
+      toast.warning('Kiosk Ditutup Manual', 'Pemindaian kartu RFID dinonaktifkan dan layar Kiosk menampilkan mode terkunci.');
+      showToast?.('Kiosk Ditutup Manual: Pemindaian kartu RFID dinonaktifkan.');
+    } else {
+      toast.info('Kiosk Dibuka Normal', 'Kiosk kembali mengikuti jadwal operasional otomatis.');
+      showToast?.('Kiosk Dibuka Normal: Kiosk kembali mengikuti jadwal otomatis.');
+    }
+  };
+
   const handleToggleManualGateOverride = () => {
     const newStatus = !scheduleForm.manualGateOverride;
     const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
@@ -45,7 +74,8 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
       ...scheduleForm,
       cooldownSeconds: effectiveCooldown,
       antiSpamCooldownSeconds: effectiveCooldown,
-      manualGateOverride: newStatus
+      manualGateOverride: newStatus,
+      manualScannerLock: newStatus ? false : scheduleForm.manualScannerLock
     };
     AttendanceStorage.saveSchedule(updatedSchedule);
     setScheduleForm(updatedSchedule);
@@ -62,6 +92,21 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
 
   const handleSaveSchedule = (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Validasi urutan waktu operasional
+    const startMins = parseTimeToMinutes(scheduleForm.entryStartTime || '06:00');
+    const deadlineMins = parseTimeToMinutes(scheduleForm.entryDeadlineTime || '07:15');
+    const exitMins = parseTimeToMinutes(scheduleForm.exitStartTime || '14:00');
+
+    if (startMins >= deadlineMins) {
+      toast.error('Urutan Jam Tidak Valid', 'Jam Buka Masuk harus lebih awal dari Batas Tepat Waktu (Terlambat).');
+      return;
+    }
+    if (deadlineMins >= exitMins) {
+      toast.error('Urutan Jam Tidak Valid', 'Batas Tepat Waktu harus lebih awal dari Mulai Sesi Pulang.');
+      return;
+    }
+
     const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
     const updatedSchedule: SchoolSchedule = {
       ...scheduleForm,
@@ -117,39 +162,122 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
         </div>
       </div>
 
-      {/* CONTROL BOX: BUKA GERBANG MANUAL (TESTING & DEBUG DILUAR JADWAL) */}
+      {/* LIVE OPERATIONAL STATUS BANNER */}
       <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 w-full shadow-sm dark:shadow-none">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span
-              className={`px-2.5 py-0.5 rounded-md font-mono text-[11px] font-semibold uppercase tracking-wider border ${
+            <span className={`px-2.5 py-0.5 rounded-md font-mono text-[11px] font-bold uppercase tracking-wider border ${
+              currentOpState.phase === 'locked'
+                ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30'
+                : currentOpState.phase === 'pre_entry'
+                ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                : currentOpState.phase === 'terlambat'
+                ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30'
+                : currentOpState.phase === 'pulang'
+                ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/30'
+                : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
+            }`}>
+              {currentOpState.statusTitle}
+            </span>
+            <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+              Waktu Sistem: {currentOpState.currentTimeStr} WIB
+            </span>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            {currentOpState.statusSubtitle} • Status Scanner:{' '}
+            <strong className={currentOpState.isKioskClosed ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}>
+              {currentOpState.isKioskClosed ? 'TUTUP / TERKUNCI' : 'AKTIF / SIAP TAP'}
+            </strong>
+          </p>
+        </div>
+      </div>
+
+      {/* DUAL CONTROL BOX: KUNCI SCANNER MANUAL & BUKA GERBANG MANUAL */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
+        {/* 1. Kunci Scanner Manual */}
+        <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3 shadow-sm dark:shadow-none">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold uppercase tracking-wider border ${
+                scheduleForm.manualScannerLock
+                  ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+              }`}>
+                {scheduleForm.manualScannerLock ? 'SCANNER TERKUNCI' : 'SCANNER BUKA'}
+              </span>
+              <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Kunci Operasional Scanner
+              </h4>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Tutup scanner dan aktifkan layar kunci malam Kiosk seketika untuk Siswa & Guru.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleManualScannerLock}
+            className={`h-9 px-3.5 rounded-lg font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer w-fit shadow-sm ${
+              scheduleForm.manualScannerLock
+                ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60'
+            }`}
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>{scheduleForm.manualScannerLock ? 'Buka Kunci Scanner' : 'Kunci Scanner Sekarang'}</span>
+          </button>
+        </div>
+
+        {/* 2. Buka Gerbang Manual (Override) */}
+        <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3 shadow-sm dark:shadow-none">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold uppercase tracking-wider border ${
                 scheduleForm.manualGateOverride
                   ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
-              }`}
-            >
-              {scheduleForm.manualGateOverride ? 'OVERRIDE MANUAL AKTIF' : 'OTOMATIS SESUAI JADWAL'}
-            </span>
-            <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Buka Gerbang Manual (Testing & Debugging di Luar Jam)
-            </h4>
+              }`}>
+                {scheduleForm.manualGateOverride ? 'OVERRIDE MANUAL' : 'SESUAI JADWAL'}
+              </span>
+              <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Buka Gerbang Manual (Override)
+              </h4>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Buka gerbang untuk testing RFID, audio TTS sambutan, dan cek bug di luar jam sekolah.
+            </p>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
-            Aktifkan opsi ini jika Admin ingin melakukan uji coba tap kartu RFID, tes audio/TTS sambutan, dan cek bug di luar jam operasional sekolah tanpa terhalang layar standby.
-          </p>
+          <button
+            type="button"
+            onClick={handleToggleManualGateOverride}
+            className={`h-9 px-3.5 rounded-lg font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer w-fit shadow-sm ${
+              scheduleForm.manualGateOverride
+                ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60'
+            }`}
+          >
+            <span>{scheduleForm.manualGateOverride ? 'Matikan Override' : 'Buka Gerbang Manual'}</span>
+          </button>
         </div>
+      </div>
 
-        <button
-          type="button"
-          onClick={handleToggleManualGateOverride}
-          className={`h-10 px-4 rounded-lg font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0 shadow-sm ${
-            scheduleForm.manualGateOverride
-              ? 'bg-amber-600 hover:bg-amber-700 text-white'
-              : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60'
-          }`}
-        >
-          <span>{scheduleForm.manualGateOverride ? 'Matikan Override (Kunci Normal)' : 'Buka Gerbang Manual Sekarang'}</span>
-        </button>
+      {/* PANDUAN ATURAN BISNIS: GURU VS SISWA */}
+      <div className="p-4 rounded-xl border border-blue-200/80 dark:border-blue-500/20 bg-blue-50/40 dark:bg-blue-950/20 space-y-2.5">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+          <h4 className="text-xs font-bold text-blue-900 dark:text-blue-300 uppercase tracking-wider">
+            Panduan Aturan Operasional: Guru vs Siswa
+          </h4>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+          <div className="bg-white/80 dark:bg-slate-900/60 p-3 rounded-lg border border-blue-100 dark:border-slate-800">
+            <strong className="text-blue-700 dark:text-blue-400 block mb-1">Presensi Guru (Fleksibel):</strong>
+            Guru dapat presensi kapan saja sepanjang Kiosk aktif. Tap ke-1 = Masuk Hadir (tanpa status terlambat). Tap ke-2 = Pulang Hadir (+ hitung durasi kerja). Tap ke-3 = Ditolak karena absensi hari ini sudah lengkap.
+          </div>
+          <div className="bg-white/80 dark:bg-slate-900/60 p-3 rounded-lg border border-blue-100 dark:border-slate-800">
+            <strong className="text-emerald-700 dark:text-emerald-400 block mb-1">Presensi Siswa (Terjadwal):</strong>
+            Siswa terikat aturan: Pra-Masuk ditolak, Masuk Tepat Waktu vs Terlambat, dan Jam Pulang. Sebelum jam pulang, siswa hanya bisa pulang via Izin Pulang Cepat (Tiket Pre-Approval atau Dual-Tap Guru Piket).
+          </div>
+        </div>
       </div>
 
       <form onSubmit={handleSaveSchedule} className="space-y-5 w-full">

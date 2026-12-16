@@ -295,7 +295,8 @@ export interface SchoolSchedule {
   lateToleranceMinutes?: number; // Toleransi keterlambatan (menit)
   kioskPin?: string; // PIN Keamanan Kiosk Screen (Default: 1234)
   academicYear?: string; // Tahun Ajaran Aktif (e.g. "2025/2026")
-  isKioskLocked?: boolean; // Status gembok/kunci layar kiosk terpusat di cloud
+  isKioskLocked?: boolean; // Status gembok/kunci proteksi layar kiosk terpusat (PIN layar, fullscreen, ganti gerbang - TIDAK mematikan RFID)
+  manualScannerLock?: boolean; // Kunci Operasional Scanner Manual (mematikan pemindaian kartu RFID Siswa & Guru serta memunculkan layar kunci malam)
   nightLockEnabled?: boolean; // Mode Kunci Keamanan Malam Anti-Spam (Default: true)
   nightLockStart?: string; // Jam Mulai Kunci Keamanan Malam (Default: "20:00")
   nightLockEnd?: string; // Jam Buka Otomatis Pagi (Default: "05:00")

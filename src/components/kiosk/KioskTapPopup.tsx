@@ -321,11 +321,17 @@ export const KioskTapPopup: React.FC<KioskTapPopupProps> = ({
               <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-rose-900">KARTU BELUM TERDAFTAR</span>
               <span className="text-xs sm:text-sm font-mono text-rose-800 mt-1 font-bold">UID: {maskSensitiveId(activeOverlay.rfidUid)}</span>
             </div>
-          ) : activeOverlay.reason === 'OUTSIDE_HOURS' ? (
+          ) : activeOverlay.reason === 'OUTSIDE_HOURS' || activeOverlay.reason === 'KIOSK_CLOSED' ? (
             <div className={`w-52 sm:w-60 md:w-64 lg:w-72 aspect-[3/4] shrink-0 rounded-xl flex flex-col items-center justify-center p-4 text-center ${popupTheme.photoFrameClass}`}>
               <Lock className="w-14 h-14 text-amber-700 mb-3 drop-shadow-sm" />
               <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-900">MESIN TERKUNCI</span>
-              <span className="text-xs sm:text-sm font-mono text-amber-800 mt-1 font-bold">Di Luar Jam Operasional</span>
+              <span className="text-xs sm:text-sm font-mono text-amber-800 mt-1 font-bold">Kiosk Ditutup</span>
+            </div>
+          ) : activeOverlay.reason === 'BEFORE_ENTRY_OPEN' ? (
+            <div className={`w-52 sm:w-60 md:w-64 lg:w-72 aspect-[3/4] shrink-0 rounded-xl flex flex-col items-center justify-center p-4 text-center ${popupTheme.photoFrameClass}`}>
+              <Clock className="w-14 h-14 text-amber-700 mb-3 drop-shadow-sm" />
+              <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-900">BELUM DIBUKA</span>
+              <span className="text-xs sm:text-sm font-mono text-amber-800 mt-1 font-bold">Pra-Masuk Siswa</span>
             </div>
           ) : activeOverlay.reason === 'EARLY_AUTH_TIMEOUT' ? (
             <div className={`w-52 sm:w-60 md:w-64 lg:w-72 aspect-[3/4] shrink-0 rounded-xl flex flex-col items-center justify-center p-4 text-center ${popupTheme.photoFrameClass}`}>
@@ -395,8 +401,10 @@ export const KioskTapPopup: React.FC<KioskTapPopupProps> = ({
                   : activeOverlay.record?.type === 'PULANG'
                   ? 'ABSENSI PULANG DITERIMA'
                   : 'PRESENSI DITERIMA (TEPAT WAKTU)'
-                : activeOverlay.reason === 'OUTSIDE_HOURS'
-                ? 'MESIN TERKUNCI: DI LUAR JAM OPERASIONAL'
+                : activeOverlay.reason === 'BEFORE_ENTRY_OPEN'
+                ? 'SESI MASUK BELUM DIBUKA'
+                : activeOverlay.reason === 'KIOSK_CLOSED' || activeOverlay.reason === 'OUTSIDE_HOURS'
+                ? 'MESIN KIOSK TERKUNCI'
                 : activeOverlay.reason === 'UNREGISTERED_CARD'
                 ? 'PRESENSI DITOLAK: KARTU BELUM TERDAFTAR'
                 : activeOverlay.reason === 'COOLDOWN_ACTIVE'
@@ -426,8 +434,10 @@ export const KioskTapPopup: React.FC<KioskTapPopupProps> = ({
                 : activeOverlay.student?.name || 
                 (activeOverlay.reason === 'UNREGISTERED_CARD' 
                   ? 'Kartu RFID Belum Terdaftar' 
-                  : activeOverlay.reason === 'OUTSIDE_HOURS' 
+                  : activeOverlay.reason === 'OUTSIDE_HOURS' || activeOverlay.reason === 'KIOSK_CLOSED'
                   ? 'Mesin Terkunci' 
+                  : activeOverlay.reason === 'BEFORE_ENTRY_OPEN'
+                  ? 'Sesi Masuk Belum Dibuka'
                   : activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
                   ? 'Presensi Hari Ini Sudah Lengkap'
                   : activeOverlay.reason === 'NO_CHECKIN_FOUND'
@@ -445,6 +455,10 @@ export const KioskTapPopup: React.FC<KioskTapPopupProps> = ({
                 ? `Batas waktu otorisasi 30 detik telah berakhir tanpa adanya pemindaian kartu Guru Piket. Silakan hubungi petugas Guru Piket secara langsung.`
                 : activeOverlay.reason === 'UNREGISTERED_CARD'
                 ? `Kartu RFID dengan nomor UID [${maskSensitiveId(activeOverlay.rfidUid)}] belum terdaftar dalam sistem sekolah. Silakan daftarkan kartu ini melalui menu Master Siswa atau Master Guru.`
+                : activeOverlay.reason === 'BEFORE_ENTRY_OPEN'
+                ? (activeOverlay.message || 'Sesi absen masuk siswa belum dibuka.')
+                : activeOverlay.reason === 'KIOSK_CLOSED'
+                ? (activeOverlay.message || 'Mesin Kiosk sedang ditutup.')
                 : activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
                 ? (activeOverlay.message || 'Presensi Anda hari ini sudah lengkap (Sudah Absen Masuk & Pulang). Silakan tap kartu kembali pada hari kerja berikutnya.')
                 : activeOverlay.reason === 'NO_CHECKIN_FOUND'
