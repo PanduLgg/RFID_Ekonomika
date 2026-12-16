@@ -488,6 +488,10 @@ export class AttendanceStorage {
       let hasSeededStudentsOnce = false;
       const studentsCol = collection(db, 'students');
       const unsubStudents = onSnapshot(studentsCol, (snapshot) => {
+        if (!snapshot.metadata.fromCache && this.isCloudConnected === false) {
+          this.isCloudConnected = true;
+          this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: true });
+        }
         if (!snapshot.empty) {
           const cloudStudentsMap = new Map<string, Student>();
           snapshot.forEach(docSnap => {
@@ -635,6 +639,10 @@ export class AttendanceStorage {
       let hasSyncedScheduleOnce = false;
       const settingsDoc = doc(db, 'settings', 'school_schedule');
       const unsubSettings = onSnapshot(settingsDoc, (docSnap) => {
+        if (!docSnap.metadata.fromCache && this.isCloudConnected === false) {
+          this.isCloudConnected = true;
+          this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: true });
+        }
         if (docSnap.exists()) {
           const cloudSchedule = docSnap.data() as SchoolSchedule;
           safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(cloudSchedule));
@@ -655,6 +663,10 @@ export class AttendanceStorage {
         where('dateFormatted', '>=', cutoffDateStr)
       );
       const unsubRecords = onSnapshot(recordsCol, (snapshot) => {
+        if (!snapshot.metadata.fromCache && this.isCloudConnected === false) {
+          this.isCloudConnected = true;
+          this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: true });
+        }
         const cloudRecords: AttendanceRecord[] = [];
         if (!snapshot.empty) {
           snapshot.forEach(docSnap => {

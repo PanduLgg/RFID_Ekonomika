@@ -6,6 +6,7 @@ export interface KioskRunningTextProps {
   schedule: SchoolSchedule;
   isCheckoutSession: boolean;
   isKioskClosed: boolean;
+  sessionKey?: 'masuk' | 'terlambat' | 'pulang' | 'standby' | 'closed';
 }
 
 export interface MarqueeThemeStyle {
@@ -175,19 +176,20 @@ export const STATIC_THEME_MAP: Record<string, MarqueeThemeStyle> = {
 export const KioskRunningText: React.FC<KioskRunningTextProps> = ({
   schedule,
   isCheckoutSession,
-  isKioskClosed
+  isKioskClosed,
+  sessionKey
 }) => {
   const selectedThemeKey = schedule.marqueeTheme || 'emerald';
-  const isAutoTheme = selectedThemeKey === 'auto';
-
   let activeStyle = STATIC_THEME_MAP[selectedThemeKey] || STATIC_THEME_MAP.emerald;
 
-  // Auto theme adapts to session state
-  if (isAutoTheme) {
-    if (isKioskClosed) {
+  // Auto/default theme adapts dynamically to session state
+  if (!schedule.marqueeTheme || selectedThemeKey === 'emerald' || selectedThemeKey === 'auto') {
+    if (sessionKey === 'terlambat') {
       activeStyle = STATIC_THEME_MAP.amber_disiplin;
-    } else if (isCheckoutSession) {
+    } else if (sessionKey === 'pulang' || isCheckoutSession) {
       activeStyle = STATIC_THEME_MAP.cyber_blue;
+    } else if (sessionKey === 'closed' || isKioskClosed) {
+      activeStyle = STATIC_THEME_MAP.classic_dark;
     } else {
       activeStyle = STATIC_THEME_MAP.emerald;
     }
@@ -213,13 +215,22 @@ export const KioskRunningText: React.FC<KioskRunningTextProps> = ({
     ? 'text-lg sm:text-xl lg:text-2xl font-black'
     : 'text-sm sm:text-base lg:text-lg font-extrabold';
 
+  const isPulang = sessionKey === 'pulang' || isCheckoutSession;
+  const isLate = sessionKey === 'terlambat';
+  const isClosed = sessionKey === 'closed' || isKioskClosed;
+
   const badgeIcon = schedule.marqueeBadgeIcon 
     ? <span className="text-sm leading-none">{schedule.marqueeBadgeIcon}</span>
-    : (isCheckoutSession ? <LogOut className="w-3.5 h-3.5" /> : <Megaphone className="w-3.5 h-3.5" />);
+    : (isPulang ? <LogOut className="w-3.5 h-3.5" /> : <Megaphone className="w-3.5 h-3.5" />);
   
-  const badgeText = schedule.marqueeBadgeText || (isCheckoutSession ? 'SESI PULANG' : 'PENGUMUMAN');
+  const badgeText = schedule.marqueeBadgeText || (
+    isLate ? 'SESI MASUK • LEWAT BATAS' :
+    isPulang ? 'SESI PULANG' :
+    isClosed ? 'KIOSK TUTUP' :
+    'PENGUMUMAN'
+  );
 
-  const announcementText = isCheckoutSession
+  const announcementText = isPulang
     ? (schedule.announcementTextExit || schedule.announcementText || `Selamat Pulang Siswa-Siswi & Guru ${schedule.schoolName || 'SMK Ekonomika Depok'}! Hati-hati di perjalanan pulang.`)
     : (schedule.announcementTextEntry || schedule.announcementText || `Selamat Datang di ${schedule.schoolName || 'SMK Ekonomika Depok'}! Awali hari dengan disiplin & pindai kartu RFID.`);
 

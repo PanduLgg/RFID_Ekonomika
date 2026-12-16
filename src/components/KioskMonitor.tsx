@@ -77,13 +77,13 @@ export const KIOSK_SESSION_LAYOUT_THEME: Record<KioskSessionType, KioskSessionLa
     liveFeedBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     liveFeedBadgeText: 'LIVE FEED',
     liveFeedDotClass: 'bg-emerald-500 animate-pulse',
-    greetingClass: 'from-emerald-700 via-teal-600 to-emerald-900',
+    greetingClass: 'text-emerald-900 font-black',
     standbyCardClass: 'bg-emerald-50/20 border-emerald-200/80',
     clockTopAccentBar: 'bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-600',
     clockContainerBg: 'bg-gradient-to-b from-emerald-50/70 via-white to-teal-50/40',
-    clockTextColor: 'text-emerald-700',
-    clockSecTextColor: 'text-teal-600',
-    clockColonColor: 'text-emerald-500',
+    clockTextColor: 'text-slate-900 font-black',
+    clockSecTextColor: 'text-emerald-700 font-black',
+    clockColonColor: 'text-emerald-600',
     clockChamberClass: 'bg-white/95 border-2 border-emerald-300/80 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs',
     clockSecChamberClass: 'bg-emerald-50/80 border-2 border-emerald-400/70 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs',
     clockUnitLabelClass: 'text-emerald-600/80 font-bold',
@@ -93,7 +93,7 @@ export const KIOSK_SESSION_LAYOUT_THEME: Record<KioskSessionType, KioskSessionLa
   },
   terlambat: {
     sessionBadgeClass: 'bg-amber-600 text-white shadow-xs',
-    sessionBadgeText: 'SESI MASUK',
+    sessionBadgeText: 'SESI MASUK • LEWAT BATAS',
     subtitleClass: 'text-amber-700',
     clockContainerBorder: 'border-amber-300 ring-2 ring-amber-500/20',
     activeGateBtnClass: 'bg-amber-600 text-white font-black shadow-xs',
@@ -103,13 +103,13 @@ export const KIOSK_SESSION_LAYOUT_THEME: Record<KioskSessionType, KioskSessionLa
     liveFeedBadgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
     liveFeedBadgeText: 'LIVE FEED',
     liveFeedDotClass: 'bg-amber-500 animate-pulse',
-    greetingClass: 'from-amber-700 via-orange-600 to-amber-900',
+    greetingClass: 'text-amber-900 font-black',
     standbyCardClass: 'bg-amber-50/20 border-amber-200/80',
     clockTopAccentBar: 'bg-gradient-to-r from-amber-500 via-orange-400 to-amber-600',
     clockContainerBg: 'bg-gradient-to-b from-amber-50/70 via-white to-orange-50/40',
-    clockTextColor: 'text-amber-800',
-    clockSecTextColor: 'text-orange-600',
-    clockColonColor: 'text-amber-500',
+    clockTextColor: 'text-slate-900 font-black',
+    clockSecTextColor: 'text-amber-700 font-black',
+    clockColonColor: 'text-amber-600',
     clockChamberClass: 'bg-white/95 border-2 border-amber-300/80 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs',
     clockSecChamberClass: 'bg-amber-50/80 border-2 border-amber-400/70 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs',
     clockUnitLabelClass: 'text-amber-600/80 font-bold',
@@ -129,13 +129,13 @@ export const KIOSK_SESSION_LAYOUT_THEME: Record<KioskSessionType, KioskSessionLa
     liveFeedBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
     liveFeedBadgeText: 'LIVE FEED',
     liveFeedDotClass: 'bg-blue-500 animate-pulse',
-    greetingClass: 'from-blue-700 via-indigo-600 to-blue-900',
+    greetingClass: 'text-blue-900 font-black',
     standbyCardClass: 'bg-blue-50/20 border-blue-200/80',
     clockTopAccentBar: 'bg-gradient-to-r from-blue-500 via-sky-400 to-indigo-600',
     clockContainerBg: 'bg-gradient-to-b from-blue-50/70 via-white to-sky-50/40',
-    clockTextColor: 'text-blue-700',
-    clockSecTextColor: 'text-sky-600',
-    clockColonColor: 'text-blue-500',
+    clockTextColor: 'text-slate-900 font-black',
+    clockSecTextColor: 'text-blue-700 font-black',
+    clockColonColor: 'text-blue-600',
     clockChamberClass: 'bg-white/95 border-2 border-blue-300/80 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs',
     clockSecChamberClass: 'bg-blue-50/80 border-2 border-blue-400/70 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs',
     clockUnitLabelClass: 'text-blue-600/80 font-bold',
@@ -155,12 +155,12 @@ export const KIOSK_SESSION_LAYOUT_THEME: Record<KioskSessionType, KioskSessionLa
     liveFeedBadgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
     liveFeedBadgeText: 'STANDBY',
     liveFeedDotClass: 'bg-slate-400',
-    greetingClass: 'from-slate-700 via-slate-600 to-slate-900',
+    greetingClass: 'text-slate-900 font-black',
     standbyCardClass: 'bg-white border-slate-300',
     clockTopAccentBar: 'bg-gradient-to-r from-slate-400 via-slate-500 to-slate-600',
     clockContainerBg: 'bg-gradient-to-b from-white via-slate-50 to-slate-100',
-    clockTextColor: 'text-slate-800',
-    clockSecTextColor: 'text-slate-600',
+    clockTextColor: 'text-slate-900 font-black',
+    clockSecTextColor: 'text-slate-700 font-black',
     clockColonColor: 'text-slate-400',
     clockChamberClass: 'bg-white border-2 border-slate-300 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs',
     clockSecChamberClass: 'bg-slate-50 border-2 border-slate-300 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs',
@@ -181,12 +181,12 @@ export const KIOSK_SESSION_LAYOUT_THEME: Record<KioskSessionType, KioskSessionLa
     liveFeedBadgeClass: 'bg-slate-100 text-slate-600 border-slate-300',
     liveFeedBadgeText: 'TERKUNCI',
     liveFeedDotClass: 'bg-amber-500',
-    greetingClass: 'from-amber-400 via-amber-300 to-amber-500',
+    greetingClass: 'text-amber-300 font-black',
     standbyCardClass: 'bg-slate-900 border-slate-700 text-slate-100',
     clockTopAccentBar: 'bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600',
     clockContainerBg: 'bg-slate-900/95',
-    clockTextColor: 'text-amber-300',
-    clockSecTextColor: 'text-amber-400',
+    clockTextColor: 'text-amber-300 font-black',
+    clockSecTextColor: 'text-amber-400 font-black',
     clockColonColor: 'text-amber-400/80',
     clockChamberClass: 'bg-slate-800 border-2 border-amber-500/40 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs',
     clockSecChamberClass: 'bg-amber-950/40 border-2 border-amber-500/50 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs',
@@ -293,6 +293,32 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const [pendingOfflineCount, setPendingOfflineCount] = useState<number>(() => AttendanceStorage.getPendingSyncQueue().length);
   const [isDbInfoModalOpen, setIsDbInfoModalOpen] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+
+  // Mouseless Idle Cursor Auto-Hide (5s)
+  const [isCursorHidden, setIsCursorHidden] = useState<boolean>(false);
+  const cursorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    const handleActivity = () => {
+      setIsCursorHidden(false);
+      if (cursorTimeoutRef.current) clearTimeout(cursorTimeoutRef.current);
+      cursorTimeoutRef.current = setTimeout(() => {
+        setIsCursorHidden(true);
+      }, 5000);
+    };
+
+    window.addEventListener('mousemove', handleActivity);
+    window.addEventListener('pointerdown', handleActivity);
+    cursorTimeoutRef.current = setTimeout(() => setIsCursorHidden(true), 5000);
+
+    return () => {
+      window.removeEventListener('mousemove', handleActivity);
+      window.removeEventListener('pointerdown', handleActivity);
+      if (cursorTimeoutRef.current) clearTimeout(cursorTimeoutRef.current);
+    };
+  }, []);
+
+  const isBrowserKioskMode = typeof window !== 'undefined' && window.innerHeight >= window.screen.height - 4;
 
   // Protected action executor that checks lock status
   const executeProtectedAction = (action: () => void, title: string = 'Buka Kunci Layar Kiosk') => {
@@ -734,7 +760,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const gateTitle = gateLocation === 'pintu_depan' ? 'PINTU DEPAN' : 'PINTU BELAKANG';
 
   return (
-    <div className="h-full w-full max-w-full overflow-hidden bg-slate-200/80 text-slate-900 flex flex-col justify-between p-2 sm:p-3.5 font-sans select-none relative">
+    <div className={`h-full w-full max-w-full overflow-hidden bg-slate-200/80 text-slate-900 flex flex-col justify-between p-2 sm:p-3.5 font-sans select-none relative ${isCursorHidden && !isPinModalOpen && !isDbInfoModalOpen ? 'cursor-none' : ''}`}>
       
       {/* SCREEN AMBIENT RADIAL FLASH / BORDER GLOW ON TAP */}
       <AnimatePresence>
@@ -874,6 +900,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         schedule={currentSchedule}
         isCheckoutSession={isCheckoutSession}
         isKioskClosed={isKioskClosed}
+        sessionKey={sessionStatusKey}
       />
 
       {/* 5. MODAL STATUS KONEKSI & DIAGNOSTIK DATABASE / AUTO-SAVE OFFLINE */}
@@ -887,25 +914,25 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
       {/* 6. KIOSK LOCKED & WINDOWED MODE WARNING / RE-ENTER FULLSCREEN GUARDIAN */}
       <AnimatePresence>
-        {isKioskLocked && !isFullscreen && (
+        {isKioskLocked && !isFullscreen && !isBrowserKioskMode && (
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 30 }}
-            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-[#18181b]/95 border-2 border-amber-500 text-zinc-100 px-4 py-2.5 rounded-md shadow-2xl backdrop-blur-md flex items-center gap-3 max-w-lg w-[94%]"
+            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-white dark:bg-[#151F32] border-2 border-amber-400 text-slate-900 dark:text-zinc-100 px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md flex items-center gap-3 max-w-lg w-[94%]"
           >
-            <div className="p-2 rounded bg-amber-500/20 text-amber-400 shrink-0">
+            <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
               <Lock className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-black text-amber-300">Mode Kiosk Terkunci</p>
-              <p className="text-[11px] text-slate-300 truncate">Layar penuh tidak aktif. Masuk kembali untuk mengunci tampilan.</p>
+              <p className="text-xs font-black text-amber-700 dark:text-amber-300">Mode Kiosk Terkunci</p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate">Layar penuh tidak aktif. Masuk kembali untuk mengunci tampilan.</p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={toggleFullscreen}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black rounded text-xs font-black transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
+                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
                 <span>Layar Penuh</span>
@@ -913,7 +940,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
               <button
                 type="button"
                 onClick={handleToggleLock}
-                className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded text-xs transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-xl text-xs transition-colors cursor-pointer"
                 title="Buka Kunci PIN"
               >
                 <KeyRound className="w-4 h-4" />

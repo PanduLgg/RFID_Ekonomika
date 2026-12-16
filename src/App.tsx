@@ -74,6 +74,31 @@ function AppInner() {
     return AttendanceStorage.getSchedule();
   }
 
+  const isKioskRoute = location.pathname === '/kiosk';
+
+  // Auto-dismiss dayRolloverToast in Kiosk mode (8 seconds) or on RFID tap event
+  useEffect(() => {
+    if (!dayRolloverToast?.visible) return;
+
+    let timer: NodeJS.Timeout | null = null;
+    if (isKioskRoute) {
+      timer = setTimeout(() => {
+        setDayRolloverToast(null);
+      }, 8000);
+    }
+
+    const handleRfidDismiss = () => {
+      setDayRolloverToast(null);
+    };
+
+    window.addEventListener('rfid_tap_event', handleRfidDismiss);
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('rfid_tap_event', handleRfidDismiss);
+    };
+  }, [dayRolloverToast?.visible, isKioskRoute]);
+
   useEffect(() => {
     // Apply current theme preferences to document.documentElement
     AttendanceStorage.getTheme();
@@ -150,6 +175,11 @@ function AppInner() {
           message: `Pergantian Hari: Data ${prev} diarsip ke database. Hitungan hari ini (${cur}) dimulai dari 0.`,
           recap
         });
+      }
+      if (evt.type === 'ATTENDANCE_RECORD_SAVED' || evt.type === 'ATTENDANCE_UPDATED') {
+        if (isKioskRoute) {
+          setDayRolloverToast(null);
+        }
       }
       if (evt.type === 'OFFLINE_QUEUE_UPDATED' || evt.type === 'OFFLINE_SYNC_COMPLETED' || evt.type === 'NETWORK_STATUS_CHANGED' || evt.type === 'SIMULATE_OFFLINE_CHANGED') {
         setSyncSummary(AttendanceStorage.getSyncSummary());
@@ -323,7 +353,7 @@ function AppInner() {
       )}
 
       {/* Offline Status Alert Banner */}
-      {(!syncSummary.isOnline || syncSummary.pendingQueueCount > 0) && (
+      {(!syncSummary.isOnline || syncSummary.pendingQueueCount > 0) && (!isKioskRoute || syncSummary.pendingQueueCount > 0) && (
         <aside
           aria-label="Status Mode Auto-Save Offline"
           className="bg-amber-950/90 border-b border-amber-500/40 px-3 sm:px-4 py-2 flex items-center justify-between text-xs text-amber-200 z-40 backdrop-blur-xs shrink-0"
@@ -464,56 +494,77 @@ function AppInner() {
       {dayRolloverToast?.visible && (
         <aside 
           aria-label="Notifikasi Pergantian Hari Otomatis"
-          className="fixed top-20 right-4 sm:right-6 z-50 max-w-md w-[calc(100%-2rem)] bg-white dark:bg-[#18181b] border border-slate-200 dark:border-zinc-700 rounded-xl p-4 shadow-xl shadow-slate-900/10 dark:shadow-black/50 backdrop-blur-md animate-fadeIn"
+          className={`fixed top-20 right-4 sm:right-6 z-50 max-w-sm sm:max-w-md w-[calc(100%-2rem)] bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden transition-all duration-300 ${
+            isKioskRoute ? '!bg-white !border-slate-200 !text-slate-900 pointer-events-none' : ''
+          }`}
         >
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+          <div className="p-4 flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
               <CalendarCheck2 className="w-5 h-5" />
             </div>
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5 mb-1">
-                <span className="badge-sharp text-[10px] bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                   Hari Baru
                 </span>
-                <span className="badge-sharp text-[10px] bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                   <Database className="w-2.5 h-2.5" /> Terarsip
                 </span>
               </div>
               <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
                 Absensi Hari Baru: {formatToDDMMYYYY(dayRolloverToast.newDate)}
               </h4>
-              <p className="text-[11px] text-slate-600 dark:text-zinc-300 mt-1 leading-snug">
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-snug">
                 Data kemarin ({formatToDDMMYYYY(dayRolloverToast.previousDate)}) otomatis tersimpan di database. Tampilan hari ini telah direset ke 0.
               </p>
 
-              <div className="flex items-center gap-2 mt-3">
-                <button
-                  onClick={() => {
-                    setIsDayRolloverModalOpen(true);
-                    setDayRolloverToast(prev => prev ? { ...prev, visible: false } : null);
-                  }}
-                  className="btn-primary-sharp text-[11px] flex items-center gap-1.5 shadow-xs cursor-pointer"
-                >
-                  <span>Lihat Rincian Arsip</span>
-                  <ArrowRight className="w-3 h-3" />
-                </button>
-                <button
-                  onClick={() => setDayRolloverToast(prev => prev ? { ...prev, visible: false } : null)}
-                  className="h-8 px-3 rounded text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 dark:border-zinc-700 cursor-pointer transition-colors"
-                >
-                  Tutup
-                </button>
-              </div>
+              {!isKioskRoute && (
+                <div className="flex items-center gap-2 mt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsDayRolloverModalOpen(true);
+                      setDayRolloverToast(prev => prev ? { ...prev, visible: false } : null);
+                    }}
+                    className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                  >
+                    <span>Lihat Rincian Arsip</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDayRolloverToast(prev => prev ? { ...prev, visible: false } : null)}
+                    className="h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold cursor-pointer transition-colors"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              )}
             </div>
 
-            <button
-              onClick={() => setDayRolloverToast(prev => prev ? { ...prev, visible: false } : null)}
-              className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            {!isKioskRoute && (
+              <button
+                type="button"
+                onClick={() => setDayRolloverToast(prev => prev ? { ...prev, visible: false } : null)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
+
+          {/* Passive Progress Bar Indicator in Kiosk Mode */}
+          {isKioskRoute && (
+            <div className="w-full bg-emerald-100 h-1 overflow-hidden">
+              <div 
+                className="h-1 bg-emerald-500 w-full origin-left"
+                style={{
+                  animation: 'toastProgress 8s linear forwards'
+                }}
+              />
+            </div>
+          )}
         </aside>
       )}
 

@@ -2,6 +2,15 @@
    KIOSK ANIMATIONS & PRINT UTILITIES
    ========================================================================= */
 
+@keyframes toastProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 /* Running Text (Marquee) Keyframes */
 @keyframes marquee {
   0% {

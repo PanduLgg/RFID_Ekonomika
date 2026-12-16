@@ -213,7 +213,7 @@ export const KioskMobileMonitor: React.FC<KioskMobileMonitorProps> = ({
           className="w-full h-11 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl font-semibold flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.99] cursor-pointer text-sm"
         >
           <ShieldCheck className="w-4 h-4" />
-          <span>Buka Dashboard Admin / Piket</span>
+          <span>Buka Dashboard</span>
         </button>
       </div>
 
