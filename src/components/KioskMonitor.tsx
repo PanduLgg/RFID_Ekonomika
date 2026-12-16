@@ -271,6 +271,9 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   // Pre-Approved Early Checkout Tickets (Tiket Pulang Cepat dari HP Guru Piket)
   const [todayTickets, setTodayTickets] = useState<EarlyCheckoutTicket[]>([]);
 
+  // Ref tracking remote timestamp to distinguish our own updates from new remote commands
+  const lastAppliedRemoteAtRef = useRef<string | undefined>(currentSchedule.kioskRemoteUpdatedAt);
+
   // Centralized schedule & lock state synchronizer for both props & remote cloud events
   const applyIncomingSchedule = useCallback((nextSchedule: SchoolSchedule) => {
     if (!nextSchedule) return;
@@ -282,15 +285,27 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       marqueeSpeed: nextSchedule.marqueeSpeed || prev.marqueeSpeed || 'normal'
     }));
 
-    // Sinkronkan status scanner lock langsung dari remote cloud
-    setManualLock(Boolean(nextSchedule.manualScannerLock));
-
-    // Reset override lokal agar perintah remote (Tutup, Otomatis, Buka Paksa) selalu berlaku seketika
-    setManualUnlockOverride(false);
-
     if (nextSchedule.isKioskLocked !== undefined) {
       setIsKioskLocked(Boolean(nextSchedule.isKioskLocked));
     }
+
+    // Sinkronkan status scanner lock langsung dari remote cloud
+    setManualLock(Boolean(nextSchedule.manualScannerLock));
+
+    // Reset override lokal HANYA jika ada perintah tutup manual atau perintah baru dari HP Admin
+    const isNewRemoteCommand = Boolean(
+      nextSchedule.kioskRemoteUpdatedAt &&
+      nextSchedule.kioskRemoteUpdatedAt !== lastAppliedRemoteAtRef.current
+    );
+
+    if (
+      nextSchedule.manualScannerLock === true ||
+      (isNewRemoteCommand && nextSchedule.manualGateOverride === false)
+    ) {
+      setManualUnlockOverride(false);
+    }
+
+    lastAppliedRemoteAtRef.current = nextSchedule.kioskRemoteUpdatedAt;
   }, []);
 
   const applyScheduleUpdate = applyIncomingSchedule;
@@ -661,6 +676,26 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     return KIOSK_SESSION_LAYOUT_THEME[sessionStatusKey];
   }, [sessionStatusKey]);
 
+  // Centralized kiosk unlock handler
+  const performKioskUnlock = useCallback(() => {
+    const isNight = opState.isNightWindow;
+    setManualLock(false);
+    setManualUnlockOverride(true);
+
+    const nowIso = new Date().toISOString();
+    const updatedSchedule: SchoolSchedule = {
+      ...currentSchedule,
+      manualScannerLock: false,
+      // Jika dibuka saat jam Kunci Malam aktif, wajib aktifkan manualGateOverride agar tidak langsung terkunci lagi
+      manualGateOverride: isNight ? true : Boolean(currentSchedule.manualGateOverride),
+      kioskRemoteUpdatedAt: nowIso,
+      kioskRemoteUpdatedBy: currentUser?.name || 'Petugas Gerbang',
+    };
+    lastAppliedRemoteAtRef.current = nowIso;
+    setCurrentSchedule(updatedSchedule);
+    AttendanceStorage.saveSchedule(updatedSchedule);
+  }, [opState.isNightWindow, currentSchedule, currentUser]);
+
   // Reset manualUnlockOverride when day changes
   const todayDateString = AttendanceStorage.getTodayDate();
   const lastActiveDateRef = useRef<string>(todayDateString);
@@ -842,25 +877,23 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
           if (isLocked) {
             setPinModalTitle('Buka Kunci Keamanan Layar Kiosk');
             setPendingProtectedAction(() => () => {
-              setManualLock(false);
-              setManualUnlockOverride(true);
-              AttendanceStorage.saveSchedule({
-                ...currentSchedule,
-                manualScannerLock: false,
-                kioskRemoteUpdatedAt: new Date().toISOString(),
-                kioskRemoteUpdatedBy: currentUser?.name || 'Petugas Gerbang'
-              });
+              performKioskUnlock();
             });
             setIsPinModalOpen(true);
           } else {
+            const nowIso = new Date().toISOString();
             setManualLock(true);
             setManualUnlockOverride(false);
-            AttendanceStorage.saveSchedule({
+            const updatedSchedule: SchoolSchedule = {
               ...currentSchedule,
               manualScannerLock: true,
-              kioskRemoteUpdatedAt: new Date().toISOString(),
+              manualGateOverride: false,
+              kioskRemoteUpdatedAt: nowIso,
               kioskRemoteUpdatedBy: currentUser?.name || 'Petugas Gerbang'
-            });
+            };
+            lastAppliedRemoteAtRef.current = nowIso;
+            setCurrentSchedule(updatedSchedule);
+            AttendanceStorage.saveSchedule(updatedSchedule);
           }
         }}
         dismissOverlay={dismissOverlay}
@@ -996,14 +1029,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         onUnlockClick={() => {
           setPinModalTitle('Buka Kunci Keamanan Layar Kiosk');
           setPendingProtectedAction(() => () => {
-            setManualLock(false);
-            setManualUnlockOverride(true);
-            AttendanceStorage.saveSchedule({
-              ...currentSchedule,
-              manualScannerLock: false,
-              kioskRemoteUpdatedAt: new Date().toISOString(),
-              kioskRemoteUpdatedBy: currentUser?.name || 'Petugas Gerbang'
-            });
+            performKioskUnlock();
           });
           setIsPinModalOpen(true);
         }}
