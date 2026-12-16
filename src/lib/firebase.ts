@@ -60,6 +60,11 @@ const rawConfig = appletConfig as {
   firestoreDatabaseId?: string;
 };
 
+const hasCustomEnvConfig = Boolean(
+  import.meta.env.VITE_FIREBASE_API_KEY &&
+  import.meta.env.VITE_FIREBASE_PROJECT_ID
+);
+
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || rawConfig.apiKey || '',
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || rawConfig.authDomain || '',
@@ -69,8 +74,9 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID || rawConfig.appId || '',
 };
 
-export const firestoreDatabaseId: string | undefined = 
-  import.meta.env.VITE_FIREBASE_DATABASE_ID || rawConfig.firestoreDatabaseId || undefined;
+export const firestoreDatabaseId: string | undefined = hasCustomEnvConfig
+  ? (import.meta.env.VITE_FIREBASE_DATABASE_ID || undefined)
+  : (rawConfig.firestoreDatabaseId || undefined);
 
 // Cek apakah konfigurasi environment telah diisi
 export const isFirebaseConfigured = Boolean(

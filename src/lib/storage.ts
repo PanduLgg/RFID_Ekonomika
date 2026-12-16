@@ -44,7 +44,9 @@ import {
   updateDoc,
   deleteField,
   getDoc,
-  getDocs, 
+  getDocs,
+  getDocFromServer,
+  getDocsFromServer, 
   deleteDoc, 
   onSnapshot, 
   writeBatch,
@@ -538,7 +540,7 @@ export class AttendanceStorage {
           this.broadcastSync('STUDENTS_UPDATED');
           this.autoHealAttendanceRecords();
           if (onSyncChange) onSyncChange('synced');
-        } else if (!hasSeededStudentsOnce) {
+        } else if (!hasSeededStudentsOnce && !snapshot.metadata.fromCache) {
           hasSeededStudentsOnce = true;
           const localStudents = this.getStudents();
           if (localStudents.length > 0) {
@@ -600,7 +602,7 @@ export class AttendanceStorage {
           safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify(merged));
           this.broadcastSync('TEACHERS_UPDATED');
           this.autoHealAttendanceRecords();
-        } else if (!hasSeededTeachersOnce) {
+        } else if (!hasSeededTeachersOnce && !snapshot.metadata.fromCache) {
           hasSeededTeachersOnce = true;
           const localTeachers = this.getTeachers();
           if (localTeachers.length > 0) {
@@ -624,7 +626,7 @@ export class AttendanceStorage {
           const sorted = Array.from(new Set(cloudClasses)).sort();
           safeStorageSet(STORAGE_KEYS.CLASSES, JSON.stringify(sorted));
           this.broadcastSync('CLASSES_UPDATED', sorted);
-        } else if (!hasSeededClassesOnce) {
+        } else if (!hasSeededClassesOnce && !snapshot.metadata.fromCache) {
           hasSeededClassesOnce = true;
           const localClasses = this.getClasses();
           if (localClasses.length > 0) {
@@ -639,7 +641,8 @@ export class AttendanceStorage {
       let hasSyncedScheduleOnce = false;
       const settingsDoc = doc(db, 'settings', 'school_schedule');
       const unsubSettings = onSnapshot(settingsDoc, (docSnap) => {
-        if (!docSnap.metadata.fromCache && this.isCloudConnected === false) {
+        const isFromCache = Boolean((docSnap as any)?.metadata?.fromCache);
+        if (!isFromCache && this.isCloudConnected === false) {
           this.isCloudConnected = true;
           this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: true });
         }
@@ -647,10 +650,16 @@ export class AttendanceStorage {
           const cloudSchedule = docSnap.data() as SchoolSchedule;
           safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(cloudSchedule));
           this.broadcastSync('SCHEDULE_UPDATED', cloudSchedule);
-        } else if (!hasSyncedScheduleOnce) {
+        } else if (!hasSyncedScheduleOnce && !isFromCache) {
           hasSyncedScheduleOnce = true;
-          const localSchedule = this.getSchedule();
-          this.syncScheduleToCloud(localSchedule);
+          getDocFromServer(settingsDoc).then(serverSnap => {
+            if (!serverSnap.exists()) {
+              const localSchedule = this.getSchedule();
+              this.syncScheduleToCloud(localSchedule);
+            }
+          }).catch(() => {
+            // Offline / error: do not overwrite
+          });
         }
       }, (err) => {
         handleFirestoreError(err, OperationType.GET, 'settings/school_schedule');
@@ -741,10 +750,9 @@ export class AttendanceStorage {
           });
           localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(cloudUsers));
           this.broadcastSync('USERS_UPDATED');
-        } else if (!hasSeededUsersOnce) {
+        } else if (!hasSeededUsersOnce && !snapshot.metadata.fromCache) {
           hasSeededUsersOnce = true;
-          const localUsers = this.getSystemUsers();
-          this.seedSystemUsersToCloud(localUsers);
+          this.seedSystemUsersToCloud();
         }
       }, (err) => {
         handleFirestoreError(err, OperationType.GET, 'system_users');
@@ -791,12 +799,13 @@ export class AttendanceStorage {
       let hasSeededAlumniOnce = false;
       const alumniDoc = doc(db, 'settings', 'alumni_data');
       const unsubAlumni = onSnapshot(alumniDoc, (docSnap) => {
+        const isFromCache = Boolean((docSnap as any)?.metadata?.fromCache);
         if (docSnap.exists()) {
           const data = docSnap.data();
           const cloudAlumni = (data?.list as AlumniStudent[]) || [];
           localStorage.setItem(STORAGE_KEYS.ALUMNI, JSON.stringify(cloudAlumni));
           this.broadcastSync('ALUMNI_UPDATED');
-        } else if (!hasSeededAlumniOnce) {
+        } else if (!hasSeededAlumniOnce && !isFromCache) {
           hasSeededAlumniOnce = true;
           const localAlumni = this.getAlumniStudents();
           if (localAlumni.length > 0) {
@@ -811,12 +820,13 @@ export class AttendanceStorage {
       let hasSeededArchivesOnce = false;
       const archivesDoc = doc(db, 'settings', 'academic_archives');
       const unsubArchives = onSnapshot(archivesDoc, (docSnap) => {
+        const isFromCache = Boolean((docSnap as any)?.metadata?.fromCache);
         if (docSnap.exists()) {
           const data = docSnap.data();
           const cloudArchives = (data?.list as AcademicYearArchive[]) || [];
           localStorage.setItem(STORAGE_KEYS.ACADEMIC_ARCHIVES, JSON.stringify(cloudArchives));
           this.broadcastSync('ACADEMIC_ARCHIVES_UPDATED');
-        } else if (!hasSeededArchivesOnce) {
+        } else if (!hasSeededArchivesOnce && !isFromCache) {
           hasSeededArchivesOnce = true;
           const localArchives = this.getAcademicYearArchives();
           if (localArchives.length > 0) {
@@ -1172,11 +1182,11 @@ export class AttendanceStorage {
   }
 
   // Helper cloud seeders
-  private static async seedSystemUsersToCloud(users?: SystemUser[]) {
-    if (!isFirebaseConfigured) return;
+  private static async seedSystemUsersToCloud() {
+    if (!isFirebaseConfigured || !db) return;
     try {
-      const snap = await getDocs(collection(db, 'system_users'));
-      if (!snap.empty && snap.size > 0) {
+      const snap = await getDocsFromServer(collection(db, 'system_users'));
+      if (!snap.empty || snap.size > 0) {
         return;
       }
       const ops: FirestoreBatchOp[] = initialSystemUsers.slice(0, 2).map(u => {
@@ -1189,8 +1199,9 @@ export class AttendanceStorage {
         };
       });
       await this.commitBatchOperations(ops);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'system_users');
+    } catch {
+      // Jika terjadi error atau offline, jangan pernah melakukan seeding
+      return;
     }
   }
 
@@ -2238,7 +2249,6 @@ export class AttendanceStorage {
     if (typeof window === 'undefined') return initialSystemUsers;
     const data = localStorage.getItem(STORAGE_KEYS.SYSTEM_USERS);
     if (!data) {
-      this.saveSystemUsers(initialSystemUsers);
       return initialSystemUsers;
     }
     try {
@@ -2257,7 +2267,6 @@ export class AttendanceStorage {
           };
         });
       }
-      this.saveSystemUsers(initialSystemUsers);
       return initialSystemUsers;
     } catch {
       return initialSystemUsers;
