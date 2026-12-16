@@ -47,15 +47,30 @@ export interface FirestoreErrorInfo {
   };
 }
 
-// Konfigurasi Firebase dari Environment Variables
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+import appletConfig from '../../firebase-applet-config.json';
+
+// Konfigurasi Firebase dari Environment Variables atau firebase-applet-config.json
+const rawConfig = appletConfig as {
+  apiKey?: string;
+  authDomain?: string;
+  projectId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId?: string;
+  firestoreDatabaseId?: string;
 };
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || rawConfig.apiKey || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || rawConfig.authDomain || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || rawConfig.projectId || '',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || rawConfig.storageBucket || '',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || rawConfig.messagingSenderId || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || rawConfig.appId || '',
+};
+
+export const firestoreDatabaseId: string | undefined = 
+  import.meta.env.VITE_FIREBASE_DATABASE_ID || rawConfig.firestoreDatabaseId || undefined;
 
 // Cek apakah konfigurasi environment telah diisi
 export const isFirebaseConfigured = Boolean(
@@ -65,8 +80,8 @@ export const isFirebaseConfigured = Boolean(
 
 if (!isFirebaseConfigured) {
   console.warn(
-    '[Firebase] Variabel konfigurasi Firebase (VITE_FIREBASE_*) belum terisi di file environment. ' +
-    'Aplikasi tetap berjalan normal menggunakan mode penyimpanan lokal (offline/localStorage).'
+    '[Firebase] Variabel konfigurasi Firebase belum terisi. ' +
+    'Aplikasi berjalan dalam mode penyimpanan lokal (offline/localStorage).'
   );
 }
 
@@ -86,17 +101,21 @@ const activeConfig = isFirebaseConfigured
 const app = initializeApp(activeConfig);
 export const auth = getAuth(app);
 
-// Inisialisasi Firestore dengan IndexedDB Persistent Cache bawaan (multi-tab support)
+// Inisialisasi Firestore dengan IndexedDB Persistent Cache bawaan (multi-tab support) dan databaseId
 let dbInstance: Firestore;
 try {
-  dbInstance = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager()
-    })
-  });
+  dbInstance = initializeFirestore(
+    app,
+    {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      })
+    },
+    firestoreDatabaseId
+  );
 } catch {
   // Fallback jika Firestore sudah pernah diinisialisasi atau lingkungan tidak mendukung IndexedDB
-  dbInstance = getFirestore(app);
+  dbInstance = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
 }
 export const db = dbInstance;
 
