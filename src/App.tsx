@@ -408,7 +408,6 @@ function AppInner() {
                       setIsMuted={setIsMuted}
                       onOpenLogin={() => navigate('/login')}
                       currentUser={currentUser}
-                      onLogout={handleRequestLogout}
                       onOpenDashboard={() => navigate('/dashboard')}
                     />
                   </div>

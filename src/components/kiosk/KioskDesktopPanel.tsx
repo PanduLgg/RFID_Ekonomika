@@ -66,7 +66,6 @@ export interface KioskDesktopPanelProps {
   currentUser: AuthUser | SystemUser | null;
   onOpenDashboard: (role: Role) => void;
   onOpenLogin: () => void;
-  onLogout?: () => void;
   isOnline: boolean;
   pendingOfflineCount: number;
   isKioskLocked: boolean;
@@ -107,7 +106,6 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
   currentUser,
   onOpenDashboard,
   onOpenLogin,
-  onLogout,
   isOnline,
   pendingOfflineCount,
   isKioskLocked,
@@ -136,7 +134,7 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
         icon: <LogOut className="w-3.5 h-3.5 shrink-0" />,
         label: 'SESI PULANG',
         timeRange: `${currentSchedule.exitStartTime} – ${currentSchedule.nightLockStart || '20:00'}`,
-        note: 'SESI KELUAR SEKOLAH'
+        note: 'PULANG SEKOLAH'
       };
     }
     if (sessionKey === 'terlambat') {
@@ -146,7 +144,7 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
         icon: <AlertCircle className="w-3.5 h-3.5 shrink-0" />,
         label: 'MASUK • LEWAT BATAS',
         timeRange: `> ${currentSchedule.entryDeadlineTime}`,
-        note: 'SESI TERLAMBAT'
+        note: 'MASUK TERLAMBAT'
       };
     }
     if (sessionKey === 'masuk') {
@@ -166,7 +164,7 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
         icon: <Lock className="w-3.5 h-3.5 shrink-0" />,
         label: 'TERKUNCI',
         timeRange: 'MALAM / TUTUP',
-        note: 'KUNCI OPERASIONAL'
+        note: 'TERKUNCI'
       };
     }
     // standby / pre-entry
@@ -176,7 +174,7 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
       icon: <Clock className="w-3.5 h-3.5 shrink-0" />,
       label: 'PRA-MASUK',
       timeRange: `BUKA ${currentSchedule.entryStartTime}`,
-      note: 'KHUSUS GURU'
+      note: 'JAM KHUSUS'
     };
   })();
 
@@ -264,24 +262,26 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                 {/* 2. Garis Pembatas Vertikal Halus */}
                 <div className="hidden sm:block h-5 w-px bg-slate-200 mx-0.5" />
 
-                {/* 3. Tombol Kunci (Operasional Lock) */}
+                {/* 3. Tombol Tutup Kiosk (Operasional Lock) */}
                 <button
                   type="button"
                   tabIndex={-1}
                   onClick={(e) => {
                     e.currentTarget.blur();
-                    onManualLockToggle();
+                    executeProtectedAction(() => {
+                      onManualLockToggle();
+                    }, isLocked ? 'Buka Kunci untuk Mengaktifkan Scanner' : 'Buka Kunci untuk Menutup Kiosk');
                   }}
                   className={`h-9 px-3 rounded-xl border font-bold text-xs inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
                     isLocked 
                       ? 'bg-amber-600 hover:bg-amber-500 text-white border-amber-700 shadow-amber-500/25 ring-2 ring-amber-400/30' 
                       : 'bg-amber-50/80 hover:bg-amber-100/80 text-amber-800 border-amber-200/90'
                   }`}
-                  title={isLocked ? 'Buka Kunci Operasional Scanner' : 'Kunci Operasional Scanner Manual'}
-                  aria-label="Kunci Operasional Scanner"
+                  title={isLocked ? 'Buka Kembali Scanner Kiosk' : 'Tutup & Nonaktifkan Scanner Kiosk'}
+                  aria-label={isLocked ? 'Buka Kembali Scanner Kiosk' : 'Tutup & Nonaktifkan Scanner Kiosk'}
                 >
                   <Lock className="w-4 h-4 shrink-0" />
-                  <span className="hidden sm:inline">{isLocked ? 'Terkunci' : 'Kunci'}</span>
+                  <span className="hidden sm:inline">{isLocked ? 'Terkunci' : 'Tutup Kiosk'}</span>
                 </button>
 
                 {/* 4. Tombol Pengaturan (Dropdown Kontrol) */}
@@ -431,30 +431,6 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                             {isOnline && pendingOfflineCount === 0 ? 'TERHUBUNG' : 'OFFLINE'}
                           </span>
                         </button>
-
-                        {/* 5. KELUAR AKUN (LOGOUT) - HANYA JIKA USER SUDAH LOGIN */}
-                        {currentUser && onLogout && (
-                          <div className="pt-1 mt-0.5 border-t border-slate-100">
-                            <button
-                              type="button"
-                              tabIndex={-1}
-                              onClick={(e) => {
-                                e.currentTarget.blur();
-                                setIsActionMenuOpen(false);
-                                onLogout();
-                              }}
-                              className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors flex items-center justify-between cursor-pointer"
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <LogOut className="w-4 h-4 text-rose-500 shrink-0" />
-                                <span className="truncate">Keluar Akun ({currentUser.name || currentUser.username})</span>
-                              </div>
-                              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
-                                LOGOUT
-                              </span>
-                            </button>
-                          </div>
-                        )}
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -483,7 +459,9 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                     tabIndex={-1}
                     onClick={(e) => {
                       e.currentTarget.blur();
-                      onOpenLogin();
+                      executeProtectedAction(() => {
+                        onOpenLogin();
+                      }, 'Buka Kunci untuk Login Petugas');
                     }}
                     className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl h-9 px-3.5 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0"
                     title="Login Petugas / Admin"

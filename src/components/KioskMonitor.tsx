@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { 
   GateLocation, 
   SchoolSchedule, 
@@ -204,7 +204,6 @@ interface KioskMonitorProps {
   setGateLocation?: (gate: GateLocation) => void;
   onOpenDashboard?: (role: Role) => void;
   onOpenLogin?: () => void;
-  onLogout?: () => void;
   isMuted?: boolean;
   setIsMuted?: (muted: boolean) => void;
 }
@@ -223,7 +222,6 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   setGateLocation: propSetGateLocation,
   onOpenDashboard = () => {},
   onOpenLogin = () => {},
-  onLogout,
   isMuted = false,
   setIsMuted
 }) => {
@@ -257,8 +255,14 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const [allTodayLogs, setAllTodayLogs] = useState<AttendanceRecord[]>([]);
 
   // Kiosk Lock Screen & Security PIN state
-  const [isKioskLocked, setIsKioskLocked] = useState<boolean>(() => AttendanceStorage.isKioskLocked());
-  const [manualLock, setManualLock] = useState<boolean>(false);
+  const [isKioskLocked, setIsKioskLocked] = useState<boolean>(() => {
+    if (schedule?.isKioskLocked !== undefined) return Boolean(schedule.isKioskLocked);
+    return AttendanceStorage.isKioskLocked();
+  });
+  const [manualLock, setManualLock] = useState<boolean>(() => {
+    if (schedule?.manualScannerLock !== undefined) return Boolean(schedule.manualScannerLock);
+    return Boolean(AttendanceStorage.getSchedule()?.manualScannerLock);
+  });
   const [manualUnlockOverride, setManualUnlockOverride] = useState<boolean>(false);
   const [isPinModalOpen, setIsPinModalOpen] = useState<boolean>(false);
   const [pinModalTitle, setPinModalTitle] = useState<string>('Buka Kunci Layar Kiosk');
@@ -267,15 +271,35 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   // Pre-Approved Early Checkout Tickets (Tiket Pulang Cepat dari HP Guru Piket)
   const [todayTickets, setTodayTickets] = useState<EarlyCheckoutTicket[]>([]);
 
+  // Centralized schedule & lock state synchronizer
+  const applyScheduleUpdate = useCallback((newSchedule: SchoolSchedule) => {
+    if (!newSchedule) return;
+    setCurrentSchedule(prev => ({
+      ...prev,
+      ...newSchedule,
+      schoolName: newSchedule.schoolName || prev.schoolName,
+      schoolSubtitle: newSchedule.schoolSubtitle || prev.schoolSubtitle,
+      marqueeSpeed: newSchedule.marqueeSpeed || prev.marqueeSpeed || 'normal'
+    }));
+
+    if (newSchedule.manualScannerLock !== undefined) {
+      const isScannerLocked = Boolean(newSchedule.manualScannerLock);
+      setManualLock(isScannerLocked);
+      if (isScannerLocked) {
+        setManualUnlockOverride(false);
+      }
+    }
+
+    if (newSchedule.isKioskLocked !== undefined) {
+      setIsKioskLocked(Boolean(newSchedule.isKioskLocked));
+    }
+  }, []);
+
   useEffect(() => {
     if (schedule) {
-      setCurrentSchedule(prev => ({
-        ...prev,
-        ...schedule,
-        marqueeSpeed: schedule.marqueeSpeed || prev.marqueeSpeed || 'normal'
-      }));
+      applyScheduleUpdate(schedule);
     }
-  }, [schedule]);
+  }, [schedule, applyScheduleUpdate]);
 
   const [stats, setStats] = useState<AttendanceStats>({
     totalStudents: 0,
@@ -482,7 +506,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   }, [allTeachers]);
 
   // Refresh recent logs & stats for today
-  const refreshLogsAndStats = () => {
+  const refreshLogsAndStats = useCallback(() => {
     AttendanceStorage.checkAndProcessDayRollover();
     const all = AttendanceStorage.getAttendanceRecords();
     const todayStr = AttendanceStorage.getTodayDate();
@@ -492,7 +516,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     setStats(AttendanceStorage.getStatsToday());
     setAllStudents(AttendanceStorage.getStudents());
     setAllTeachers(AttendanceStorage.getTeachers());
-  };
+  }, []);
 
   // Chronological arrival ranking today
   const studentArrivalsToday = useMemo(() => {
@@ -581,17 +605,40 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       setPendingOfflineCount(AttendanceStorage.getPendingSyncQueue().length);
     };
 
-    const unsubscribe = AttendanceStorage.onSyncEvent((type) => {
-      if (type === 'attendance_sync' || type === 'attendance_updated') {
+    const unsubscribe = AttendanceStorage.onSyncEvent((type, payload) => {
+      const eventType = String(type || '').toUpperCase();
+
+      if (
+        eventType === 'ATTENDANCE_SYNC' ||
+        eventType === 'ATTENDANCE_UPDATED' ||
+        eventType === 'STUDENTS_UPDATED' ||
+        eventType === 'TEACHERS_UPDATED' ||
+        eventType === 'BACKUP_RESTORED' ||
+        eventType === 'DAY_CHANGED'
+      ) {
         refreshLogsAndStats();
       }
+
+      if (eventType === 'SCHEDULE_UPDATED') {
+        const latestSchedule = (payload as SchoolSchedule) || AttendanceStorage.getSchedule();
+        applyScheduleUpdate(latestSchedule);
+      }
+
+      if (eventType === 'BACKUP_RESTORED') {
+        applyScheduleUpdate(AttendanceStorage.getSchedule());
+      }
+
+      if (eventType === 'KIOSK_LOCK_CHANGED') {
+        setIsKioskLocked(AttendanceStorage.isKioskLocked());
+      }
+
       updateConnHealth();
     });
 
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [applyScheduleUpdate, refreshLogsAndStats]);
 
   // Single source of truth for Kiosk operational state & theme
   const opState = useMemo(() => {
@@ -780,7 +827,6 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         currentUser={currentUser}
         onOpenDashboard={onOpenDashboard}
         onOpenLogin={onOpenLogin}
-        onLogout={onLogout}
         isOnline={isOnline}
         pendingOfflineCount={pendingOfflineCount}
         isKioskLocked={isKioskLocked}

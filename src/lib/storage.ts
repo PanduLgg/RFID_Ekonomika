@@ -648,9 +648,10 @@ export class AttendanceStorage {
           this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: true });
         }
         if (docSnap.exists()) {
-          const cloudSchedule = docSnap.data() as SchoolSchedule;
-          safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(cloudSchedule));
-          this.broadcastSync('SCHEDULE_UPDATED', cloudSchedule);
+          const rawCloudSchedule = docSnap.data() as Partial<SchoolSchedule>;
+          const normalizedCloudSchedule = this.normalizeSchedule(rawCloudSchedule);
+          safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalizedCloudSchedule));
+          this.broadcastSync('SCHEDULE_UPDATED', normalizedCloudSchedule);
         } else if (!hasSyncedScheduleOnce && !isFromCache) {
           hasSyncedScheduleOnce = true;
           getDocFromServer(settingsDoc).then(serverSnap => {
@@ -3016,45 +3017,46 @@ export class AttendanceStorage {
   }
 
   // --- SCHEDULE & SETTINGS ---
+  static normalizeSchedule(raw: Partial<SchoolSchedule> | null | undefined): SchoolSchedule {
+    const base = raw || {};
+    const effectiveCooldown = Number(base.cooldownSeconds ?? base.antiSpamCooldownSeconds ?? 60);
+    return {
+      ...initialSchedule,
+      ...base,
+      schoolName: base.schoolName && base.schoolName !== "SMK / SMA UTAMA MANDIRI" ? base.schoolName : "SMK EKONOMIKA DEPOK",
+      schoolAddress: base.schoolAddress || "Jl. Raya Sawangan No. 45, Pancoran Mas, Kota Depok, Jawa Barat",
+      academicYear: (!base.academicYear || base.academicYear === '2024/2025' || base.academicYear === '2025/2026') ? '2026/2027' : base.academicYear,
+      entryStartTime: base.entryStartTime || '06:00',
+      entryDeadlineTime: base.entryDeadlineTime || '07:15',
+      entryEndTime: base.entryEndTime || '08:30',
+      exitStartTime: base.exitStartTime || '14:00',
+      exitEndTime: base.exitEndTime || '17:00',
+      cooldownSeconds: effectiveCooldown,
+      antiSpamCooldownSeconds: effectiveCooldown,
+      marqueeSpeed: base.marqueeSpeed || 'normal',
+      marqueeTheme: base.marqueeTheme || 'emerald',
+      marqueeDisplayMode: base.marqueeDisplayMode || 'marquee_scroll',
+      marqueeFontSize: base.marqueeFontSize || 'base',
+      nightLockEnabled: base.nightLockEnabled !== false,
+      nightLockStart: base.nightLockStart || '20:00',
+      nightLockEnd: base.nightLockEnd || '05:00',
+      manualGateOverride: Boolean(base.manualGateOverride),
+      manualScannerLock: Boolean(base.manualScannerLock),
+      isKioskLocked: Boolean(base.isKioskLocked)
+    };
+  }
+
   static getSchedule(): SchoolSchedule {
     if (typeof window === 'undefined') return initialSchedule;
-    const data = localStorage.getItem(STORAGE_KEYS.SCHEDULE);
+    const data = safeStorageGet(STORAGE_KEYS.SCHEDULE);
     if (!data) {
-      try {
-        localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(initialSchedule));
-      } catch {
-        // Fallback if localStorage quota or storage disabled
-      }
-      return initialSchedule;
+      const normalized = this.normalizeSchedule(initialSchedule);
+      safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalized));
+      return normalized;
     }
     try {
       const parsed = JSON.parse(data);
-      if (parsed.schoolName === "SMK / SMA UTAMA MANDIRI" || !parsed.schoolName) {
-        parsed.schoolName = "SMK EKONOMIKA DEPOK";
-        parsed.schoolAddress = "Jl. Raya Sawangan No. 45, Pancoran Mas, Kota Depok, Jawa Barat";
-      }
-      // Ensure academicYear defaults to 2026/2027
-      if (!parsed.academicYear || parsed.academicYear === '2024/2025' || parsed.academicYear === '2025/2026') {
-        parsed.academicYear = '2026/2027';
-      }
-      // Ensure cooldownSeconds and antiSpamCooldownSeconds are properly populated and consistent
-      const effectiveCooldown = Number(parsed.cooldownSeconds ?? parsed.antiSpamCooldownSeconds ?? 60);
-      parsed.cooldownSeconds = effectiveCooldown;
-      parsed.antiSpamCooldownSeconds = effectiveCooldown;
-      parsed.entryStartTime = parsed.entryStartTime || '06:00';
-      parsed.entryDeadlineTime = parsed.entryDeadlineTime || '07:15';
-      parsed.exitStartTime = parsed.exitStartTime || '14:00';
-      parsed.marqueeTheme = parsed.marqueeTheme || 'emerald';
-      parsed.marqueeDisplayMode = parsed.marqueeDisplayMode || 'marquee_scroll';
-      parsed.marqueeSpeed = parsed.marqueeSpeed || 'normal';
-      parsed.marqueeFontSize = parsed.marqueeFontSize || 'base';
-      parsed.nightLockEnabled = parsed.nightLockEnabled !== false;
-      parsed.nightLockStart = parsed.nightLockStart || '20:00';
-      parsed.nightLockEnd = parsed.nightLockEnd || '05:00';
-      parsed.manualGateOverride = Boolean(parsed.manualGateOverride);
-      parsed.manualScannerLock = Boolean(parsed.manualScannerLock);
-      parsed.isKioskLocked = Boolean(parsed.isKioskLocked);
-      return parsed;
+      return this.normalizeSchedule(parsed);
     } catch {
       return initialSchedule;
     }
@@ -3062,26 +3064,8 @@ export class AttendanceStorage {
 
   static saveSchedule(schedule: SchoolSchedule) {
     if (typeof window === 'undefined') return;
-    const effectiveCooldown = Number(schedule.cooldownSeconds ?? schedule.antiSpamCooldownSeconds ?? 60);
-    const normalizedSchedule: SchoolSchedule = {
-      ...schedule,
-      entryStartTime: schedule.entryStartTime || '06:00',
-      entryDeadlineTime: schedule.entryDeadlineTime || '07:15',
-      exitStartTime: schedule.exitStartTime || '14:00',
-      cooldownSeconds: effectiveCooldown,
-      antiSpamCooldownSeconds: effectiveCooldown,
-      marqueeSpeed: schedule.marqueeSpeed || 'normal',
-      marqueeTheme: schedule.marqueeTheme || 'emerald',
-      marqueeDisplayMode: schedule.marqueeDisplayMode || 'marquee_scroll',
-      marqueeFontSize: schedule.marqueeFontSize || 'base',
-      nightLockEnabled: schedule.nightLockEnabled !== false,
-      nightLockStart: schedule.nightLockStart || '20:00',
-      nightLockEnd: schedule.nightLockEnd || '05:00',
-      manualGateOverride: Boolean(schedule.manualGateOverride),
-      manualScannerLock: Boolean(schedule.manualScannerLock),
-      isKioskLocked: Boolean(schedule.isKioskLocked)
-    };
-    localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalizedSchedule));
+    const normalizedSchedule = this.normalizeSchedule(schedule);
+    safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalizedSchedule));
     this.broadcastSync('SCHEDULE_UPDATED', normalizedSchedule);
     this.syncScheduleToCloud(normalizedSchedule);
   }
