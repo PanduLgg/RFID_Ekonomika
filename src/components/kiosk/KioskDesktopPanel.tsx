@@ -22,7 +22,7 @@ import {
   MapPin,
   Lock,
   Unlock,
-  SlidersHorizontal,
+  Settings,
   X,
   Maximize2,
   Minimize2,
@@ -32,8 +32,10 @@ import {
   WifiOff,
   ShieldCheck,
   LogOut,
+  LogIn,
+  LayoutDashboard,
   ChevronRight,
-  CalendarDays,
+  AlertCircle,
   Users,
   UserCheck,
   Clock,
@@ -50,6 +52,7 @@ export interface KioskDesktopPanelProps {
   isLocked: boolean;
   isCheckoutSession: boolean;
   isKioskClosed: boolean;
+  sessionKey?: 'masuk' | 'terlambat' | 'pulang' | 'standby' | 'closed';
   gateLocation: GateLocation;
   gateTitle: string;
   setGateLocation: (loc: GateLocation) => void;
@@ -90,6 +93,7 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
   isLocked,
   isCheckoutSession,
   isKioskClosed,
+  sessionKey,
   gateLocation,
   gateTitle,
   setGateLocation,
@@ -122,6 +126,59 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
 }) => {
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
   const actionMenuRef = useRef<HTMLDivElement>(null);
+
+  // Derive session configuration for dual-segment capsule
+  const sessionConfig = (() => {
+    if (sessionKey === 'pulang' || isCheckoutSession) {
+      return {
+        badgeBg: 'bg-blue-600',
+        capsuleBg: 'bg-blue-50/70 border-blue-200 text-blue-900',
+        icon: <LogOut className="w-3.5 h-3.5 shrink-0" />,
+        label: 'SESI PULANG',
+        timeRange: `${currentSchedule.exitStartTime} – ${currentSchedule.nightLockStart || '20:00'}`,
+        note: 'SESI KELUAR SEKOLAH'
+      };
+    }
+    if (sessionKey === 'terlambat') {
+      return {
+        badgeBg: 'bg-amber-600',
+        capsuleBg: 'bg-amber-50/70 border-amber-200 text-amber-900',
+        icon: <AlertCircle className="w-3.5 h-3.5 shrink-0" />,
+        label: 'MASUK • LEWAT BATAS',
+        timeRange: `> ${currentSchedule.entryDeadlineTime}`,
+        note: 'SESI TERLAMBAT'
+      };
+    }
+    if (sessionKey === 'masuk') {
+      return {
+        badgeBg: 'bg-emerald-600',
+        capsuleBg: 'bg-emerald-50/70 border-emerald-200 text-emerald-900',
+        icon: <LogIn className="w-3.5 h-3.5 shrink-0" />,
+        label: 'SESI MASUK',
+        timeRange: `${currentSchedule.entryStartTime} – ${currentSchedule.entryDeadlineTime}`,
+        note: 'TEPAT WAKTU'
+      };
+    }
+    if (sessionKey === 'closed' || isKioskClosed) {
+      return {
+        badgeBg: 'bg-slate-800',
+        capsuleBg: 'bg-slate-100 border-slate-300 text-slate-800',
+        icon: <Lock className="w-3.5 h-3.5 shrink-0" />,
+        label: 'TERKUNCI',
+        timeRange: 'MALAM / TUTUP',
+        note: 'KUNCI OPERASIONAL'
+      };
+    }
+    // standby / pre-entry
+    return {
+      badgeBg: 'bg-slate-700',
+      capsuleBg: 'bg-slate-50/80 border-slate-200 text-slate-800',
+      icon: <Clock className="w-3.5 h-3.5 shrink-0" />,
+      label: 'PRA-MASUK',
+      timeRange: `BUKA ${currentSchedule.entryStartTime}`,
+      note: 'KHUSUS GURU'
+    };
+  })();
 
   // Close dropdown on click outside or escape key
   useEffect(() => {
@@ -183,28 +240,31 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                 </div>
               </div>
 
-              {/* Center: Symmetrical Date Display */}
-              <div className="justify-self-center flex items-center justify-center gap-2 text-center min-w-0">
-                <CalendarDays className="w-4 h-4 text-slate-400 shrink-0" />
-                <span className="text-xs sm:text-sm xl:text-base font-black text-slate-900 uppercase tracking-wide truncate">
+              {/* Center: Symmetrical Date Display (Pure Centered Text Without Calendar Icon) */}
+              <div className="justify-self-center flex items-center justify-center text-center min-w-0">
+                <span className="text-sm sm:text-base xl:text-lg font-black text-slate-900 uppercase tracking-wide truncate">
                   {dateStr}
                 </span>
               </div>
 
-              {/* Right: Consolidated Action Container (Connection Pill + Lock Button + Dropdown Control) */}
+              {/* Right: Consolidated Action Container (Connection Pill + Lock Button + Settings Dropdown + Login) */}
               <div className="justify-self-end relative shrink-0 flex items-center gap-2">
-                {/* Pill Status Koneksi Ringkas */}
-                <div className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border shadow-2xs select-none ${
+                {/* 1. Pill Status Koneksi Ringkas */}
+                <div className={`hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold border shadow-2xs select-none ${
                   isOnline && pendingOfflineCount === 0
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-amber-50 text-amber-800 border-amber-300 animate-pulse'
                 }`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${
+                  <span className={`w-2 h-2 rounded-full ${
                     isOnline && pendingOfflineCount === 0 ? 'bg-emerald-500' : 'bg-amber-500'
                   }`} />
                   <span>{isOnline && pendingOfflineCount === 0 ? 'Online' : pendingOfflineCount > 0 ? `${pendingOfflineCount} Antrean` : 'Offline'}</span>
                 </div>
 
+                {/* 2. Garis Pembatas Vertikal Halus */}
+                <div className="hidden sm:block h-5 w-px bg-slate-200 mx-0.5" />
+
+                {/* 3. Tombol Kunci (Operasional Lock) */}
                 <button
                   type="button"
                   tabIndex={-1}
@@ -212,21 +272,19 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                     e.currentTarget.blur();
                     onManualLockToggle();
                   }}
-                  className={`flex items-center justify-center w-9 h-9 rounded-xl border transition-all cursor-pointer shadow-xs ${
+                  className={`h-9 px-3 rounded-xl border font-bold text-xs inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
                     isLocked 
                       ? 'bg-amber-600 hover:bg-amber-500 text-white border-amber-700 shadow-amber-500/25 ring-2 ring-amber-400/30' 
-                      : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                      : 'bg-amber-50/80 hover:bg-amber-100/80 text-amber-800 border-amber-200/90'
                   }`}
-                  title={isLocked ? 'Buka Kunci Layar Kiosk (PIN)' : 'Kunci Keamanan Layar Kiosk (Anti-Spam RFID)'}
-                  aria-label="Kunci Keamanan Layar Kiosk"
+                  title={isLocked ? 'Buka Kunci Operasional Scanner' : 'Kunci Operasional Scanner Manual'}
+                  aria-label="Kunci Operasional Scanner"
                 >
-                  {isLocked ? (
-                    <Lock className="w-4 h-4 text-white" />
-                  ) : (
-                    <Unlock className="w-4 h-4 text-slate-700" />
-                  )}
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">{isLocked ? 'Terkunci' : 'Kunci'}</span>
                 </button>
 
+                {/* 4. Tombol Pengaturan (Dropdown Kontrol) */}
                 <div className="relative" ref={actionMenuRef}>
                   <button
                     type="button"
@@ -235,34 +293,22 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                       e.currentTarget.blur();
                       setIsActionMenuOpen(prev => !prev);
                     }}
-                    className={`relative flex items-center justify-center w-9 h-9 rounded-xl border transition-all cursor-pointer shadow-xs ${
-                      isActionMenuOpen 
-                        ? 'bg-slate-800 text-white border-slate-700 shadow-md ring-2 ring-slate-400/30' 
-                        : 'bg-slate-900 hover:bg-slate-800 text-white border-slate-800'
+                    className={`bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl h-9 px-3 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer ${
+                      isActionMenuOpen ? 'bg-slate-100 ring-2 ring-slate-400/30' : ''
                     }`}
-                    title="Menu Kontrol Kiosk"
-                    aria-label="Menu Kontrol Kiosk"
+                    title="Menu Pengaturan Kiosk"
+                    aria-label="Menu Pengaturan Kiosk"
                     aria-expanded={isActionMenuOpen}
                   >
                     {isActionMenuOpen ? (
-                      <X className="w-4 h-4 text-white" />
+                      <X className="w-4 h-4 text-slate-600 shrink-0" />
                     ) : (
-                      <SlidersHorizontal className="w-4 h-4 text-white" />
+                      <Settings className="w-4 h-4 text-slate-600 shrink-0" />
                     )}
-
-                    {/* Ambient Status Dot */}
-                    <span 
-                      className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-slate-900 dark:ring-[#151F32] ${
-                        !isOnline || pendingOfflineCount > 0
-                          ? 'bg-amber-400 animate-pulse'
-                          : isKioskLocked 
-                          ? 'bg-amber-400' 
-                          : sessionTheme.statusDotClass
-                      }`}
-                    />
+                    <span className="hidden sm:inline">Pengaturan</span>
                   </button>
 
-                  {/* DESKTOP POPOVER DROPDOWN (DASHBOARD DESIGN SYSTEM) */}
+                  {/* DESKTOP POPOVER DROPDOWN (KARTU TERANG RINGKAS) */}
                   <AnimatePresence>
                     {isActionMenuOpen && (
                       <motion.div
@@ -271,187 +317,181 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, y: -8 }}
                         transition={{ duration: 0.15, ease: 'easeOut' }}
-                        className="absolute right-0 top-full mt-2 w-72 sm:w-80 bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl p-2.5 z-50 text-slate-700 dark:text-slate-200 flex flex-col gap-1.5 select-none"
+                        className="absolute right-0 top-full mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 text-slate-800 z-50 flex flex-col gap-1 select-none"
                       >
-                        {/* Header Info */}
-                        <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                          <div className="flex flex-col">
-                            <span className="text-[10px] font-bold tracking-widest text-slate-400 dark:text-slate-500 uppercase">Status Operasional</span>
-                            <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 mt-0.5">
-                              <span className={`w-2 h-2 rounded-full ${sessionTheme.statusDotClass}`} />
-                              <span>{isKioskClosed ? 'STANDBY' : isCheckoutSession ? 'SESI PULANG' : 'SESI MASUK'}</span>
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-mono font-semibold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-                            {gateTitle}
-                          </span>
-                        </div>
-
-                        {/* KIOSK SCREEN LOCK GUARDIAN */}
+                        {/* 1. LAYAR PENUH */}
                         <button
                           type="button"
-                          onClick={() => {
-                            setIsActionMenuOpen(false);
-                            handleToggleLock();
-                          }}
-                          className={`w-full px-3 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-between cursor-pointer border ${
-                            isKioskLocked
-                              ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/20'
-                              : 'bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700/80'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            {isKioskLocked ? (
-                              <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-                            ) : (
-                              <Unlock className="w-4 h-4 text-slate-400 shrink-0" />
-                            )}
-                            <div className="flex flex-col text-left min-w-0">
-                              <span className="truncate">{isKioskLocked ? 'Mode Kiosk Terkunci' : 'Kunci Mode Layar Kiosk'}</span>
-                              <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400 truncate">
-                                {isKioskLocked ? 'PIN keamanan aktif (Aman dari pembajakan)' : 'Cegah akses keluar/minimize tanpa PIN'}
-                              </span>
-                            </div>
-                          </div>
-                          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg shrink-0 ml-1.5 ${
-                            isKioskLocked 
-                              ? 'bg-amber-500 text-white' 
-                              : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                          }`}>
-                            {isKioskLocked ? 'PIN AKTIF' : 'KUNCI'}
-                          </span>
-                        </button>
-
-                        {/* FULLSCREEN TOGGLE */}
-                        <button
-                          type="button"
-                          onClick={() => {
+                          tabIndex={-1}
+                          onClick={(e) => {
+                            e.currentTarget.blur();
                             setIsActionMenuOpen(false);
                             executeProtectedAction(() => {
                               toggleFullscreen();
                             }, 'Buka Kunci untuk Mengubah Mode Layar Penuh');
                           }}
-                          className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between cursor-pointer"
+                          className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors flex items-center justify-between cursor-pointer"
                         >
                           <div className="flex items-center gap-2.5">
                             {isFullscreen ? (
-                              <Minimize2 className="w-4 h-4 text-slate-400 shrink-0" />
+                              <Minimize2 className="w-4 h-4 text-slate-500 shrink-0" />
                             ) : (
-                              <Maximize2 className="w-4 h-4 text-slate-400 shrink-0" />
+                              <Maximize2 className="w-4 h-4 text-slate-500 shrink-0" />
                             )}
-                            <span>{isFullscreen ? 'Keluar Mode Layar Penuh' : 'Mode Layar Penuh (Fullscreen)'}</span>
+                            <span>Layar Penuh</span>
                           </div>
-                          <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">F11</span>
+                          <span className="text-[10px] font-mono text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+                            F11
+                          </span>
                         </button>
 
-                        {/* AUDIO BELL TOGGLE */}
+                        {/* 2. SUARA BEL */}
                         {setIsMuted && (
                           <button
                             type="button"
-                            onClick={() => {
+                            tabIndex={-1}
+                            onClick={(e) => {
+                              e.currentTarget.blur();
                               setIsMuted(!isMuted);
                             }}
-                            className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between cursor-pointer"
+                            className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors flex items-center justify-between cursor-pointer"
                           >
                             <div className="flex items-center gap-2.5">
                               {isMuted ? (
                                 <BellOff className="w-4 h-4 text-rose-500 shrink-0" />
                               ) : (
-                                <Bell className="w-4 h-4 text-emerald-500 shrink-0" />
+                                <Bell className="w-4 h-4 text-emerald-600 shrink-0" />
                               )}
-                              <span>Suara Bel Notifikasi</span>
+                              <span>Suara Bel</span>
                             </div>
-                            <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg ${
+                            <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
                               isMuted 
-                                ? 'bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40' 
-                                : 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200' 
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             }`}>
                               {isMuted ? 'SENYAP' : 'AKTIF'}
                             </span>
                           </button>
                         )}
 
-                        {/* DATABASE & AUTO-SAVE OFFLINE DIAGNOSTIC */}
+                        {/* 3. KUNCI LAYAR PIN */}
                         <button
                           type="button"
-                          onClick={() => {
+                          tabIndex={-1}
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            setIsActionMenuOpen(false);
+                            handleToggleLock();
+                          }}
+                          className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors flex items-center justify-between cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            {isKioskLocked ? (
+                              <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                            ) : (
+                              <Unlock className="w-4 h-4 text-slate-500 shrink-0" />
+                            )}
+                            <span>Kunci Layar PIN</span>
+                          </div>
+                          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
+                            isKioskLocked 
+                              ? 'bg-amber-50 text-amber-700 border-amber-200' 
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}>
+                            {isKioskLocked ? 'AKTIF' : 'NONAKTIF'}
+                          </span>
+                        </button>
+
+                        {/* 4. SINKRON CLOUD */}
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={(e) => {
+                            e.currentTarget.blur();
                             setIsActionMenuOpen(false);
                             executeProtectedAction(() => {
                               onOpenDbInfoModal();
                             }, 'Buka Kunci untuk Melihat Status Auto-Save Offline');
                           }}
-                          className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-between cursor-pointer ${
-                            isOnline && pendingOfflineCount === 0
-                              ? 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
-                              : 'bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 border border-amber-200 dark:border-amber-800/40'
-                          }`}
+                          className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors flex items-center justify-between cursor-pointer"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             {isOnline && pendingOfflineCount === 0 ? (
-                              <Database className="w-4 h-4 text-emerald-500 shrink-0" />
+                              <Database className="w-4 h-4 text-emerald-600 shrink-0" />
                             ) : (
                               <WifiOff className="w-4 h-4 text-amber-500 shrink-0 animate-pulse" />
                             )}
-                            <div className="flex flex-col text-left min-w-0">
-                              <span className="truncate">Auto-Save Offline</span>
-                              <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400 truncate">
-                                {isOnline && pendingOfflineCount === 0
-                                  ? 'Basis Data Cloud Terkoneksi'
-                                  : `${pendingOfflineCount} Data Tertunda (Tersimpan Lokal)`}
-                              </span>
-                            </div>
+                            <span>Sinkron Cloud</span>
                           </div>
-                          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg shrink-0 ml-1.5 ${
+                          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
                             isOnline && pendingOfflineCount === 0
-                              ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
-                              : 'bg-amber-500 text-white'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
                           }`}>
-                            {isOnline && pendingOfflineCount === 0 ? 'CLOUD' : `${pendingOfflineCount} ANTRIAN`}
+                            {isOnline && pendingOfflineCount === 0 ? 'TERHUBUNG' : 'OFFLINE'}
                           </span>
                         </button>
 
-                        {/* DASHBOARD / LOGIN NAVIGATION */}
-                        <div className="pt-1.5 mt-1 border-t border-slate-200 dark:border-slate-800">
-                          {currentUser ? (
-                            <div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setIsActionMenuOpen(false);
-                                  executeProtectedAction(() => {
-                                    onOpenDashboard(currentUser.role);
-                                  }, `Buka Kunci untuk Masuk Dashboard ${currentUser.role === 'admin' ? 'Super Admin' : 'Guru Piket'}`);
-                                }}
-                                className="w-full px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-semibold transition-all flex items-center justify-between cursor-pointer shadow-sm"
-                              >
-                                <div className="flex items-center gap-2">
-                                  <ShieldCheck className="w-4 h-4 text-white" />
-                                  <span>Buka Panel Dashboard ({currentUser.role === 'admin' ? 'Admin' : 'Guru Piket'})</span>
-                                </div>
-                                <ChevronRight className="w-4 h-4 text-white/80" />
-                              </button>
-                            </div>
-                          ) : (
+                        {/* 5. KELUAR AKUN (LOGOUT) - HANYA JIKA USER SUDAH LOGIN */}
+                        {currentUser && onLogout && (
+                          <div className="pt-1 mt-0.5 border-t border-slate-100">
                             <button
                               type="button"
-                              onClick={() => {
+                              tabIndex={-1}
+                              onClick={(e) => {
+                                e.currentTarget.blur();
                                 setIsActionMenuOpen(false);
-                                onOpenLogin();
+                                onLogout();
                               }}
-                              className="w-full px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-semibold transition-all flex items-center justify-between cursor-pointer shadow-sm"
+                              className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors flex items-center justify-between cursor-pointer"
                             >
-                              <div className="flex items-center gap-2">
-                                <LogOut className="w-4 h-4 rotate-180 text-white" />
-                                <span>Login Petugas / Admin</span>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <LogOut className="w-4 h-4 text-rose-500 shrink-0" />
+                                <span className="truncate">Keluar Akun ({currentUser.name || currentUser.username})</span>
                               </div>
-                              <ChevronRight className="w-4 h-4 text-white/80" />
+                              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
+                                LOGOUT
+                              </span>
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </motion.div>
                     )}
                   </AnimatePresence>
                 </div>
+
+                {/* 5. Tombol Tunggal Login / Dashboard */}
+                {currentUser ? (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      executeProtectedAction(() => {
+                        onOpenDashboard(currentUser.role);
+                      }, `Buka Dashboard ${currentUser.role === 'admin' ? 'Super Admin' : 'Guru Piket'}`);
+                    }}
+                    className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl h-9 px-3.5 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0"
+                    title="Buka Panel Dashboard"
+                  >
+                    <LayoutDashboard className="w-4 h-4 shrink-0" />
+                    <span className="hidden sm:inline">Dashboard</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onOpenLogin();
+                    }}
+                    className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl h-9 px-3.5 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0"
+                    title="Login Petugas / Admin"
+                  >
+                    <LogIn className="w-4 h-4 shrink-0" />
+                    <span className="hidden sm:inline">Login</span>
+                  </button>
+                )}
               </div>
             </div>
           </motion.div>
@@ -473,10 +513,21 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
               className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5 shrink-0 overflow-hidden"
             >
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                {/* Clean Session Title Badge */}
-                <span className={`px-3 py-1 rounded-full text-xs sm:text-sm font-black uppercase tracking-wider shadow-xs ${sessionTheme.sessionBadgeClass}`}>
-                  {sessionTheme.sessionBadgeText}
-                </span>
+                {/* Left: Dual-Segment Session + Time Capsule */}
+                <div className={`inline-flex items-center h-8 rounded-full p-0.5 pr-3.5 border shadow-2xs gap-2.5 select-none ${sessionConfig.capsuleBg}`}>
+                  <span className={`inline-flex items-center justify-center gap-1.5 h-full px-3 rounded-full text-[11px] font-black uppercase tracking-wider text-white leading-none ${sessionConfig.badgeBg}`}>
+                    {sessionConfig.icon}
+                    <span>{sessionConfig.label}</span>
+                  </span>
+                  <div className="inline-flex items-center gap-2.5 leading-none">
+                    <div className="inline-flex items-center gap-1.5 leading-none">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span className="font-mono font-extrabold text-xs tabular-nums tracking-tight leading-none">{sessionConfig.timeRange}</span>
+                    </div>
+                    <span className="h-3.5 w-px bg-current/25 shrink-0" />
+                    <span className="hidden lg:inline text-[11px] font-extrabold uppercase tracking-wider leading-none">{sessionConfig.note}</span>
+                  </div>
+                </div>
               </div>
 
               {/* Gate Switcher Below Navbar */}
@@ -547,29 +598,29 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                 className={`w-full h-full py-4 sm:py-6 px-4 sm:px-8 rounded-2xl border text-center flex flex-col items-center justify-center gap-2.5 sm:gap-3.5 transition-colors duration-500 shadow-xs overflow-y-auto ${sessionTheme.standbyCardClass || 'bg-white border-slate-200'}`}
               >
                 {/* Dynamic Greeting Title (High Contrast Solid Text) */}
-                <div className="space-y-1 sm:space-y-1.5 max-w-2xl shrink-0 text-center">
-                  <h2 className={`text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black uppercase tracking-tight leading-none pt-0.5 ${sessionTheme.greetingClass || 'text-slate-900'}`}>
+                <div className="space-y-1 sm:space-y-1.5 max-w-3xl shrink-0 text-center">
+                  <h2 className={`text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black uppercase tracking-wide leading-none pt-0.5 ${sessionTheme.greetingClass || 'text-slate-900'}`}>
                     {dynamicGreeting}
                   </h2>
                 </div>
 
                 {/* Realtime Big Digital Clock Console */}
-                <div className={`my-1 sm:my-2 px-4 sm:px-6 py-3.5 sm:py-4 min-h-fit ${sessionTheme.clockContainerBg || 'bg-gradient-to-b from-white via-slate-50 to-slate-100'} rounded-2xl border ${sessionTheme.clockContainerBorder} text-center max-w-2xl w-full shrink-0 shadow-xs relative overflow-hidden transition-all duration-500`}>
+                <div className={`my-1 sm:my-2 px-6 sm:px-10 py-5 sm:py-6 min-h-fit ${sessionTheme.clockContainerBg || 'bg-gradient-to-b from-white via-slate-50 to-slate-100'} rounded-2xl border-t-4 border ${sessionTheme.clockContainerBorder} text-center max-w-3xl w-full shrink-0 shadow-xs relative overflow-hidden transition-all duration-500`}>
                   {/* Top Accent Gradient Bar */}
                   <div className={`absolute top-0 inset-x-0 h-1 ${sessionTheme.clockTopAccentBar || 'bg-emerald-500'}`} />
 
                   <AnimatedDigitalClock
                     timeStr={timeStr}
-                    className="text-4xl sm:text-5xl md:text-6xl lg:text-[4.25rem] tabular-nums font-black font-mono tracking-tight leading-none py-1 block"
+                    className="text-5xl sm:text-6xl lg:text-7xl xl:text-[5.25rem] tabular-nums font-black font-mono tracking-tight leading-none py-1 block"
                     variant="open"
                     accentTheme={currentSchedule.kioskClockAccent || 'emerald'}
                     sessionLayoutTheme={sessionTheme}
-                    showUnitLabels
-                    showWibBadge
+                    showUnitLabels={false}
+                    showWibBadge={false}
                   />
                 </div>
 
-                <p className="text-slate-600 font-semibold text-xs sm:text-sm max-w-xl mx-auto leading-relaxed shrink-0">
+                <p className="text-slate-600 font-semibold text-sm sm:text-base xl:text-lg max-w-2xl mx-auto leading-relaxed shrink-0">
                   {isCheckoutSession
                     ? 'Tempelkan Kartu Pelajar RFID Anda ke alat pembaca sebelum keluar area sekolah'
                     : 'Tempelkan Kartu Pelajar RFID Anda ke alat pembaca di gerbang untuk verifikasi kehadiran'}
@@ -584,12 +635,12 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4 }}
                       transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                      className={`inline-flex items-center gap-2 border px-3.5 py-1.5 rounded-full text-xs font-mono font-bold shadow-xs select-none ${sessionTheme.rfidReadyBadgeClass}`}
+                      className={`inline-flex items-center gap-2 border px-5 py-2 rounded-full text-xs sm:text-sm font-mono font-extrabold shadow-xs select-none ${sessionTheme.rfidReadyBadgeClass}`}
                     >
-                      <span className={`w-2 h-2 rounded-full animate-pulse ${sessionTheme.rfidReadyDotClass}`} />
-                      <span>MESIN RFID SIAP</span>
+                      <span className={`w-2.5 h-2.5 rounded-full animate-pulse ${sessionTheme.rfidReadyDotClass}`} />
+                      <span>MESIN RFID SIAP MEMINDAI</span>
                       {keystrokeBuffer.length > 0 && (
-                        <span className="bg-slate-900 text-white px-2 py-0.5 rounded text-[10px] font-bold font-mono ml-1.5 animate-pulse">
+                        <span className="bg-slate-900 text-white px-2.5 py-0.5 rounded text-[10px] font-bold font-mono ml-1.5 animate-pulse">
                           Memindai Kartu RFID...
                         </span>
                       )}
@@ -614,64 +665,64 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
             >
               {isCheckoutSession ? (
                 <>
-                  <div className="bg-slate-50/70 px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200 shadow-2xs">
+                  <div className="bg-slate-50 px-4 py-2.5 sm:py-3 rounded-xl border border-slate-300 shadow-2xs">
                     <span className="text-slate-500 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
                       <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <span>TOTAL SISWA</span>
                     </span>
-                    <strong className="text-slate-900 text-xl sm:text-2xl xl:text-3xl font-black font-mono tabular-nums block mt-0.5">{stats.totalStudents}</strong>
+                    <strong className="text-slate-900 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalStudents}</strong>
                   </div>
-                  <div className="bg-emerald-50/50 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-200 shadow-2xs">
+                  <div className="bg-emerald-50/70 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-300 shadow-2xs">
                     <span className="text-emerald-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
                       <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       <span>SISWA MASUK</span>
                     </span>
-                    <strong className="text-emerald-700 text-xl sm:text-2xl xl:text-3xl font-black font-mono tabular-nums block mt-0.5">{stats.totalPresentToday}</strong>
+                    <strong className="text-emerald-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalPresentToday}</strong>
                   </div>
-                  <div className="bg-sky-50/50 px-4 py-2.5 sm:py-3 rounded-xl border border-sky-200 shadow-2xs">
+                  <div className="bg-sky-50/70 px-4 py-2.5 sm:py-3 rounded-xl border border-sky-300 shadow-2xs">
                     <span className="text-sky-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
                       <LogOut className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                       <span>SUDAH PULANG</span>
                     </span>
-                    <strong className="text-sky-700 text-xl sm:text-2xl xl:text-3xl font-black font-mono tabular-nums block mt-0.5">{stats.totalCheckoutsToday}</strong>
+                    <strong className="text-sky-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalCheckoutsToday}</strong>
                   </div>
-                  <div className="bg-amber-50/50 px-4 py-2.5 sm:py-3 rounded-xl border border-amber-200 shadow-2xs">
+                  <div className="bg-amber-50/70 px-4 py-2.5 sm:py-3 rounded-xl border border-amber-300 shadow-2xs">
                     <span className="text-amber-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
                       <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                       <span>BELUM PULANG</span>
                     </span>
-                    <strong className="text-amber-700 text-xl sm:text-2xl xl:text-3xl font-black font-mono tabular-nums block mt-0.5">{Math.max(0, stats.totalPresentToday - stats.totalCheckoutsToday)}</strong>
+                    <strong className="text-amber-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{Math.max(0, stats.totalPresentToday - stats.totalCheckoutsToday)}</strong>
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="bg-slate-50/70 px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200 shadow-2xs">
+                  <div className="bg-slate-50 px-4 py-2.5 sm:py-3 rounded-xl border border-slate-300 shadow-2xs">
                     <span className="text-slate-500 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
                       <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <span>TOTAL SISWA</span>
                     </span>
-                    <strong className="text-slate-900 text-xl sm:text-2xl xl:text-3xl font-black font-mono tabular-nums block mt-0.5">{stats.totalStudents}</strong>
+                    <strong className="text-slate-900 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalStudents}</strong>
                   </div>
-                  <div className="bg-emerald-50/50 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-200 shadow-2xs">
+                  <div className="bg-emerald-50/70 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-300 shadow-2xs">
                     <span className="text-emerald-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       <span>TEPAT WAKTU</span>
                     </span>
-                    <strong className="text-emerald-700 text-xl sm:text-2xl xl:text-3xl font-black font-mono tabular-nums block mt-0.5">{stats.totalOnTime}</strong>
+                    <strong className="text-emerald-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalOnTime}</strong>
                   </div>
-                  <div className="bg-amber-50/50 px-4 py-2.5 sm:py-3 rounded-xl border border-amber-200 shadow-2xs">
+                  <div className="bg-amber-50/70 px-4 py-2.5 sm:py-3 rounded-xl border border-amber-300 shadow-2xs">
                     <span className="text-amber-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
                       <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                       <span>TERLAMBAT</span>
                     </span>
-                    <strong className="text-amber-700 text-xl sm:text-2xl xl:text-3xl font-black font-mono tabular-nums block mt-0.5">{stats.totalLate}</strong>
+                    <strong className="text-amber-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalLate}</strong>
                   </div>
-                  <div className="bg-rose-50/50 px-4 py-2.5 sm:py-3 rounded-xl border border-rose-200 shadow-2xs">
+                  <div className="bg-rose-50/70 px-4 py-2.5 sm:py-3 rounded-xl border border-rose-300 shadow-2xs">
                     <span className="text-rose-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
                       <UserX className="w-3.5 h-3.5 text-rose-600 shrink-0" />
                       <span>TIDAK MASUK</span>
                     </span>
-                    <strong className={`${stats.totalPresentToday === 0 ? 'text-slate-500' : 'text-rose-700'} text-xl sm:text-2xl xl:text-3xl font-black font-mono tabular-nums block mt-0.5`}>{stats.totalAlpha}</strong>
+                    <strong className={`${stats.totalPresentToday === 0 ? 'text-slate-500' : 'text-rose-700'} text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5`}>{stats.totalAlpha}</strong>
                   </div>
                 </>
               )}
@@ -737,7 +788,11 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                     const subLabel = isTeacher 
                       ? (log.teacherPosition || matchedTeacher?.position || 'Guru / PTK') 
                       : (log.studentClass || matchedStudent?.class || 'Siswa');
-                    const isLatestTapped = idx === 0;
+                    const isLatestTapped = idx === 0 && (() => {
+                      if (!log.timestamp) return true;
+                      const timeMs = new Date(log.timestamp).getTime();
+                      return isNaN(timeMs) || Date.now() - timeMs <= 10 * 60 * 1000;
+                    })();
                     const isEntry = log.type === 'MASUK';
 
                     // Derive StatusBadge variant & label

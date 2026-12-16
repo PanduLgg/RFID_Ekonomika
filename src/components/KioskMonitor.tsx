@@ -766,6 +766,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         isLocked={isLocked}
         isCheckoutSession={isCheckoutSession}
         isKioskClosed={isKioskClosed}
+        sessionKey={sessionStatusKey}
         gateLocation={gateLocation}
         gateTitle={gateTitle}
         setGateLocation={setGateLocation}

@@ -60,23 +60,32 @@ const rawConfig = appletConfig as {
   firestoreDatabaseId?: string;
 };
 
-const hasCustomEnvConfig = Boolean(
+const hasEnvConfig = Boolean(
   import.meta.env.VITE_FIREBASE_API_KEY &&
   import.meta.env.VITE_FIREBASE_PROJECT_ID
 );
 
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || rawConfig.apiKey || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || rawConfig.authDomain || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || rawConfig.projectId || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || rawConfig.storageBucket || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || rawConfig.messagingSenderId || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || rawConfig.appId || '',
-};
+const firebaseConfig = hasEnvConfig
+  ? {
+      apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || '').trim(),
+      authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
+      projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim(),
+      storageBucket: (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '').trim(),
+      messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim(),
+      appId: (import.meta.env.VITE_FIREBASE_APP_ID || '').trim(),
+    }
+  : {
+      apiKey: rawConfig.apiKey || '',
+      authDomain: rawConfig.authDomain || '',
+      projectId: rawConfig.projectId || '',
+      storageBucket: rawConfig.storageBucket || '',
+      messagingSenderId: rawConfig.messagingSenderId || '',
+      appId: rawConfig.appId || '',
+    };
 
-export const firestoreDatabaseId: string | undefined = hasCustomEnvConfig
-  ? (import.meta.env.VITE_FIREBASE_DATABASE_ID || undefined)
-  : (rawConfig.firestoreDatabaseId || undefined);
+const rawEnvDbId = import.meta.env.VITE_FIREBASE_DATABASE_ID?.trim();
+export const firestoreDatabaseId: string | undefined = 
+  rawEnvDbId && rawEnvDbId !== '(default)' ? rawEnvDbId : undefined;
 
 // Cek apakah konfigurasi environment telah diisi
 export const isFirebaseConfigured = Boolean(
@@ -107,21 +116,22 @@ const activeConfig = isFirebaseConfigured
 const app = initializeApp(activeConfig);
 export const auth = getAuth(app);
 
-// Inisialisasi Firestore dengan IndexedDB Persistent Cache bawaan (multi-tab support) dan databaseId
+// Inisialisasi Firestore dengan IndexedDB Persistent Cache bawaan (multi-tab support)
 let dbInstance: Firestore;
 try {
-  dbInstance = initializeFirestore(
-    app,
-    {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
-      })
-    },
-    firestoreDatabaseId
-  );
+  const cacheSettings = {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager()
+    })
+  };
+  dbInstance = firestoreDatabaseId && firestoreDatabaseId !== '(default)'
+    ? initializeFirestore(app, cacheSettings, firestoreDatabaseId)
+    : initializeFirestore(app, cacheSettings);
 } catch {
   // Fallback jika Firestore sudah pernah diinisialisasi atau lingkungan tidak mendukung IndexedDB
-  dbInstance = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
+  dbInstance = firestoreDatabaseId && firestoreDatabaseId !== '(default)'
+    ? getFirestore(app, firestoreDatabaseId)
+    : getFirestore(app);
 }
 export const db = dbInstance;
 

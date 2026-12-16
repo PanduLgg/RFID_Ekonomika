@@ -260,9 +260,9 @@ export const KioskRunningText: React.FC<KioskRunningTextProps> = ({
         </div>
       ) : (
         /* Mode 2: Continuous Marquee Scrolling with Smooth Edge Fading Masks */
-        <div className="overflow-hidden whitespace-nowrap flex-1 flex items-center relative">
+        <div className="overflow-hidden whitespace-nowrap flex-1 flex items-center relative ml-2">
           {/* Left gradient mask */}
-          <div className={`absolute left-0 top-0 bottom-0 w-8 ${activeStyle.maskLeft} z-10 pointer-events-none`} />
+          <div className={`absolute left-0 top-0 bottom-0 w-12 ${activeStyle.maskLeft} z-10 pointer-events-none`} />
           
           <div
             key={`kiosk-marquee-${schedule.marqueeSpeed || 'normal'}-${displayMode}`}
@@ -283,7 +283,7 @@ export const KioskRunningText: React.FC<KioskRunningTextProps> = ({
           </div>
 
           {/* Right gradient mask */}
-          <div className={`absolute right-0 top-0 bottom-0 w-8 ${activeStyle.maskRight} z-10 pointer-events-none`} />
+          <div className={`absolute right-0 top-0 bottom-0 w-12 ${activeStyle.maskRight} z-10 pointer-events-none`} />
         </div>
       )}
 
