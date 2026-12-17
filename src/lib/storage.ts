@@ -31,11 +31,20 @@ import {
   TeacherMonthlyAttendanceSummary,
   EarlyCheckoutMethod
 } from '../types';
-import { initialSchedule, initialStudents, initialTeachers, initialSystemUsers, getInitialAttendanceLogs } from '../data/initialData';
-import { db, handleFirestoreError, OperationType, sanitizeForFirestore, isFirebaseConfigured } from './firebase';
+import { 
+  db, 
+  auth, 
+  getSecondaryAuth, 
+  usernameToAuthEmail, 
+  handleFirestoreError, 
+  OperationType, 
+  sanitizeForFirestore, 
+  isFirebaseConfigured 
+} from './firebase';
+import { signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword } from 'firebase/auth';
 import { createNewSession, detectDeviceInfo } from './deviceDetector';
 import { getDefaultPermissionsForRole } from './permissions';
-import { hashPasswordSHA256, verifyPasswordSHA256 } from './crypto';
+import { hashPasswordSHA256, verifyPasswordSHA256, hashKioskPin, verifyKioskPinHash } from './crypto';
 import { checkStudentDuplicate, checkTeacherDuplicate, normalizeCode, normalizeName } from './duplicateValidator';
 import { 
   collection, 
@@ -57,6 +66,8 @@ import {
 } from 'firebase/firestore';
 import { createEarlyCheckoutLog, deleteEarlyCheckoutLogByAttendanceId } from '../services/earlyCheckoutService';
 import { evaluateOperationalState } from '../services/scheduleService';
+import { formatLocalYYYYMMDD } from './dateUtils';
+import { initialSystemUsers, initialSchedule, getInitialAttendanceLogs } from '../data/initialData';
 
 export type FirestoreBatchOp =
   | { type: 'set'; ref: any; data: Record<string, unknown>; merge?: boolean }
@@ -473,10 +484,28 @@ export class AttendanceStorage {
     return merged;
   }
 
+  // --- STOP CLOUD SYNC (UNSUBSCRIBE ALL LISTENERS) ---
+  static stopCloudSync() {
+    if (unsubscribers && unsubscribers.length > 0) {
+      unsubscribers.forEach(unsub => {
+        try {
+          unsub();
+        } catch (e) {
+          console.warn('Error unsubscribing Firestore listener:', e);
+        }
+      });
+      unsubscribers = [];
+    }
+    isFirestoreInitialized = false;
+    this.isCloudConnected = false;
+  }
+
   // --- INITIALIZE CLOUD SYNC WITH FIRESTORE (MULTI-DEVICE REAL-TIME PERSISTENCE) ---
-  static initCloudSync(onSyncChange?: (status: 'connected' | 'offline' | 'synced') => void) {
-    if (typeof window === 'undefined' || isFirestoreInitialized) return;
-    isFirestoreInitialized = true;
+  static initCloudSync(
+    onSyncChange?: (status: 'connected' | 'offline' | 'synced') => void,
+    authProfile?: { uid: string; role: Role }
+  ) {
+    if (typeof window === 'undefined') return;
 
     // Jika Firebase belum dikonfigurasi di environment variables, berjalan dalam mode lokal murni
     if (!isFirebaseConfigured) {
@@ -485,6 +514,16 @@ export class AttendanceStorage {
       if (onSyncChange) onSyncChange('offline');
       return;
     }
+
+    // JANGAN jalankan listener onSnapshot ke Firestore jika auth.currentUser bernilai null (agar tidak terjadi PERMISSION_DENIED sebelum login)
+    if (!auth.currentUser) {
+      return;
+    }
+
+    if (isFirestoreInitialized) {
+      this.stopCloudSync();
+    }
+    isFirestoreInitialized = true;
 
     try {
       // 1. Subscribe to Students Collection
@@ -731,34 +770,65 @@ export class AttendanceStorage {
         if (onSyncChange) onSyncChange('offline');
       });
 
-      // 6. Subscribe to System Users Collection (Admin / Guru Piket / Kesiswaan Accounts)
-      let hasSeededUsersOnce = false;
-      const usersCol = collection(db, 'system_users');
-      const unsubUsers = onSnapshot(usersCol, (snapshot) => {
-        if (!snapshot.empty) {
-          const cloudUsers: SystemUser[] = [];
-          snapshot.forEach(docSnap => {
+      // 6. Subscribe to System Users (Admin gets full collection, Staff/Kiosk gets only own document)
+      let unsubUsers: Unsubscribe;
+      const activeUid = authProfile?.uid || auth.currentUser?.uid;
+      const activeRole = authProfile?.role;
+
+      if (activeRole === 'admin') {
+        const usersCol = collection(db, 'system_users');
+        unsubUsers = onSnapshot(usersCol, (snapshot) => {
+          if (!snapshot.empty) {
+            const cloudUsers: SystemUser[] = [];
+            snapshot.forEach(docSnap => {
+              const u = docSnap.data() as SystemUser;
+              const perms = Array.isArray(u.permissions) && u.permissions.length > 0
+                ? u.permissions
+                : (Array.isArray(u.allowedFeatures) && u.allowedFeatures.length > 0
+                    ? u.allowedFeatures
+                    : getDefaultPermissionsForRole(u.role));
+              cloudUsers.push({
+                ...u,
+                id: docSnap.id,
+                permissions: perms,
+                allowedFeatures: perms
+              });
+            });
+            localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(cloudUsers));
+            this.broadcastSync('USERS_UPDATED');
+          }
+        }, (err) => {
+          handleFirestoreError(err, OperationType.GET, 'system_users');
+        });
+      } else if (activeUid) {
+        const userDocRef = doc(db, 'system_users', activeUid);
+        unsubUsers = onSnapshot(userDocRef, (docSnap) => {
+          if (docSnap.exists()) {
             const u = docSnap.data() as SystemUser;
             const perms = Array.isArray(u.permissions) && u.permissions.length > 0
               ? u.permissions
               : (Array.isArray(u.allowedFeatures) && u.allowedFeatures.length > 0
                   ? u.allowedFeatures
                   : getDefaultPermissionsForRole(u.role));
-            cloudUsers.push({
+            const singleUser: SystemUser = {
               ...u,
+              id: docSnap.id,
               permissions: perms,
               allowedFeatures: perms
-            });
-          });
-          localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(cloudUsers));
-          this.broadcastSync('USERS_UPDATED');
-        } else if (!hasSeededUsersOnce && !snapshot.metadata.fromCache) {
-          hasSeededUsersOnce = true;
-          this.seedSystemUsersToCloud();
-        }
-      }, (err) => {
-        handleFirestoreError(err, OperationType.GET, 'system_users');
-      });
+            };
+            const localUsers = this.getSystemUsers();
+            const updatedList = localUsers.some(lu => lu.id === docSnap.id)
+              ? localUsers.map(lu => lu.id === docSnap.id ? singleUser : lu)
+              : [singleUser];
+            localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
+            this.broadcastSync('USERS_UPDATED');
+          }
+        }, (err) => {
+          handleFirestoreError(err, OperationType.GET, `system_users/${activeUid}`);
+        });
+      } else {
+        unsubUsers = () => {};
+      }
 
       // 7. Subscribe to Late Follow-ups Collection (Tindak Lanjut Siswa Terlambat)
       const followUpsCol = collection(db, 'late_followups');
@@ -2341,8 +2411,8 @@ export class AttendanceStorage {
       return { success: false, message: 'Username tidak boleh kosong!' };
     }
     const rawPass = (userData.plainPassword || userData.password || '').trim();
-    if (!rawPass || rawPass.length < 4) {
-      return { success: false, message: 'Password minimal 4 karakter!' };
+    if (!rawPass || rawPass.length < 6) {
+      return { success: false, message: 'Kata sandi minimal 6 karakter (syarat autentikasi Firebase)!' };
     }
     if (!userData.name || userData.name.trim().length === 0) {
       return { success: false, message: 'Nama lengkap wajib diisi!' };
@@ -2353,6 +2423,24 @@ export class AttendanceStorage {
       return { success: false, message: `Username "${cleanUsername}" sudah digunakan oleh akun lain!` };
     }
 
+    let newUid = `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      try {
+        const secAuth = getSecondaryAuth();
+        const authEmail = usernameToAuthEmail(cleanUsername);
+        const cred = await createUserWithEmailAndPassword(secAuth, authEmail, rawPass);
+        newUid = cred.user.uid;
+        await signOut(secAuth);
+      } catch (authErr: any) {
+        console.error('Firebase Auth user creation error:', authErr);
+        if (authErr?.code === 'auth/email-already-in-use') {
+          return { success: false, message: `Username "${cleanUsername}" sudah terdaftar di Firebase Authentication!` };
+        }
+        return { success: false, message: `Gagal membuat akun di Firebase Auth: ${authErr?.message || authErr}` };
+      }
+    }
+
     const effectivePerms = Array.isArray(userData.permissions) && userData.permissions.length > 0
       ? userData.permissions
       : (Array.isArray(userData.allowedFeatures) && userData.allowedFeatures.length > 0
@@ -2360,12 +2448,10 @@ export class AttendanceStorage {
           : getDefaultPermissionsForRole(userData.role));
 
     const now = new Date().toISOString();
-    const passwordHash = await hashPasswordSHA256(rawPass);
 
     const newUser: SystemUser = {
-      id: `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: newUid,
       username: cleanUsername,
-      passwordHash,
       name: userData.name.trim(),
       role: userData.role,
       permissions: effectivePerms,
@@ -2382,8 +2468,7 @@ export class AttendanceStorage {
     this.broadcastSync('USERS_UPDATED');
 
     if (isFirebaseConfigured && this.isNetworkOnline()) {
-      const { password, ...cleanData } = newUser;
-      setDoc(doc(db, 'system_users', newUser.id), sanitizeForFirestore(cleanData)).catch(err => {
+      setDoc(doc(db, 'system_users', newUser.id), sanitizeForFirestore(newUser)).catch(err => {
         handleFirestoreError(err, OperationType.CREATE, `system_users/${newUser.id}`);
       });
     }
@@ -2655,97 +2740,118 @@ export class AttendanceStorage {
       return { success: false, message: 'Username dan kata sandi wajib diisi!' };
     }
 
-    // 1. Single Source of Truth: query Firestore system_users
-    let found: SystemUser | null = null;
-    if (isFirebaseConfigured) {
-      try {
-        const snap = await getDocs(collection(db, 'system_users'));
-        if (!snap.empty) {
-          snap.forEach(docSnap => {
-            const data = docSnap.data() as SystemUser;
-            if (data.username && data.username.toLowerCase() === cleanUser) {
-              found = { ...data, id: docSnap.id };
-            }
-          });
-        }
-      } catch (err) {
-        console.warn('Firestore user fetch note:', err);
-      }
-    }
-
-    // Fallback to local snapshot cache ONLY if offline/network failure, but NEVER to hardcoded defaults
-    if (!found) {
+    if (!isFirebaseConfigured) {
+      // Fallback mode lokal jika konfigurasi Firebase belum ada
       const localUsers = this.getSystemUsers();
       const localFound = localUsers.find(u => u.username && u.username.toLowerCase() === cleanUser);
-      if (localFound) {
-        found = localFound;
+      if (!localFound) {
+        return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
       }
+      return { success: true, user: localFound, message: 'Login mode lokal berhasil.' };
+    }
+
+    let uid: string;
+    try {
+      const authEmail = usernameToAuthEmail(cleanUser);
+      const cred = await signInWithEmailAndPassword(auth, authEmail, cleanPass);
+      uid = cred.user.uid;
+    } catch (authErr: any) {
+      console.warn('Firebase signInWithEmailAndPassword note:', authErr);
+      const errCode = authErr?.code || '';
+      if (errCode === 'auth/user-not-found' || errCode === 'auth/wrong-password' || errCode === 'auth/invalid-credential') {
+        return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
+      }
+      if (errCode === 'auth/too-many-requests') {
+        return { success: false, message: 'Terlalu banyak percobaan gagal. Akses login dikunci sementara oleh server.' };
+      }
+      return { success: false, message: `Autentikasi gagal: ${authErr?.message || 'Periksa kembali kredensial Anda.'}` };
+    }
+
+    // Ambil profil user langsung dari dokumen doc(db, 'system_users', cred.user.uid) memakai getDoc
+    let found: SystemUser | null = null;
+    try {
+      const docSnap = await getDoc(doc(db, 'system_users', uid));
+      if (docSnap.exists()) {
+        found = { ...(docSnap.data() as SystemUser), id: docSnap.id };
+      }
+    } catch (dbErr) {
+      console.warn('Failed to fetch system_user document from Firestore:', dbErr);
     }
 
     if (!found) {
-      return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
+      const localUsers = this.getSystemUsers();
+      found = localUsers.find(u => u.id === uid || (u.username && u.username.toLowerCase() === cleanUser)) || null;
     }
 
-    // 2. Check Password: Hash comparison or legacy plaintext with auto-migration
-    const inputHash = await hashPasswordSHA256(cleanPass);
-    let isPasswordValid = false;
-    let needsMigration = false;
-
-    if (found.passwordHash) {
-      isPasswordValid = found.passwordHash.toLowerCase() === inputHash.toLowerCase();
-    } else if (found.password) {
-      isPasswordValid = found.password === cleanPass;
-      if (isPasswordValid) {
-        needsMigration = true;
-      }
-    }
-
-    if (!isPasswordValid) {
-      return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
-    }
-
-    // 3. Auto-migration: hash and remove legacy plaintext password via deleteField()
-    if (needsMigration) {
-      found.passwordHash = inputHash;
-      delete found.password;
-      if (isFirebaseConfigured && this.isNetworkOnline()) {
-        try {
-          await updateDoc(doc(db, 'system_users', found.id), {
-            passwordHash: inputHash,
-            password: deleteField(),
-            updatedAt: new Date().toISOString()
-          });
-        } catch (mErr) {
-          console.warn('Password auto-migration note:', mErr);
-        }
-      }
+    if (!found) {
+      await signOut(auth);
+      return { success: false, message: 'Profil pengguna tidak ditemukan dalam database sistem.' };
     }
 
     if (!found.isActive) {
+      await signOut(auth);
       return { 
         success: false, 
         message: 'Akun Anda sedang dinonaktifkan oleh Administrator. Silakan hubungi admin sekolah.' 
       };
     }
 
-    // --- DEVICE & SESSION MANAGEMENT (MAX 2 DEVICES PER ACCOUNT & 1-HOUR EXPIRY) ---
+    const now = new Date().toISOString();
     const newSession = createNewSession(found.id);
-    const nowMs = Date.now();
 
-    // Filter out same device ID and any expired sessions (> 1 Hour)
+    // KIOSK ROLE SPECIAL RULE: Lewati aturan batas 2 perangkat & batas 1 jam (sesi terminal Kiosk bersifat permanen)
+    if (found.role === 'kiosk') {
+      const kioskUser: SystemUser = {
+        ...found,
+        lastLogin: now,
+        updatedAt: now,
+        activeSessions: [newSession]
+      };
+      delete kioskUser.password;
+      delete kioskUser.passwordHash;
+
+      const currentUsers = this.getSystemUsers();
+      const updatedList = currentUsers.some(u => u.id === found!.id)
+        ? currentUsers.map(u => u.id === found!.id ? kioskUser : u)
+        : [...currentUsers, kioskUser];
+      safeStorageSet(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
+      safeStorageSet(STORAGE_KEYS.CURRENT_SESSION_ID, newSession.sessionId);
+      safeStorageSet(STORAGE_KEYS.CURRENT_USER_ID, found.id);
+      this.broadcastSync('USERS_UPDATED');
+
+      if (isFirebaseConfigured && this.isNetworkOnline()) {
+        updateDoc(doc(db, 'system_users', found.id), {
+          lastLogin: now,
+          updatedAt: now,
+          activeSessions: [newSession],
+          password: deleteField(),
+          passwordHash: deleteField()
+        }).catch(err => {
+          handleFirestoreError(err, OperationType.UPDATE, `system_users/${found!.id}`);
+        });
+      }
+
+      return {
+        success: true,
+        user: kioskUser,
+        session: newSession,
+        message: 'Login PC Kiosk Gerbang berhasil (Sesi Kiosk Permanen).'
+      };
+    }
+
+    // ROLE STAF (admin, guru_piket, kesiswaan): Batas maksimal 2 perangkat & 1-jam sesi
+    const nowMs = Date.now();
     const validExistingSessions = (found.activeSessions || []).filter(s => {
       if (s.deviceId === newSession.deviceId) return false;
       const loginTime = new Date(s.loginAt).getTime();
       return (nowMs - loginTime) < SESSION_MAX_DURATION_MS;
     });
-    
-    // Sort existing active sessions from oldest to newest
+
     validExistingSessions.sort((a, b) => new Date(a.loginAt).getTime() - new Date(b.loginAt).getTime());
 
     let displacedSessionName: string | undefined;
     let retainedSessions = validExistingSessions;
 
-    // Enforce MAX 2 Devices: If 2 or more devices already active, kick the oldest device (FIFO)
     if (validExistingSessions.length >= MAX_ACTIVE_DEVICES_PER_ACCOUNT) {
       const oldest = validExistingSessions[0];
       displacedSessionName = oldest.deviceName;
@@ -2753,7 +2859,6 @@ export class AttendanceStorage {
     }
 
     const updatedSessions = [...retainedSessions, newSession];
-    const now = new Date().toISOString();
     const effectivePerms = Array.isArray(found.permissions) && found.permissions.length > 0
       ? found.permissions
       : (Array.isArray(found.allowedFeatures) && found.allowedFeatures.length > 0
@@ -2769,11 +2874,10 @@ export class AttendanceStorage {
       activeSessions: updatedSessions
     };
     delete updatedUser.password;
+    delete updatedUser.passwordHash;
 
-    // Save updated user with activeSessions to storage & Firestore
     const currentUsers = this.getSystemUsers();
-    const isUserInList = currentUsers.some(u => u.id === found!.id);
-    const updatedList = isUserInList 
+    const updatedList = currentUsers.some(u => u.id === found!.id)
       ? currentUsers.map(u => u.id === found!.id ? updatedUser : u)
       : [...currentUsers, updatedUser];
 
@@ -2787,7 +2891,8 @@ export class AttendanceStorage {
         lastLogin: now,
         updatedAt: now,
         activeSessions: updatedSessions,
-        password: deleteField()
+        password: deleteField(),
+        passwordHash: deleteField()
       }).catch(err => {
         handleFirestoreError(err, OperationType.UPDATE, `system_users/${found!.id}`);
       });
@@ -2855,6 +2960,11 @@ export class AttendanceStorage {
       return { isValid: false, reason: 'Akun telah dinonaktifkan oleh Administrator.' };
     }
 
+    // Role kiosk memiliki sesi permanen tanpa rotasi/kedaluwarsa sesi
+    if (user.role === 'kiosk') {
+      return { isValid: true, user };
+    }
+
     // Check if session ID still exists in user.activeSessions
     const activeSessions = user.activeSessions || [];
     const targetSession = activeSessions.find(s => s.sessionId === sessionId);
@@ -2911,7 +3021,7 @@ export class AttendanceStorage {
     }
   }
 
-  static logoutCurrentUser(userId?: string, sessionId?: string) {
+  static async logoutCurrentUser(userId?: string, sessionId?: string): Promise<void> {
     const uid = userId || this.getCurrentUserId();
     const sid = sessionId || this.getCurrentSessionId();
 
@@ -2922,6 +3032,16 @@ export class AttendanceStorage {
     if (typeof window !== 'undefined') {
       localStorage.removeItem(STORAGE_KEYS.CURRENT_SESSION_ID);
       localStorage.removeItem(STORAGE_KEYS.CURRENT_USER_ID);
+      localStorage.removeItem('rfid_app_current_session_id_v1');
+      localStorage.removeItem('rfid_app_current_user_id_v1');
+    }
+
+    this.stopCloudSync();
+
+    try {
+      await signOut(auth);
+    } catch (e) {
+      console.warn('Firebase signOut note:', e);
     }
   }
 
@@ -4428,7 +4548,7 @@ export class AttendanceStorage {
     const backup = this.generateBackupData();
     const jsonString = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify(backup, null, 2))}`;
     const downloadAnchor = document.createElement('a');
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatLocalYYYYMMDD();
     downloadAnchor.setAttribute('href', jsonString);
     downloadAnchor.setAttribute('download', `BACKUP_ABSENSI_SMK_EKONOMIKA_${today}.json`);
     document.body.appendChild(downloadAnchor);
@@ -4665,18 +4785,35 @@ export class AttendanceStorage {
     return stored && stored.trim().length >= 4 ? stored.trim() : '1234';
   }
 
-  static setKioskPin(pin: string): { success: boolean; message: string } {
+  static async setKioskPin(pin: string): Promise<{ success: boolean; message: string }> {
     if (!pin || pin.trim().length < 4) {
       return { success: false, message: 'PIN Kiosk minimal 4 angka!' };
     }
     const cleanPin = pin.trim();
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEYS.KIOSK_PIN, cleanPin);
-    }
+    const pinHash = await hashKioskPin(cleanPin);
+
     const schedule = this.getSchedule();
-    schedule.kioskPin = cleanPin;
+    schedule.kioskPinHash = pinHash;
+    delete schedule.kioskPin;
     this.saveSchedule(schedule);
-    return { success: true, message: 'PIN Keamanan Kiosk berhasil diperbarui!' };
+
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEYS.KIOSK_PIN);
+    }
+
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      try {
+        await updateDoc(doc(db, 'settings', 'school_schedule'), {
+          kioskPinHash: pinHash,
+          kioskPin: deleteField(),
+          updatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        console.warn('Failed to update kioskPinHash to Firestore:', err);
+      }
+    }
+
+    return { success: true, message: 'PIN Keamanan Kiosk berhasil dienkripsi dan diperbarui!' };
   }
 
   static isKioskLocked(): boolean {
@@ -4696,11 +4833,71 @@ export class AttendanceStorage {
     const schedule = this.getSchedule();
     schedule.isKioskLocked = locked;
     this.saveSchedule(schedule);
+
+    const nowIso = new Date().toISOString();
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      updateDoc(doc(db, 'settings', 'school_schedule'), {
+        manualScannerLock: Boolean(schedule.manualScannerLock),
+        manualGateOverride: Boolean(schedule.manualGateOverride),
+        isKioskLocked: locked,
+        kioskRemoteUpdatedAt: nowIso,
+        kioskRemoteUpdatedBy: 'PC Kiosk'
+      }).catch(err => {
+        console.warn('Failed to update isKioskLocked to Firestore:', err);
+      });
+    }
+  }
+
+  static async updateKioskLockStatus(fields: {
+    manualScannerLock?: boolean;
+    manualGateOverride?: boolean;
+    isKioskLocked?: boolean;
+    kioskRemoteUpdatedAt: string;
+    kioskRemoteUpdatedBy: string;
+  }): Promise<void> {
+    const schedule = this.getSchedule();
+    const updatedSchedule: SchoolSchedule = {
+      ...schedule,
+      ...fields
+    };
+    this.saveSchedule(updatedSchedule);
+
+    if (isFirebaseConfigured && this.isNetworkOnline()) {
+      try {
+        await updateDoc(doc(db, 'settings', 'school_schedule'), {
+          manualScannerLock: fields.manualScannerLock ?? schedule.manualScannerLock ?? false,
+          manualGateOverride: fields.manualGateOverride ?? schedule.manualGateOverride ?? false,
+          isKioskLocked: fields.isKioskLocked ?? schedule.isKioskLocked ?? false,
+          kioskRemoteUpdatedAt: fields.kioskRemoteUpdatedAt,
+          kioskRemoteUpdatedBy: fields.kioskRemoteUpdatedBy
+        });
+      } catch (err) {
+        console.warn('Failed to update kiosk lock status to Firestore:', err);
+      }
+    }
+  }
+
+  static async verifyKioskPinAsync(inputPin: string): Promise<boolean> {
+    const schedule = this.getSchedule();
+    const cleanInput = (inputPin || '').trim();
+    if (!cleanInput) return false;
+
+    if (schedule.kioskPinHash) {
+      return verifyKioskPinHash(cleanInput, schedule.kioskPinHash);
+    }
+    const legacyPin = schedule.kioskPin || localStorage.getItem(STORAGE_KEYS.KIOSK_PIN) || '1234';
+    return cleanInput === legacyPin;
   }
 
   static verifyKioskPin(inputPin: string): boolean {
-    const validPin = this.getKioskPin();
-    return (inputPin || '').trim() === validPin;
+    const schedule = this.getSchedule();
+    const cleanInput = (inputPin || '').trim();
+    if (!cleanInput) return false;
+
+    if (schedule.kioskPin) {
+      return cleanInput === schedule.kioskPin;
+    }
+    return cleanInput === '1234';
   }
 
   // --- LEADERBOARD: PERINGKAT SISWA PALING SERING TERLAMBAT (KHUSUS MURID SAJA TANPA GURU) ---
@@ -4728,7 +4925,7 @@ export class AttendanceStorage {
       const day = current.getDay(); // 0 is Sunday
       const diff = current.getDate() - day + (day === 0 ? -6 : 1); // Monday as first day
       const monday = new Date(current.setDate(diff));
-      start = monday.toISOString().split('T')[0];
+      start = formatLocalYYYYMMDD(monday);
       end = todayStr;
     } else if (period === 'this_month') {
       const year = now.getFullYear();
@@ -4893,7 +5090,7 @@ export class AttendanceStorage {
       const day = current.getDay();
       const diff = current.getDate() - day + (day === 0 ? -6 : 1);
       const monday = new Date(current.setDate(diff));
-      start = monday.toISOString().split('T')[0];
+      start = formatLocalYYYYMMDD(monday);
       end = todayStr;
     } else if (period === 'this_month') {
       const year = now.getFullYear();
@@ -5060,7 +5257,7 @@ export class AttendanceStorage {
       const day = current.getDay();
       const diff = current.getDate() - day + (day === 0 ? -6 : 1);
       const monday = new Date(current.setDate(diff));
-      start = monday.toISOString().split('T')[0];
+      start = formatLocalYYYYMMDD(monday);
       end = todayStr;
     } else if (period === 'this_month') {
       const year = now.getFullYear();
@@ -5210,7 +5407,7 @@ export class AttendanceStorage {
       const day = current.getDay();
       const diff = current.getDate() - day + (day === 0 ? -6 : 1);
       const monday = new Date(current.setDate(diff));
-      start = monday.toISOString().split('T')[0];
+      start = formatLocalYYYYMMDD(monday);
       end = todayStr;
     } else if (period === 'this_month') {
       const year = now.getFullYear();
@@ -5364,7 +5561,7 @@ export class AttendanceStorage {
       const day = current.getDay();
       const diff = current.getDate() - day + (day === 0 ? -6 : 1);
       const monday = new Date(current.setDate(diff));
-      start = monday.toISOString().split('T')[0];
+      start = formatLocalYYYYMMDD(monday);
       end = todayStr;
     } else if (period === 'this_month') {
       const year = options?.selectedYear || now.getFullYear();

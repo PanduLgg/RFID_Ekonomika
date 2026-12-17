@@ -9,7 +9,7 @@ import {
   aggregateTeacherPeriodAttendance,
   ExportFilterMeta
 } from '../lib/exportUtils';
-import { formatToDDMMYYYY } from '../lib/dateUtils';
+import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
 import {
   FileSpreadsheet,
   Download,
@@ -63,12 +63,12 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
 
   // Daily Mode: Single Day
   const [reportDailyDate, setReportDailyDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    formatLocalYYYYMMDD()
   );
 
   // Weekly Mode: Reference Date for Week
   const [reportWeeklyRefDate, setReportWeeklyRefDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    formatLocalYYYYMMDD()
   );
 
   // Monthly Mode: Month & Year
@@ -77,10 +77,10 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
 
   // Custom Range Mode
   const [reportCustomStartDate, setReportCustomStartDate] = useState<string>(
-    new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+    formatLocalYYYYMMDD(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))
   );
   const [reportCustomEndDate, setReportCustomEndDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    formatLocalYYYYMMDD()
   );
 
   // Filters
@@ -116,7 +116,7 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
   // Calculate effective date bounds and labels
   const { effectiveStartDate, effectiveEndDate, periodTitleLabel, periodFilePrefix } = useMemo(() => {
     if (reportPeriodMode === 'daily') {
-      const targetDate = reportDailyDate || new Date().toISOString().split('T')[0];
+      const targetDate = reportDailyDate || formatLocalYYYYMMDD();
       return {
         effectiveStartDate: targetDate,
         effectiveEndDate: targetDate,
@@ -133,8 +133,8 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
       const saturday = new Date(monday);
       saturday.setDate(monday.getDate() + 5);
 
-      const startStr = monday.toISOString().split('T')[0];
-      const endStr = saturday.toISOString().split('T')[0];
+      const startStr = formatLocalYYYYMMDD(monday);
+      const endStr = formatLocalYYYYMMDD(saturday);
 
       return {
         effectiveStartDate: startStr,
@@ -158,8 +158,8 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
     }
 
     // Custom
-    const startStr = reportCustomStartDate || new Date().toISOString().split('T')[0];
-    const endStr = reportCustomEndDate || new Date().toISOString().split('T')[0];
+    const startStr = reportCustomStartDate || formatLocalYYYYMMDD();
+    const endStr = reportCustomEndDate || formatLocalYYYYMMDD();
     return {
       effectiveStartDate: startStr,
       effectiveEndDate: endStr,

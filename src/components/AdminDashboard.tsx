@@ -845,7 +845,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               )}
 
               {/* TAB 13: KELOLA PENGGUNA SISTEM */}
-              {activeTab === 'users' && <UserManagement showToast={showToast} />}
+              {activeTab === 'users' && (
+                <UserManagement
+                  showToast={showToast}
+                  currentUsername={currentUser?.username}
+                  currentUserRole={currentUser?.role}
+                />
+              )}
 
               {/* TAB 14: ARSIP AKADEMIK & ALUMNI */}
               {activeTab === 'alumni_archive' && (

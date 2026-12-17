@@ -102,14 +102,21 @@ export function formatChartDate(input: string | Date | number | null | undefined
 }
 
 /**
- * Format to standard YYYY-MM-DD for today in local timezone
+ * Format to standard YYYY-MM-DD based on local device date (e.g., "2026-11-20")
  */
-export function getLocalTodayDateString(): string {
-  const d = new Date();
+export function formatLocalYYYYMMDD(input?: Date | string | number | null): string {
+  const d = input ? parseDateInput(input) : new Date();
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+/**
+ * Format to standard YYYY-MM-DD for today in local timezone
+ */
+export function getLocalTodayDateString(): string {
+  return formatLocalYYYYMMDD(new Date());
 }
 
 /**

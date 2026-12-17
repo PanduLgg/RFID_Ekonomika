@@ -18,7 +18,7 @@ import {
 import { Student, AttendanceRecord, SchoolSchedule } from '../types';
 import { TablePagination } from './TablePagination';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
-import { formatToDDMMYYYY } from '../lib/dateUtils';
+import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
 import { executePrintHtml } from '../lib/exportUtils';
 import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
 
@@ -87,13 +87,13 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
   // Helper date calculations for Week / Month
   const dateRanges = useMemo(() => {
     const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-    const sevenDaysAgo = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const fourteenDaysAgo = new Date(now.getTime() - 13 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const eightDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const firstOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-    const firstOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().split('T')[0];
-    const lastOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().split('T')[0];
+    const todayStr = formatLocalYYYYMMDD(now);
+    const sevenDaysAgo = formatLocalYYYYMMDD(new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000));
+    const fourteenDaysAgo = formatLocalYYYYMMDD(new Date(now.getTime() - 13 * 24 * 60 * 60 * 1000));
+    const eightDaysAgo = formatLocalYYYYMMDD(new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000));
+    const firstOfThisMonth = formatLocalYYYYMMDD(new Date(now.getFullYear(), now.getMonth(), 1));
+    const firstOfLastMonth = formatLocalYYYYMMDD(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    const lastOfLastMonth = formatLocalYYYYMMDD(new Date(now.getFullYear(), now.getMonth(), 0));
 
     return {
       todayStr,
@@ -125,7 +125,7 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
     } else if (periodFilter === 'all_time') {
       const sixMonthsAgo = new Date();
       sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-      sDate = sixMonthsAgo.toISOString().split('T')[0];
+      sDate = formatLocalYYYYMMDD(sixMonthsAgo);
       eDate = dateRanges.todayStr;
     }
     if (sDate && eDate) {

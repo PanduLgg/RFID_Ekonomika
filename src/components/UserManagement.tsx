@@ -50,12 +50,15 @@ import { useToast } from '../context/ToastContext';
 interface UserManagementProps {
   showToast?: (msg: string) => void;
   currentUsername?: string;
+  currentUserRole?: string;
 }
 
 export const UserManagement: React.FC<UserManagementProps> = ({
   showToast,
-  currentUsername
+  currentUsername,
+  currentUserRole
 }) => {
+  const isCurrentUserAdmin = currentUserRole === 'admin';
   const { toast } = useToast();
   const notify = (msg: string) => {
     if (showToast) {
@@ -183,6 +186,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   }, []);
 
   const openResetPasswordModal = (user: SystemUser) => {
+    if (!isCurrentUserAdmin && user.role === 'admin') {
+      notify('Hanya Administrator yang berhak mereset kata sandi akun Admin.');
+      return;
+    }
     setResetModalUser(user);
     setAdminVerifyPassword('');
     setNewPassword('');
@@ -194,6 +201,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     e.preventDefault();
     setResetError('');
     if (!resetModalUser) return;
+
+    if (!isCurrentUserAdmin && resetModalUser.role === 'admin') {
+      setResetError('Hanya Administrator yang berhak mereset kata sandi akun Admin.');
+      return;
+    }
 
     if (!adminVerifyPassword.trim()) {
       setResetError('Kata sandi Administrator Anda wajib diisi untuk verifikasi!');
@@ -335,6 +347,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
   // Open Edit Modal
   const openEditModal = (user: SystemUser) => {
+    if (!isCurrentUserAdmin && user.role === 'admin') {
+      notify('Hanya Administrator yang berhak mengedit akun Admin.');
+      return;
+    }
     setEditingUser(user);
     setFormName(user.name);
     setFormUsername(user.username);
@@ -393,6 +409,16 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const handleSaveForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+
+    if (!isCurrentUserAdmin && formRole === 'admin') {
+      setFormError('Hanya Administrator yang berhak memberikan hak akses Super Admin.');
+      return;
+    }
+
+    if (!isCurrentUserAdmin && editingUser?.role === 'admin') {
+      setFormError('Hanya Administrator yang berhak mengubah data akun Admin.');
+      return;
+    }
 
     const cleanUsername = formUsername.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
     if (!cleanUsername) {
@@ -464,6 +490,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
   // Handle Toggle Active Status
   const handleToggleStatus = (user: SystemUser) => {
+    if (!isCurrentUserAdmin && user.role === 'admin') {
+      notify('Hanya Administrator yang berhak mengubah status akun Admin.');
+      return;
+    }
     const res = AttendanceStorage.toggleUserStatus(user.id, currentUsername);
     if (!res.success) {
       notify(`${res.message}`);
@@ -476,6 +506,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   // Handle Confirm Delete User
   const handleConfirmDelete = () => {
     if (!deleteConfirmUser) return;
+    if (!isCurrentUserAdmin && deleteConfirmUser.role === 'admin') {
+      notify('Hanya Administrator yang berhak menghapus akun Admin.');
+      setDeleteConfirmUser(null);
+      return;
+    }
     const res = AttendanceStorage.deleteSystemUser(deleteConfirmUser.id, currentUsername);
     if (!res.success) {
       notify(`${res.message}`);
@@ -733,6 +768,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   const isCurrent = currentUsername && user.username.toLowerCase() === currentUsername.toLowerCase();
                   const isAdmin = user.role === 'admin';
                   const isKesiswaan = user.role === 'kesiswaan';
+                  const isTargetAdmin = user.role === 'admin';
+                  const canManageTarget = isCurrentUserAdmin || !isTargetAdmin;
                   
                   const activePermissions = Array.isArray(user.allowedFeatures) && user.allowedFeatures.length > 0
                     ? user.allowedFeatures
@@ -864,14 +901,30 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       {/* Status Toggle */}
                       <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
                         <button
-                          onClick={() => handleToggleStatus(user)}
-                          disabled={Boolean(isCurrent)}
-                          className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
-                            user.isActive
-                              ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100'
-                              : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30 hover:bg-rose-100'
-                          } ${isCurrent ? 'opacity-60 cursor-not-allowed' : ''}`}
-                          title={isCurrent ? "Tidak dapat mengubah status akun sendiri" : "Klik untuk Ubah Status"}
+                          onClick={() => {
+                            if (!canManageTarget) {
+                              notify('Hanya Administrator yang berhak mengubah status akun Admin.');
+                              return;
+                            }
+                            handleToggleStatus(user);
+                          }}
+                          disabled={Boolean(isCurrent) || !canManageTarget}
+                          className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition-all ${
+                            !canManageTarget
+                              ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700'
+                              : isCurrent
+                              ? 'opacity-60 cursor-not-allowed bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700'
+                              : user.isActive
+                              ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 cursor-pointer'
+                              : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 cursor-pointer'
+                          }`}
+                          title={
+                            !canManageTarget
+                              ? 'Hanya Administrator yang dapat mengubah status akun Admin'
+                              : isCurrent
+                              ? 'Tidak dapat mengubah status akun sendiri'
+                              : 'Klik untuk Ubah Status'
+                          }
                         >
                           {user.isActive ? (
                             <>
@@ -904,30 +957,64 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                           </button>
 
                           <button
-                            onClick={() => openEditModal(user)}
-                            className="w-8 h-8 rounded-lg flex items-center justify-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                            title="Edit Data & Hak Akses Fitur"
+                            onClick={() => {
+                              if (!canManageTarget) {
+                                notify('Hanya Administrator yang berhak mengedit akun Admin.');
+                                return;
+                              }
+                              openEditModal(user);
+                            }}
+                            disabled={!canManageTarget}
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center border transition-colors ${
+                              !canManageTarget
+                                ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-800'
+                                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer'
+                            }`}
+                            title={!canManageTarget ? 'Hanya Admin yang dapat mengedit akun Admin' : 'Edit Data & Hak Akses Fitur'}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
 
                           <button
-                            onClick={() => openResetPasswordModal(user)}
-                            className="w-8 h-8 rounded-lg flex items-center justify-center bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30 transition-colors cursor-pointer"
-                            title="Reset Kata Sandi"
+                            onClick={() => {
+                              if (!canManageTarget) {
+                                notify('Hanya Administrator yang berhak mereset kata sandi akun Admin.');
+                                return;
+                              }
+                              openResetPasswordModal(user);
+                            }}
+                            disabled={!canManageTarget}
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center border transition-colors ${
+                              !canManageTarget
+                                ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-800'
+                                : 'bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-500/30 cursor-pointer'
+                            }`}
+                            title={!canManageTarget ? 'Hanya Admin yang dapat mereset kata sandi akun Admin' : 'Reset Kata Sandi'}
                           >
                             <KeyRound className="w-3.5 h-3.5" />
                           </button>
 
                           <button
-                            onClick={() => setDeleteConfirmUser(user)}
-                            disabled={Boolean(isCurrent)}
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                              isCurrent
-                                ? 'bg-slate-100 dark:bg-slate-800/40 text-slate-400 border border-slate-200 dark:border-slate-800 cursor-not-allowed'
-                                : 'bg-white dark:bg-slate-800 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-slate-200 dark:border-slate-700'
+                            onClick={() => {
+                              if (!canManageTarget) {
+                                notify('Hanya Administrator yang berhak menghapus akun Admin.');
+                                return;
+                              }
+                              setDeleteConfirmUser(user);
+                            }}
+                            disabled={Boolean(isCurrent) || !canManageTarget}
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                              isCurrent || !canManageTarget
+                                ? 'bg-slate-100 dark:bg-slate-800/40 text-slate-400 border border-slate-200 dark:border-slate-800 cursor-not-allowed opacity-40'
+                                : 'bg-white dark:bg-slate-800 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-slate-200 dark:border-slate-700 cursor-pointer'
                             }`}
-                            title={isCurrent ? "Tidak dapat menghapus akun Anda sendiri" : "Hapus Akun"}
+                            title={
+                              !canManageTarget
+                                ? 'Hanya Admin yang dapat menghapus akun Admin'
+                                : isCurrent
+                                ? 'Tidak dapat menghapus akun Anda sendiri'
+                                : 'Hapus Akun'
+                            }
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1035,7 +1122,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     >
                       <option value="guru_piket">Guru Piket (Monitoring & Absen)</option>
                       <option value="kesiswaan">Kesiswaan & BK (Tindak Lanjut & Rekap)</option>
-                      <option value="admin">Super Administrator (Akses Penuh)</option>
+                      {isCurrentUserAdmin && (
+                        <option value="admin">Super Administrator (Akses Penuh)</option>
+                      )}
                     </select>
                   </div>
                 </div>

@@ -52,7 +52,7 @@ export interface SystemUser {
   password?: string; // Legacy plain password (deleted via deleteField() on migration/update)
   passwordHash?: string; // Secure SHA-256 password hash in hex
   name: string; // Display name / full name
-  role: 'admin' | 'guru_piket' | 'kesiswaan';
+  role: Role;
   permissions: string[]; // Explicit permissions list stored in Firestore
   allowedFeatures?: string[]; // Alias for backward compatibility
   phone?: string;
@@ -294,6 +294,7 @@ export interface SchoolSchedule {
   kioskClockAccent?: KioskClockAccent; // Warna aksen jam digital Kiosk
   lateToleranceMinutes?: number; // Toleransi keterlambatan (menit)
   kioskPin?: string; // PIN Keamanan Kiosk Screen (Default: 1234)
+  kioskPinHash?: string; // SHA-256 Hash PIN Keamanan Kiosk Screen
   academicYear?: string; // Tahun Ajaran Aktif (e.g. "2025/2026")
   isKioskLocked?: boolean; // Status gembok/kunci proteksi layar kiosk terpusat (PIN layar, fullscreen, ganti gerbang - TIDAK mematikan RFID)
   manualScannerLock?: boolean; // Kunci Operasional Scanner Manual (mematikan pemindaian kartu RFID Siswa & Guru serta memunculkan layar kunci malam)

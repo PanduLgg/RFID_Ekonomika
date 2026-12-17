@@ -683,8 +683,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     setManualUnlockOverride(true);
 
     const nowIso = new Date().toISOString();
-    const updatedSchedule: SchoolSchedule = {
-      ...currentSchedule,
+    const lockFields = {
       manualScannerLock: false,
       // Jika dibuka saat jam Kunci Malam aktif, wajib aktifkan manualGateOverride agar tidak langsung terkunci lagi
       manualGateOverride: isNight ? true : Boolean(currentSchedule.manualGateOverride),
@@ -692,9 +691,12 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       kioskRemoteUpdatedBy: currentUser?.name || 'Petugas Gerbang',
     };
     lastAppliedRemoteAtRef.current = nowIso;
-    setCurrentSchedule(updatedSchedule);
-    AttendanceStorage.saveSchedule(updatedSchedule);
-  }, [opState.isNightWindow, currentSchedule, currentUser]);
+    setCurrentSchedule(prev => ({
+      ...prev,
+      ...lockFields
+    }));
+    AttendanceStorage.updateKioskLockStatus(lockFields);
+  }, [opState.isNightWindow, currentSchedule.manualGateOverride, currentUser]);
 
   // Reset manualUnlockOverride when day changes
   const todayDateString = AttendanceStorage.getTodayDate();
@@ -884,16 +886,18 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             const nowIso = new Date().toISOString();
             setManualLock(true);
             setManualUnlockOverride(false);
-            const updatedSchedule: SchoolSchedule = {
-              ...currentSchedule,
+            const lockFields = {
               manualScannerLock: true,
               manualGateOverride: false,
               kioskRemoteUpdatedAt: nowIso,
               kioskRemoteUpdatedBy: currentUser?.name || 'Petugas Gerbang'
             };
             lastAppliedRemoteAtRef.current = nowIso;
-            setCurrentSchedule(updatedSchedule);
-            AttendanceStorage.saveSchedule(updatedSchedule);
+            setCurrentSchedule(prev => ({
+              ...prev,
+              ...lockFields
+            }));
+            AttendanceStorage.updateKioskLockStatus(lockFields);
           }
         }}
         dismissOverlay={dismissOverlay}

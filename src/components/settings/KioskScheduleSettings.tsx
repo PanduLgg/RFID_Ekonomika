@@ -30,7 +30,7 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
 }) => {
   const { toast } = useToast();
   const [scheduleForm, setScheduleForm] = useState<SchoolSchedule>(schedule);
-  const [kioskPinInput, setKioskPinInput] = useState<string>(() => AttendanceStorage.getKioskPin());
+  const [kioskPinInput, setKioskPinInput] = useState<string>('');
 
   useEffect(() => {
     setScheduleForm(schedule);
@@ -128,21 +128,32 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
     showToast?.('Pengaturan Waktu & Aturan Jam Operasional Berhasil Disimpan & Diperbarui Secara Waktu Nyata!');
   };
 
-  const handleUpdateKioskPin = () => {
+  const handleUpdateKioskPin = async () => {
     if (!kioskPinInput || kioskPinInput.length < 4) {
       toast.error('PIN Tidak Valid', 'PIN Keamanan Kiosk minimal harus 4 digit angka.');
       return;
     }
-    AttendanceStorage.setKioskPin(kioskPinInput);
-    toast.success('PIN Kiosk Diperbarui', `PIN Kiosk Lock Screen berhasil diperbarui menjadi "${kioskPinInput}".`);
-    showToast?.(`PIN Kiosk Lock Screen berhasil diperbarui menjadi "${kioskPinInput}"!`);
+    const res = await AttendanceStorage.setKioskPin(kioskPinInput);
+    if (res.success) {
+      setKioskPinInput('');
+      toast.success('PIN Kiosk Diperbarui', 'PIN Kiosk Lock Screen berhasil diperbarui dan dienkripsi.');
+      showToast?.('PIN Kiosk Lock Screen berhasil diperbarui dan dienkripsi!');
+    } else {
+      toast.error('Gagal Memperbarui PIN', res.message);
+      showToast?.(res.message);
+    }
   };
 
-  const handleResetKioskPinDefault = () => {
-    AttendanceStorage.setKioskPin('1234');
-    setKioskPinInput('1234');
-    toast.info('PIN Kiosk Direset', 'PIN Kiosk dikembalikan ke default: 1234.');
-    showToast?.('PIN Kiosk dikembalikan ke default: 1234');
+  const handleResetKioskPinDefault = async () => {
+    const res = await AttendanceStorage.setKioskPin('1234');
+    if (res.success) {
+      setKioskPinInput('');
+      toast.info('PIN Kiosk Direset', 'PIN Kiosk dikembalikan ke default: 1234 (Terenkripsi).');
+      showToast?.('PIN Kiosk dikembalikan ke default: 1234');
+    } else {
+      toast.error('Gagal Reset PIN', res.message);
+      showToast?.(res.message);
+    }
   };
 
   return (
@@ -525,8 +536,9 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
                 <p className="text-xs text-slate-500 dark:text-slate-400">Proteksi layar Kiosk dari interaksi murid tanpa pengawasan</p>
               </div>
             </div>
-            <div className="px-2.5 py-1 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs font-semibold rounded-md border border-amber-200 dark:border-amber-500/30 font-mono tabular-nums self-start sm:self-auto">
-              PIN AKTIF: {AttendanceStorage.getKioskPin()}
+            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs font-semibold rounded-md border border-amber-200 dark:border-amber-500/30 font-mono self-start sm:self-auto">
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span>PIN AKTIF (TERENKRIPSI)</span>
             </div>
           </div>
 

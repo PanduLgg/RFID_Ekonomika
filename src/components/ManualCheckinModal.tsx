@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Student, GateLocation, AttendanceStatus } from '../types';
 import { AttendanceStorage } from '../lib/storage';
+import { hasPermission } from '../lib/permissions';
 import { Sliders, X, CheckCircle2 } from 'lucide-react';
 
 interface ManualCheckinModalProps {
@@ -26,6 +27,13 @@ export const ManualCheckinModal: React.FC<ManualCheckinModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+
+    const activeUser = AttendanceStorage.getActiveAuthUser();
+    if (!hasPermission(activeUser, 'manual_checkin')) {
+      alert('Akses Ditolak: Anda tidak memiliki izin untuk melakukan pencatatan presensi manual (manual_checkin). Silakan hubungi Administrator.');
+      return;
+    }
+
     if (!selectedStudentId) {
       alert('Pilih siswa terlebih dahulu!');
       return;

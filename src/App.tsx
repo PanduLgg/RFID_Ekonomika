@@ -1,6 +1,9 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { Role, GateLocation, SchoolSchedule, Student, AuthUser, DailyAttendanceRecap } from './types';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from './lib/firebase';
+import { Role, GateLocation, SchoolSchedule, Student, AuthUser, DailyAttendanceRecap, SystemUser } from './types';
 import { AttendanceStorage } from './lib/storage';
 import { hasPermission, getDefaultPermissionsForRole } from './lib/permissions';
 import { formatToDDMMYYYY } from './lib/dateUtils';
@@ -8,7 +11,7 @@ import { KioskMonitor } from './components/KioskMonitor';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CalendarCheck2, Database, X, ArrowRight, ShieldCheck, WifiOff } from 'lucide-react';
 import { getTabFromPath, getPathFromTab } from './config/sidebarMenu';
-import { ToastProvider } from './context/ToastContext';
+import { ToastProvider, useToast } from './context/ToastContext';
 import { ToastContainer } from './components/ui/ToastContainer';
 
 // Lazy-loaded components to eliminate HTTP 429 and isolate Kiosk initial load
@@ -35,10 +38,14 @@ function LoadingFallback() {
 function AppInner() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { toast } = useToast();
 
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => {
     return AttendanceStorage.getActiveAuthUser();
   });
+  const currentUserRef = React.useRef(currentUser);
+  currentUserRef.current = currentUser;
+
   const [currentRole, setCurrentRole] = useState<Role>(() => {
     const active = AttendanceStorage.getActiveAuthUser();
     return active ? active.role : 'kiosk';
@@ -46,6 +53,145 @@ function AppInner() {
   const [selectedGate, setSelectedGate] = useState<GateLocation>('pintu_depan');
   const [schedule, setSchedule] = useState<SchoolSchedule>(initialScheduleState());
   const [isMuted, setIsMuted] = useState<boolean>(false);
+
+  const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
+
+  const enforceActiveSession = React.useCallback(() => {
+    if (currentUserRef.current?.role === 'kiosk') {
+      return;
+    }
+
+    const uid = AttendanceStorage.getCurrentUserId();
+    const sid = AttendanceStorage.getCurrentSessionId();
+
+    if (!uid || !sid) {
+      if (currentUserRef.current) {
+        localStorage.removeItem('rfid_app_current_session_id_v1');
+        localStorage.removeItem('rfid_app_current_user_id_v1');
+        localStorage.removeItem('rfid_current_session_id');
+        localStorage.removeItem('rfid_current_user_id');
+        setCurrentUser(null);
+        setCurrentRole('kiosk');
+        if (window.location.pathname !== '/login') {
+          navigate('/login', { replace: true });
+        }
+      }
+      return;
+    }
+
+    const validation = AttendanceStorage.validateActiveSession(uid, sid);
+    if (!validation.isValid) {
+      localStorage.removeItem('rfid_app_current_session_id_v1');
+      localStorage.removeItem('rfid_app_current_user_id_v1');
+      localStorage.removeItem('rfid_current_session_id');
+      localStorage.removeItem('rfid_current_user_id');
+      setCurrentUser(null);
+      setCurrentRole('kiosk');
+      toast.warning('Sesi Berakhir', validation.reason || 'Sesi login Anda telah berakhir.');
+      if (window.location.pathname !== '/login') {
+        navigate('/login', { replace: true });
+      }
+    }
+  }, [navigate, toast]);
+
+  const enforceActiveSessionRef = React.useRef(enforceActiveSession);
+  enforceActiveSessionRef.current = enforceActiveSession;
+
+  // Firebase Authentication Lifecycle Listener
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        AttendanceStorage.stopCloudSync();
+        localStorage.removeItem('rfid_app_current_session_id_v1');
+        localStorage.removeItem('rfid_app_current_user_id_v1');
+        localStorage.removeItem('rfid_current_session_id');
+        localStorage.removeItem('rfid_current_user_id');
+        setCurrentUser(null);
+        setCurrentRole('kiosk');
+        setIsAuthReady(true);
+        if (window.location.pathname !== '/login') {
+          navigate('/login', { replace: true });
+        }
+        return;
+      }
+
+      try {
+        const uid = fbUser.uid;
+        let profile = AttendanceStorage.getSystemUsers().find(u => u.id === uid);
+        if (!profile) {
+          const cachedActive = AttendanceStorage.getActiveAuthUser();
+          if (cachedActive && cachedActive.id === uid) {
+            profile = {
+              id: cachedActive.id,
+              username: cachedActive.username,
+              name: cachedActive.name,
+              role: cachedActive.role,
+              isActive: true,
+              permissions: cachedActive.permissions,
+              allowedFeatures: cachedActive.allowedFeatures,
+              createdAt: '',
+              updatedAt: '',
+            };
+          }
+        }
+        if (!profile) {
+          try {
+            const userDoc = await getDoc(doc(db, 'system_users', uid));
+            if (userDoc.exists()) {
+              profile = { id: userDoc.id, ...userDoc.data() } as SystemUser;
+            }
+          } catch (fetchErr) {
+            console.warn('Could not fetch userDoc from Firestore:', fetchErr);
+          }
+        }
+
+        if (profile && profile.isActive !== false) {
+          const perms = Array.isArray(profile.permissions) && profile.permissions.length > 0
+            ? profile.permissions
+            : (Array.isArray(profile.allowedFeatures) && profile.allowedFeatures.length > 0
+                ? profile.allowedFeatures
+                : getDefaultPermissionsForRole(profile.role));
+
+          const authUser: AuthUser = {
+            id: profile.id,
+            username: profile.username,
+            role: profile.role,
+            name: profile.name,
+            permissions: perms,
+            allowedFeatures: perms
+          };
+
+          setCurrentUser(authUser);
+          setCurrentRole(profile.role);
+          AttendanceStorage.initCloudSync(undefined, { uid: profile.id, role: profile.role });
+
+          if (profile.role === 'kiosk') {
+            if (window.location.pathname !== '/kiosk') {
+              navigate('/kiosk', { replace: true });
+            }
+          } else if (window.location.pathname === '/login') {
+            navigate('/dashboard', { replace: true });
+          }
+        } else {
+          await signOut(auth);
+          AttendanceStorage.stopCloudSync();
+          setCurrentUser(null);
+          setCurrentRole('kiosk');
+          if (window.location.pathname !== '/login') {
+            navigate('/login', { replace: true });
+          }
+        }
+      } catch (err) {
+        console.error('Error synchronizing auth state:', err);
+      } finally {
+        setIsAuthReady(true);
+      }
+    });
+
+    return () => {
+      unsubAuth();
+    };
+  }, [navigate]);
 
   // Modals state
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
@@ -102,9 +248,6 @@ function AppInner() {
   useEffect(() => {
     // Apply current theme preferences to document.documentElement
     AttendanceStorage.getTheme();
-
-    // Initialize real-time Cloud Firestore synchronization across all devices
-    AttendanceStorage.initCloudSync();
     
     const rolloverRes = AttendanceStorage.checkAndProcessDayRollover();
     if (rolloverRes.rolledOver && rolloverRes.previousDate) {
@@ -125,8 +268,10 @@ function AppInner() {
 
     setSchedule(AttendanceStorage.getSchedule());
     AttendanceStorage.autoHealAttendanceRecords();
+    enforceActiveSessionRef.current();
 
     const handleFocusOrVisibility = () => {
+      enforceActiveSessionRef.current();
       const res = AttendanceStorage.checkAndProcessDayRollover();
       if (res.rolledOver && res.previousDate) {
         const recap = AttendanceStorage.getDailyRecapByDate(res.previousDate);
@@ -185,6 +330,7 @@ function AppInner() {
         setSyncSummary(AttendanceStorage.getSyncSummary());
       }
       if (evt.type === 'USERS_UPDATED') {
+        enforceActiveSessionRef.current();
         // Dynamically update active permissions if current user was modified by admin
         setCurrentUser(prev => {
           if (!prev) return null;
@@ -211,6 +357,7 @@ function AppInner() {
 
     const updateOfflineSync = () => {
       setSyncSummary(AttendanceStorage.getSyncSummary());
+      enforceActiveSessionRef.current();
     };
     window.addEventListener('online', updateOfflineSync);
     window.addEventListener('offline', updateOfflineSync);
@@ -296,13 +443,19 @@ function AppInner() {
       return;
     }
 
+    if (currentUser.role === 'kiosk') {
+      toast.info('Terminal Kiosk', 'Akun Kiosk gerbang hanya beroperasi pada layar pemindai.');
+      navigate('/kiosk');
+      return;
+    }
+
     // Allow logged in user
     if (currentUser.role === 'admin') {
       setCurrentRole(targetRole);
       navigate('/dashboard');
     } else if (currentUser.role === 'guru_piket') {
       if (targetRole === 'admin') {
-        alert('Akses Ditolak: Fitur Super Admin hanya dapat diakses oleh Administrator Utama.');
+        toast.warning('Akses Ditolak', 'Fitur Super Admin hanya dapat diakses oleh Administrator Utama.');
       } else {
         setCurrentRole('guru_piket');
         navigate('/dashboard');
@@ -314,20 +467,32 @@ function AppInner() {
     setCurrentUser(user);
     setCurrentRole(user.role);
     setIsLoginModalOpen(false);
-    navigate('/dashboard');
+    if (user.role === 'kiosk') {
+      navigate('/kiosk', { replace: true });
+    } else {
+      navigate('/dashboard', { replace: true });
+    }
   };
 
   const handleRequestLogout = () => {
     setIsLogoutModalOpen(true);
   };
 
-  const handleConfirmLogout = () => {
-    AttendanceStorage.logoutCurrentUser();
+  const handleConfirmLogout = async () => {
+    await AttendanceStorage.logoutCurrentUser();
     setCurrentUser(null);
     setCurrentRole('kiosk');
     setIsLogoutModalOpen(false);
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
+
+  if (!isAuthReady) {
+    return (
+      <div className="h-screen w-screen flex items-center justify-center bg-slate-100 dark:bg-[#0B1120]">
+        <LoadingFallback />
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-slate-100 dark:bg-[#0B1120] font-sans text-slate-900 dark:text-zinc-100 selection:bg-blue-600 selection:text-white flex flex-col">
@@ -378,10 +543,18 @@ function AppInner() {
         <ErrorBoundary fallbackTitle="Tampilan Mengalami Kendala">
           <Suspense fallback={<LoadingFallback />}>
             <Routes>
-              {/* Root Navigation: Directs to /kiosk when opening default app URL */}
+              {/* Root Navigation: Directs to /login if unauthenticated, /kiosk for kiosk role, /dashboard for staff */}
               <Route
                 path="/"
-                element={<Navigate to="/kiosk" replace />}
+                element={
+                  !currentUser ? (
+                    <Navigate to="/login" replace />
+                  ) : currentUser.role === 'kiosk' ? (
+                    <Navigate to="/kiosk" replace />
+                  ) : (
+                    <Navigate to="/dashboard" replace />
+                  )
+                }
               />
 
               {/* Login Page Route */}
@@ -399,18 +572,28 @@ function AppInner() {
               <Route
                 path="/kiosk"
                 element={
-                  <div key="kiosk" className="h-full w-full overflow-hidden animate-view-fade">
-                    <KioskMonitor
-                      gateLocation={selectedGate}
-                      setGateLocation={setSelectedGate}
-                      schedule={schedule}
-                      isMuted={isMuted}
-                      setIsMuted={setIsMuted}
-                      onOpenLogin={() => navigate('/login')}
-                      currentUser={currentUser}
-                      onOpenDashboard={() => navigate('/dashboard')}
-                    />
-                  </div>
+                  !currentUser ? (
+                    <Navigate to="/login" replace />
+                  ) : (
+                    <div key="kiosk" className="h-full w-full overflow-hidden animate-view-fade">
+                      <KioskMonitor
+                        gateLocation={selectedGate}
+                        setGateLocation={setSelectedGate}
+                        schedule={schedule}
+                        isMuted={isMuted}
+                        setIsMuted={setIsMuted}
+                        onOpenLogin={() => navigate('/login')}
+                        currentUser={currentUser}
+                        onOpenDashboard={() => {
+                          if (currentUser.role === 'kiosk') {
+                            toast.info('Terminal Kiosk', 'Akun Kiosk gerbang hanya beroperasi pada layar pemindai.');
+                          } else {
+                            navigate('/dashboard');
+                          }
+                        }}
+                      />
+                    </div>
+                  )
                 }
               />
 
@@ -441,6 +624,8 @@ function AppInner() {
                   element={
                     !currentUser ? (
                       <Navigate to="/login" replace />
+                    ) : currentUser.role === 'kiosk' ? (
+                      <Navigate to="/kiosk" replace />
                     ) : (currentUser.role === 'admin' || currentUser.role === 'kesiswaan' || hasPermission(currentUser, 'manage_students') || hasPermission(currentUser, 'manage_teachers') || hasPermission(currentUser, 'manage_classes') || hasPermission(currentUser, 'manage_users') || hasPermission(currentUser, 'manage_backup') || hasPermission(currentUser, 'manage_schedule') || hasPermission(currentUser, 'manage_announcements') || hasPermission(currentUser, 'test_simulator')) ? (
                       <div key="admin" className="h-full w-full overflow-hidden animate-view-fade">
                         <AdminDashboard

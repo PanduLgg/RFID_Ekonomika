@@ -2,9 +2,10 @@ import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { SchoolSchedule, AuthUser, DailyAttendanceRecap, Student, Teacher, AttendanceRecord, AttendanceStats } from '../types';
 import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
-import { hasUserPermission } from '../lib/permissions';
+import { hasPermission, hasUserPermission, TAB_PERMISSION_MAP } from '../lib/permissions';
+import { formatLocalYYYYMMDD } from '../lib/dateUtils';
 import { Sidebar } from './Sidebar';
-import { getTabFromPath, getPathFromTab } from '../config/sidebarMenu';
+import { getTabFromPath, getPathFromTab, SIDEBAR_MENU_ITEMS } from '../config/sidebarMenu';
 import { useToast } from '../context/ToastContext';
 import { subscribeTodayEarlyCheckoutTickets } from '../services/earlyCheckoutService';
 import { EarlyCheckoutTicket } from '../types';
@@ -39,7 +40,8 @@ import {
   Trophy, 
   Clock, 
   Info,
-  Ticket
+  Ticket,
+  ShieldAlert
 } from 'lucide-react';
 
 interface GuruPiketDashboardProps {
@@ -298,7 +300,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
         activeTicketCount={activeTicketCount}
         onOpenOfflineModal={onOpenOfflineModal}
         onOpenRecapModal={() => {
-          const prevDate = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+          const prevDate = formatLocalYYYYMMDD(new Date(Date.now() - 86400000));
           const todayStr = AttendanceStorage.getTodayDate();
           const recap = AttendanceStorage.getDailyRecapByDate(prevDate) || AttendanceStorage.getDailyRecapByDate(todayStr);
           setRecapModalData({
@@ -390,9 +392,40 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
 
         {/* Scrollable Viewport Content */}
         <main key={activeMainTab} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 max-w-[1600px] mx-auto w-full animate-view-fade">
-          <Suspense fallback={<GuruTabFallback />}>
-            {/* TAB 1: OVERVIEW / MONITORING */}
-          {activeMainTab === 'overview' && (
+          {!hasPermission(currentUser, TAB_PERMISSION_MAP[activeMainTab]) ? (
+            <div className="ui-card p-8 sm:p-12 flex flex-col items-center justify-center text-center shadow-lg my-8 border-rose-500/30">
+              <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-500 mb-4">
+                <ShieldAlert className="w-8 h-8" />
+              </div>
+              <span className="px-2.5 py-1 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] font-mono font-bold rounded uppercase tracking-wider mb-2">
+                Akses Ditolak (403 Forbidden)
+              </span>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Hak Akses Modul Dibatasi</h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mb-6 leading-relaxed">
+                Akun Anda (<strong className="text-slate-700 dark:text-slate-200">@{currentUser?.username || 'user'}</strong>)
+                tidak memiliki izin untuk membuka modul ini. Silakan hubungi Administrator untuk meminta hak akses fitur ini.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const permittedItem = SIDEBAR_MENU_ITEMS.find(
+                    (item) => !item.requiredPermission || hasPermission(currentUser, item.requiredPermission)
+                  );
+                  if (permittedItem) {
+                    const gt = normalizeGuruTab(permittedItem.id);
+                    setActiveMainTab(gt);
+                    navigate(permittedItem.path);
+                  }
+                }}
+                className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors cursor-pointer"
+              >
+                Beralih ke Menu yang Diizinkan
+              </button>
+            </div>
+          ) : (
+            <Suspense fallback={<GuruTabFallback />}>
+              {/* TAB 1: OVERVIEW / MONITORING */}
+              {activeMainTab === 'overview' && (
             <OverviewTab
               role="guru_piket"
               schedule={currentSchedule}
@@ -528,6 +561,7 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
             </div>
           )}
           </Suspense>
+        )}
         </main>
       </div>
 

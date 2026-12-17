@@ -28,7 +28,7 @@ import {
   pairAttendanceRecords, 
   ExportFilterMeta 
 } from '../../lib/exportUtils';
-import { formatToDDMMYYYY } from '../../lib/dateUtils';
+import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../../lib/dateUtils';
 import { TablePagination } from '../TablePagination';
 import { BaseModal } from '../ui/BaseModal';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -77,14 +77,14 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
 
   // Period state
   const [periodMode, setPeriodMode] = useState<'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
-  const [dailyDate, setDailyDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
-  const [weeklyRefDate, setWeeklyRefDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [dailyDate, setDailyDate] = useState<string>(() => formatLocalYYYYMMDD());
+  const [weeklyRefDate, setWeeklyRefDate] = useState<string>(() => formatLocalYYYYMMDD());
   const [month, setMonth] = useState<number>(() => new Date().getMonth() + 1);
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
   const [customStartDate, setCustomStartDate] = useState<string>(
-    () => new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+    () => formatLocalYYYYMMDD(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))
   );
-  const [customEndDate, setCustomEndDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [customEndDate, setCustomEndDate] = useState<string>(() => formatLocalYYYYMMDD());
 
   // Filters & sorting
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -183,8 +183,8 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
       const monday = new Date(ref.setDate(diff));
       const sunday = new Date(monday);
       sunday.setDate(monday.getDate() + 6);
-      sDate = monday.toISOString().split('T')[0];
-      eDate = sunday.toISOString().split('T')[0];
+      sDate = formatLocalYYYYMMDD(monday);
+      eDate = formatLocalYYYYMMDD(sunday);
     } else if (periodMode === 'monthly') {
       const mStr = String(month).padStart(2, '0');
       const lastDay = new Date(year, month, 0).getDate();
@@ -235,7 +235,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
   // Effective Date Range and Period Labels
   const { effectiveStartDate, effectiveEndDate, periodTitleLabel, periodFilePrefix } = useMemo(() => {
     if (periodMode === 'daily') {
-      const targetDate = dailyDate || new Date().toISOString().split('T')[0];
+      const targetDate = dailyDate || formatLocalYYYYMMDD();
       const parsed = new Date(targetDate + 'T00:00:00');
       const formattedDate = parsed.toLocaleDateString('id-ID', {
         weekday: 'long',
@@ -253,7 +253,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
     }
 
     if (periodMode === 'weekly') {
-      const refDate = new Date((weeklyRefDate || new Date().toISOString().split('T')[0]) + 'T00:00:00');
+      const refDate = new Date((weeklyRefDate || formatLocalYYYYMMDD()) + 'T00:00:00');
       const dayOfWeek = refDate.getDay();
       const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
 
@@ -263,8 +263,8 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
       const sunday = new Date(monday);
       sunday.setDate(monday.getDate() + 6);
 
-      const startStr = monday.toISOString().split('T')[0];
-      const endStr = sunday.toISOString().split('T')[0];
+      const startStr = formatLocalYYYYMMDD(monday);
+      const endStr = formatLocalYYYYMMDD(sunday);
 
       const startFmt = monday.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
       const endFmt = sunday.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -297,8 +297,8 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
     }
 
     // Custom
-    const startStr = customStartDate || new Date().toISOString().split('T')[0];
-    const endStr = customEndDate || new Date().toISOString().split('T')[0];
+    const startStr = customStartDate || formatLocalYYYYMMDD();
+    const endStr = customEndDate || formatLocalYYYYMMDD();
 
     return {
       effectiveStartDate: startStr,

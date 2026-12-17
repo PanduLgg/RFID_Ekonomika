@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Teacher, TeacherWorkSummary } from '../types';
 import { AttendanceStorage } from '../lib/storage';
-import { formatToDDMMYYYY } from '../lib/dateUtils';
+import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
 import * as XLSX from 'xlsx';
 import { 
   Award, 
@@ -64,7 +64,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
   const [rangeStartDate, setRangeStartDate] = useState<string>(() => {
     const d = new Date();
     d.setDate(d.getDate() - 6);
-    return d.toISOString().split('T')[0];
+    return formatLocalYYYYMMDD(d);
   });
   const [rangeEndDate, setRangeEndDate] = useState<string>(todayDateStr);
   const [dailyStatusFilter, setDailyStatusFilter] = useState<'ALL' | 'HADIR_LENGKAP' | 'HADIR_MASUK' | 'BELUM_HADIR'>('ALL');
@@ -73,13 +73,13 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
   const getYesterdayStr = () => {
     const d = new Date();
     d.setDate(d.getDate() - 1);
-    return d.toISOString().split('T')[0];
+    return formatLocalYYYYMMDD(d);
   };
 
   const setPresetRange = (days: number) => {
     const d = new Date();
     d.setDate(d.getDate() - (days - 1));
-    setRangeStartDate(d.toISOString().split('T')[0]);
+    setRangeStartDate(formatLocalYYYYMMDD(d));
     setRangeEndDate(todayDateStr);
   };
 
@@ -132,7 +132,7 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
       if (recapPeriod === 'this_week') {
         const d = new Date();
         d.setDate(d.getDate() - 6);
-        sDate = d.toISOString().split('T')[0];
+        sDate = formatLocalYYYYMMDD(d);
         eDate = todayDateStr;
       } else if (recapPeriod === 'this_month') {
         const mStr = String(selectedMonth).padStart(2, '0');

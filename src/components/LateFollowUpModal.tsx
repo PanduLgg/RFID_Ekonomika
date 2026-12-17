@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { StudentLateRankItem, LateFollowUpAction, LateFollowUpStatus, SchoolSchedule } from '../types';
 import { AttendanceStorage } from '../lib/storage';
-import { formatToDDMMYYYY } from '../lib/dateUtils';
+import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
 import { executePrintHtml } from '../lib/exportUtils';
 import { useToast } from '../context/ToastContext';
 
@@ -94,7 +94,7 @@ export const LateFollowUpModal: React.FC<LateFollowUpModalProps> = ({
 }) => {
   const { toast } = useToast();
   const [status, setStatus] = useState<LateFollowUpStatus>('PANGGILAN_ORTU_BK');
-  const [actionDate, setActionDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [actionDate, setActionDate] = useState<string>(formatLocalYYYYMMDD());
   const [officerName, setOfficerName] = useState<string>(currentOfficerName);
   const [letterNumber, setLetterNumber] = useState<string>('');
   const [customNotes, setCustomNotes] = useState<string>('');
@@ -104,7 +104,7 @@ export const LateFollowUpModal: React.FC<LateFollowUpModalProps> = ({
     if (item) {
       if (item.followUp) {
         setStatus(item.followUp.status);
-        setActionDate(item.followUp.actionDate || new Date().toISOString().split('T')[0]);
+        setActionDate(item.followUp.actionDate || formatLocalYYYYMMDD());
         setOfficerName(item.followUp.officerName || currentOfficerName);
         setLetterNumber(item.followUp.letterNumber || '');
         setCustomNotes(item.followUp.customNotes || '');
@@ -117,7 +117,7 @@ export const LateFollowUpModal: React.FC<LateFollowUpModalProps> = ({
         } else {
           setStatus('BIMBINGAN_WALI_KELAS');
         }
-        setActionDate(new Date().toISOString().split('T')[0]);
+        setActionDate(formatLocalYYYYMMDD());
         setOfficerName(currentOfficerName);
         setLetterNumber(`421.5/BK-TL/${new Date().getFullYear()}/${Math.floor(100 + Math.random() * 900)}`);
         setCustomNotes('');

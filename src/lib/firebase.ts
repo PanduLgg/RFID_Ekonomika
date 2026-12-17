@@ -1,5 +1,5 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { initializeApp, getApps } from 'firebase/app';
+import { getAuth, Auth } from 'firebase/auth';
 import { 
   getFirestore, 
   initializeFirestore,
@@ -20,6 +20,16 @@ import {
 } from 'firebase/firestore';
 
 export { query, where };
+
+export const INTERNAL_AUTH_DOMAIN = 'presensi.ekonomika.local';
+
+export function usernameToAuthEmail(username: string): string {
+  const clean = (username || '').trim().toLowerCase();
+  if (clean.includes('@')) {
+    return clean;
+  }
+  return `${clean}@${INTERNAL_AUTH_DOMAIN}`;
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -115,6 +125,15 @@ const activeConfig = isFirebaseConfigured
 // Initialize Firebase App
 const app = initializeApp(activeConfig);
 export const auth = getAuth(app);
+
+export function getSecondaryAuth(): Auth {
+  const existingApp = getApps().find(a => a.name === 'SecondaryUserCreator');
+  if (existingApp) {
+    return getAuth(existingApp);
+  }
+  const secondaryApp = initializeApp(activeConfig, 'SecondaryUserCreator');
+  return getAuth(secondaryApp);
+}
 
 // Inisialisasi Firestore dengan IndexedDB Persistent Cache bawaan (multi-tab support)
 let dbInstance: Firestore;

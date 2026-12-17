@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { AuthUser, SystemUser } from '../types';
 import { AttendanceStorage } from '../lib/storage';
+import { hasPermission as checkPermission } from '../lib/permissions';
 
 interface AuthContextType {
   currentUser: AuthUser | null;
@@ -57,12 +58,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setCurrentUser(null);
   };
 
-  const hasPermission = (permissionId: string): boolean => {
-    if (!currentUser) return false;
-    if (currentUser.role === 'admin') return true;
-    const perms = currentUser.permissions || currentUser.allowedFeatures || [];
-    return perms.includes(permissionId);
-  };
+  const hasPermission = useCallback((permissionId: string): boolean => {
+    return checkPermission(currentUser, permissionId);
+  }, [currentUser]);
 
   const value: AuthContextType = {
     currentUser,

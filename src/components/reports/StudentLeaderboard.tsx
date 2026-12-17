@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { StudentEarlyRankItem, StudentLateRankItem, SchoolSchedule } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
-import { formatToDDMMYYYY } from '../../lib/dateUtils';
+import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../../lib/dateUtils';
 import { executePrintHtml } from '../../lib/exportUtils';
 import { StatusBadge } from '../ui/StatusBadge';
 import { BaseModal } from '../ui/BaseModal';
@@ -44,10 +44,10 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
   const [selectedClass, setSelectedClass] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [customStartDate, setCustomStartDate] = useState<string>(
-    new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+    formatLocalYYYYMMDD(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))
   );
   const [customEndDate, setCustomEndDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    formatLocalYYYYMMDD()
   );
 
   // Late-specific filters
@@ -91,7 +91,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
   // Ambil data absensi historis jika periode di luar 7 hari terakhir
   useEffect(() => {
     const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
+    const todayStr = formatLocalYYYYMMDD(now);
     let sDate = todayStr;
     let eDate = todayStr;
 
@@ -100,7 +100,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
       eDate = todayStr;
     } else if (period === 'this_week') {
       const d = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
-      sDate = d.toISOString().split('T')[0];
+      sDate = formatLocalYYYYMMDD(d);
       eDate = todayStr;
     } else if (period === 'this_month') {
       sDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
@@ -108,12 +108,12 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
     } else if (period === 'this_semester') {
       const d = new Date();
       d.setMonth(d.getMonth() - 5);
-      sDate = d.toISOString().split('T')[0];
+      sDate = formatLocalYYYYMMDD(d);
       eDate = todayStr;
     } else if (period === 'all_time') {
       const d = new Date();
       d.setFullYear(d.getFullYear() - 1);
-      sDate = d.toISOString().split('T')[0];
+      sDate = formatLocalYYYYMMDD(d);
       eDate = todayStr;
     } else if (period === 'custom') {
       sDate = customStartDate <= customEndDate ? customStartDate : customEndDate;

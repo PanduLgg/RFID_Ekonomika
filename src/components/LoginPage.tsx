@@ -21,7 +21,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   useEffect(() => {
     if (currentUser) {
-      navigate('/dashboard', { replace: true });
+      if (currentUser.role === 'kiosk') {
+        navigate('/kiosk', { replace: true });
+      } else {
+        navigate('/dashboard', { replace: true });
+      }
     }
   }, [currentUser, navigate]);
 
@@ -122,7 +126,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <LoginForm
             onLoginSuccess={(user) => {
               onLoginSuccess(user);
-              navigate('/dashboard', { replace: true });
+              if (user.role === 'kiosk') {
+                navigate('/kiosk', { replace: true });
+              } else {
+                navigate('/dashboard', { replace: true });
+              }
             }}
             schoolName={schoolName}
           />

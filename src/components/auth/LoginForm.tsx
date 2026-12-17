@@ -21,9 +21,30 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [failedAttempts, setFailedAttempts] = useState<number>(0);
+  const [lockoutRemaining, setLockoutRemaining] = useState<number>(0);
+
+  React.useEffect(() => {
+    if (lockoutRemaining <= 0) return;
+    const timer = setInterval(() => {
+      setLockoutRemaining((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          setErrorMessage('');
+          return 0;
+        }
+        const nextVal = prev - 1;
+        setErrorMessage(`Terlalu banyak percobaan login gagal (5 kali). Tombol login dikunci sementara selama ${nextVal} detik.`);
+        return nextVal;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockoutRemaining]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (lockoutRemaining > 0) return;
+
     setErrorMessage('');
     setIsLoading(true);
 
@@ -32,18 +53,28 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
       if (authResult.success && authResult.user) {
         AttendanceStorage.recordUserLogin(authResult.user.id);
+        setFailedAttempts(0);
+        setLockoutRemaining(0);
         const userObj: AuthUser = {
           id: authResult.user.id,
           username: authResult.user.username,
           role: authResult.user.role,
           name: authResult.user.name,
-          allowedFeatures: authResult.user.allowedFeatures
+          permissions: authResult.user.permissions,
+          allowedFeatures: authResult.user.allowedFeatures || authResult.user.permissions
         };
         onLoginSuccess(userObj);
       } else {
-        setErrorMessage(
-          authResult.message || 'Nama pengguna atau kata sandi tidak valid. Periksa kembali kredensial Anda.'
-        );
+        const nextFailed = failedAttempts + 1;
+        setFailedAttempts(nextFailed);
+        if (nextFailed >= 5) {
+          setLockoutRemaining(30);
+          setErrorMessage('Terlalu banyak percobaan login gagal (5 kali). Tombol login dikunci sementara selama 30 detik.');
+        } else {
+          setErrorMessage(
+            `${authResult.message || 'Nama pengguna atau kata sandi tidak valid. Periksa kembali kredensial Anda.'} (Percobaan gagal ${nextFailed}/5)`
+          );
+        }
       }
     } catch (err) {
       console.error('Login error:', err);
@@ -124,7 +155,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
           {/* Device Limit Security Notice */}
           <div className="rounded-xl p-2.5 bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
             <Smartphone className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-            <span>Maksimal 2 perangkat aktif per akun (sesi terlama otomatis dirotasi).</span>
+            <span>Maksimal 2 perangkat aktif per akun staff. PC Kiosk gerbang permanen tanpa batas sesi.</span>
           </div>
 
           <div className="pt-1 flex items-center gap-2">
@@ -139,11 +170,17 @@ export const LoginForm: React.FC<LoginFormProps> = ({
             )}
             <button
               type="submit"
-              disabled={isLoading}
-              className={`${isModal && onCancel ? 'w-2/3' : 'w-full'} py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-xs sm:text-sm rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm`}
+              disabled={isLoading || lockoutRemaining > 0}
+              className={`${isModal && onCancel ? 'w-2/3' : 'w-full'} py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-xs sm:text-sm rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm`}
             >
               <ShieldCheck className="w-4 h-4" />
-              <span>{isLoading ? 'Memeriksa Kredensial...' : 'Masuk ke Akun'}</span>
+              <span>
+                {lockoutRemaining > 0
+                  ? `Terkunci (${lockoutRemaining}d)`
+                  : isLoading
+                  ? 'Memeriksa Kredensial...'
+                  : 'Masuk ke Akun'}
+              </span>
             </button>
           </div>
         </form>
