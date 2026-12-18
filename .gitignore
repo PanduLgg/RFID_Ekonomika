@@ -36,3 +36,17 @@ lerna-debug.log*
 *.njsproj
 *.sln
 *.sw?
+
+# Cache & Test Coverage
+.vite/
+.vercel/
+coverage/
+
+# Firebase Admin / Service Account Keys (penting untuk skrip migrasi nanti)
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+
+# Backup, Arsip & Log Lokal
+*.zip
+*.log
+backup-*.json
