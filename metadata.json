@@ -1,6 +1,0 @@
-{
-  "name": "Smart RFID",
-  "description": "Sistem Presensi Kartu RFID Waktu Nyata 2 Titik Gerbang dengan Pencegahan Pemindaian Ganda, Notifikasi Audio, Monitor Kiosk, dan Manajemen Administrator.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
