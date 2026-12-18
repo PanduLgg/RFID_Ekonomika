@@ -1,8 +1,6 @@
----
+
 trigger: always_on
 ---
-
-# Aturan Always-On Proyek RFID_Ekonomika
 
 ## 1. Dokumen Acuan Wajib
 - Sebelum merancang atau mengubah logika, struktur data, Firestore, auth, atau service: baca `architec.md`.

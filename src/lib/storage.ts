@@ -41,7 +41,14 @@ import {
   sanitizeForFirestore, 
   isFirebaseConfigured 
 } from './firebase';
-import { signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword } from 'firebase/auth';
+import {
+  signInWithEmailAndPassword,
+  signOut,
+  createUserWithEmailAndPassword,
+  updatePassword,
+  reauthenticateWithCredential,
+  EmailAuthProvider
+} from 'firebase/auth';
 import { createNewSession, detectDeviceInfo } from './deviceDetector';
 import { getDefaultPermissionsForRole } from './permissions';
 import { hashPasswordSHA256, verifyPasswordSHA256, hashKioskPin, verifyKioskPinHash } from './crypto';
@@ -2354,16 +2361,19 @@ export class AttendanceStorage {
   }
 
   // --- SYSTEM USERS & AUTHENTICATION MANAGEMENT ---
-  static getSystemUsers(): SystemUser[] {
-    if (typeof window === 'undefined') return initialSystemUsers;
+  static getSystemUsers(options?: { includeDeleted?: boolean }): SystemUser[] {
+    const includeDeleted = Boolean(options?.includeDeleted);
+    if (typeof window === 'undefined') {
+      return includeDeleted ? initialSystemUsers : initialSystemUsers.filter(u => !u.deletedAt);
+    }
     const data = localStorage.getItem(STORAGE_KEYS.SYSTEM_USERS);
     if (!data) {
-      return initialSystemUsers;
+      return includeDeleted ? initialSystemUsers : initialSystemUsers.filter(u => !u.deletedAt);
     }
     try {
       const parsed: SystemUser[] = JSON.parse(data);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map(u => {
+        const normalized = parsed.map(u => {
           const perms = Array.isArray(u.permissions) && u.permissions.length > 0
             ? u.permissions
             : (Array.isArray(u.allowedFeatures) && u.allowedFeatures.length > 0
@@ -2375,10 +2385,11 @@ export class AttendanceStorage {
             allowedFeatures: perms
           };
         });
+        return includeDeleted ? normalized : normalized.filter(u => !u.deletedAt);
       }
-      return initialSystemUsers;
+      return includeDeleted ? initialSystemUsers : initialSystemUsers.filter(u => !u.deletedAt);
     } catch {
-      return initialSystemUsers;
+      return includeDeleted ? initialSystemUsers : initialSystemUsers.filter(u => !u.deletedAt);
     }
   }
 
@@ -2418,12 +2429,21 @@ export class AttendanceStorage {
       return { success: false, message: 'Nama lengkap wajib diisi!' };
     }
 
-    const currentUsers = this.getSystemUsers();
-    if (currentUsers.some(u => u.username.toLowerCase() === cleanUsername)) {
+    const allUsers = this.getSystemUsers({ includeDeleted: true });
+    const existingActive = allUsers.find(u => !u.deletedAt && u.username.toLowerCase() === cleanUsername);
+    if (existingActive) {
       return { success: false, message: `Username "${cleanUsername}" sudah digunakan oleh akun lain!` };
+    }
+    const existingDeleted = allUsers.find(u => Boolean(u.deletedAt) && u.username.toLowerCase() === cleanUsername);
+    if (isFirebaseConfigured && existingDeleted) {
+      return {
+        success: false,
+        message: `Username "${cleanUsername}" masih terdaftar di Firebase Authentication dari akun yang pernah dihapus. Gunakan username lain atau hapus akun lama terlebih dahulu di Firebase Console (Authentication -> Users).`
+      };
     }
 
     let newUid = `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    let localPasswordHash: string | undefined;
 
     if (isFirebaseConfigured && this.isNetworkOnline()) {
       try {
@@ -2435,10 +2455,15 @@ export class AttendanceStorage {
       } catch (authErr: any) {
         console.error('Firebase Auth user creation error:', authErr);
         if (authErr?.code === 'auth/email-already-in-use') {
-          return { success: false, message: `Username "${cleanUsername}" sudah terdaftar di Firebase Authentication!` };
+          return {
+            success: false,
+            message: `Username "${cleanUsername}" sudah terdaftar di Firebase Authentication! Gunakan username lain atau hapus akun lama di Firebase Console (Authentication -> Users).`
+          };
         }
         return { success: false, message: `Gagal membuat akun di Firebase Auth: ${authErr?.message || authErr}` };
       }
+    } else if (!isFirebaseConfigured) {
+      localPasswordHash = await hashPasswordSHA256(rawPass);
     }
 
     const effectivePerms = Array.isArray(userData.permissions) && userData.permissions.length > 0
@@ -2452,6 +2477,7 @@ export class AttendanceStorage {
     const newUser: SystemUser = {
       id: newUid,
       username: cleanUsername,
+      ...(localPasswordHash ? { passwordHash: localPasswordHash } : {}),
       name: userData.name.trim(),
       role: userData.role,
       permissions: effectivePerms,
@@ -2463,7 +2489,7 @@ export class AttendanceStorage {
       updatedAt: now
     };
 
-    const updatedList = [newUser, ...currentUsers];
+    const updatedList = [newUser, ...allUsers];
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     this.broadcastSync('USERS_UPDATED');
 
@@ -2485,8 +2511,18 @@ export class AttendanceStorage {
       return { success: false, message: 'Nama pengguna wajib diisi!' };
     }
 
-    const currentUsers = this.getSystemUsers();
-    const duplicate = currentUsers.find(u => u.id !== user.id && u.username.toLowerCase() === cleanUsername);
+    const allUsers = this.getSystemUsers({ includeDeleted: true });
+    const existingTarget = allUsers.find(u => u.id === user.id);
+
+    // Prevent username change in Firebase Auth mode (would desync from Firebase Auth email)
+    if (isFirebaseConfigured && existingTarget && existingTarget.username.toLowerCase() !== cleanUsername) {
+      return {
+        success: false,
+        message: 'Username tidak dapat diubah pada mode Firebase Authentication karena terikat dengan kredensial login. Buat akun baru jika ingin mengganti username.'
+      };
+    }
+
+    const duplicate = allUsers.find(u => !u.deletedAt && u.id !== user.id && u.username.toLowerCase() === cleanUsername);
     if (duplicate) {
       return { success: false, message: `Username "${cleanUsername}" sudah dipakai oleh pengguna lain!` };
     }
@@ -2498,20 +2534,46 @@ export class AttendanceStorage {
           : getDefaultPermissionsForRole(user.role));
 
     const now = new Date().toISOString();
-    let newPasswordHash = user.passwordHash;
-    if (newPlainPassword && newPlainPassword.trim().length > 0) {
-      if (newPlainPassword.trim().length < 4) {
-        return { success: false, message: 'Kata sandi minimal 4 karakter!' };
+    let newPasswordHash = isFirebaseConfigured ? undefined : user.passwordHash;
+    const cleanNewPass = newPlainPassword?.trim() || '';
+
+    if (cleanNewPass.length > 0) {
+      if (cleanNewPass.length < 6) {
+        return { success: false, message: 'Kata sandi baru minimal 6 karakter (syarat autentikasi Firebase)!' };
       }
-      newPasswordHash = await hashPasswordSHA256(newPlainPassword.trim());
+
+      if (isFirebaseConfigured) {
+        if (!auth.currentUser || auth.currentUser.uid !== user.id) {
+          return {
+            success: false,
+            message: 'Kata sandi akun pengguna lain tidak dapat diubah langsung dari browser (batasan Firebase Auth Client SDK). Ubah melalui Firebase Console (Authentication -> Users) atau biarkan kolom sandi kosong untuk menyimpan perubahan profil saja.'
+          };
+        }
+        try {
+          await updatePassword(auth.currentUser, cleanNewPass);
+        } catch (authErr: any) {
+          if (authErr?.code === 'auth/requires-recent-login') {
+            return {
+              success: false,
+              message: 'Sesi login terlalu lama untuk ganti sandi langsung. Gunakan tombol "Ubah Kata Sandi" (ikon kunci) untuk verifikasi sandi lama terlebih dahulu.'
+            };
+          }
+          return {
+            success: false,
+            message: `Gagal memperbarui kata sandi di Firebase Auth: ${authErr?.message || authErr}`
+          };
+        }
+      } else {
+        newPasswordHash = await hashPasswordSHA256(cleanNewPass);
+      }
     }
 
     const updatedUser: SystemUser = {
       ...user,
-      id: user.id, // Preserves exact document ID, e.g. usr-admin-1
+      id: user.id,
       username: cleanUsername,
       name: user.name.trim(),
-      passwordHash: newPasswordHash,
+      ...(newPasswordHash ? { passwordHash: newPasswordHash } : {}),
       permissions: effectivePerms,
       allowedFeatures: effectivePerms,
       phone: user.phone?.trim() || undefined,
@@ -2519,8 +2581,11 @@ export class AttendanceStorage {
       updatedAt: now
     };
     delete updatedUser.password;
+    if (isFirebaseConfigured) {
+      delete updatedUser.passwordHash;
+    }
 
-    const updatedList = currentUsers.map(u => u.id === user.id ? updatedUser : u);
+    const updatedList = allUsers.map(u => u.id === user.id ? updatedUser : u);
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     this.broadcastSync('USERS_UPDATED');
 
@@ -2534,12 +2599,11 @@ export class AttendanceStorage {
           allowedFeatures: effectivePerms,
           isActive: updatedUser.isActive,
           updatedAt: now,
-          // CRITICAL: delete legacy plaintext password field
-          password: deleteField()
+          password: deleteField(),
+          passwordHash: deleteField()
         };
         if (updatedUser.phone !== undefined) updatePayload.phone = updatedUser.phone;
         if (updatedUser.email !== undefined) updatePayload.email = updatedUser.email;
-        if (newPasswordHash) updatePayload.passwordHash = newPasswordHash;
 
         await updateDoc(doc(db, 'system_users', user.id), updatePayload);
       } catch (err) {
@@ -2557,46 +2621,88 @@ export class AttendanceStorage {
     newPasswordPlain: string;
   }): Promise<{ success: boolean; message: string }> {
     const { targetUserId, adminUsername, adminPasswordPlain, newPasswordPlain } = params;
-    
+
     if (!adminPasswordPlain || !newPasswordPlain) {
-      return { success: false, message: 'Kata sandi Admin dan kata sandi baru wajib diisi!' };
+      return { success: false, message: 'Kata sandi verifikasi dan kata sandi baru wajib diisi!' };
     }
-    if (newPasswordPlain.trim().length < 4) {
-      return { success: false, message: 'Kata sandi baru minimal 4 karakter!' };
-    }
-
-    // 1. Verify admin password
-    const adminCheck = await this.authenticateUser(adminUsername, adminPasswordPlain);
-    if (!adminCheck.success || !adminCheck.user || adminCheck.user.role !== 'admin') {
-      return { success: false, message: 'Verifikasi kata sandi Admin gagal! Kata sandi salah atau akun bukan Administrator.' };
+    const cleanNewPass = newPasswordPlain.trim();
+    if (cleanNewPass.length < 6) {
+      return { success: false, message: 'Kata sandi baru minimal 6 karakter (syarat autentikasi Firebase)!' };
     }
 
-    // 2. Find target user
-    const users = this.getSystemUsers();
-    const target = users.find(u => u.id === targetUserId);
+    const allUsers = this.getSystemUsers({ includeDeleted: true });
+    const target = allUsers.find(u => u.id === targetUserId && !u.deletedAt);
     if (!target) {
       return { success: false, message: 'Akun target tidak ditemukan!' };
     }
 
-    // 3. Hash new password
-    const newHash = await hashPasswordSHA256(newPasswordPlain.trim());
     const now = new Date().toISOString();
 
-    // 4. Update in Firestore via updateDoc and deleteField
-    if (isFirebaseConfigured && this.isNetworkOnline()) {
-      try {
-        await updateDoc(doc(db, 'system_users', targetUserId), {
-          passwordHash: newHash,
-          password: deleteField(),
-          updatedAt: now
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `system_users/${targetUserId}`);
-        return { success: false, message: 'Gagal memperbarui kata sandi di cloud database.' };
+    if (isFirebaseConfigured) {
+      const currentFbUser = auth.currentUser;
+      if (!currentFbUser || currentFbUser.uid !== targetUserId) {
+        return {
+          success: false,
+          message: 'Firebase Auth Client SDK tidak dapat mereset kata sandi akun pengguna lain secara langsung tanpa server Admin SDK. Silakan ubah kata sandi akun ini di Firebase Console (Authentication -> Users), atau nonaktifkan akun lama dan buat akun baru.'
+        };
       }
+
+      try {
+        const authEmail = currentFbUser.email || usernameToAuthEmail(target.username || adminUsername);
+        const credential = EmailAuthProvider.credential(authEmail, adminPasswordPlain.trim());
+        await reauthenticateWithCredential(currentFbUser, credential);
+        await updatePassword(currentFbUser, cleanNewPass);
+      } catch (authErr: any) {
+        const code = authErr?.code || '';
+        if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+          return { success: false, message: 'Verifikasi kata sandi saat ini salah!' };
+        }
+        if (code === 'auth/weak-password') {
+          return { success: false, message: 'Kata sandi baru terlalu lemah. Gunakan minimal 6 karakter.' };
+        }
+        return { success: false, message: `Gagal memperbarui kata sandi di Firebase Auth: ${authErr?.message || authErr}` };
+      }
+
+      if (this.isNetworkOnline()) {
+        try {
+          await updateDoc(doc(db, 'system_users', targetUserId), {
+            password: deleteField(),
+            passwordHash: deleteField(),
+            updatedAt: now
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, `system_users/${targetUserId}`);
+        }
+      }
+
+      const updatedUser: SystemUser = {
+        ...target,
+        updatedAt: now
+      };
+      delete updatedUser.password;
+      delete updatedUser.passwordHash;
+
+      const updatedList = allUsers.map(u => u.id === targetUserId ? updatedUser : u);
+      localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
+      this.broadcastSync('USERS_UPDATED');
+
+      return {
+        success: true,
+        message: `Kata sandi akun "${target.name}" (@${target.username}) berhasil diperbarui di Firebase Authentication!`
+      };
     }
 
-    // 5. Update local cache
+    // Local mode (!isFirebaseConfigured): verify admin password hash without mutating sessions
+    const adminUser = allUsers.find(u => !u.deletedAt && u.username.toLowerCase() === adminUsername.trim().toLowerCase());
+    if (!adminUser || adminUser.role !== 'admin' || !adminUser.passwordHash) {
+      return { success: false, message: 'Verifikasi kata sandi Admin gagal! Akun bukan Administrator.' };
+    }
+    const isAdminPassValid = await verifyPasswordSHA256(adminPasswordPlain.trim(), adminUser.passwordHash);
+    if (!isAdminPassValid) {
+      return { success: false, message: 'Verifikasi kata sandi Admin gagal! Kata sandi salah.' };
+    }
+
+    const newHash = await hashPasswordSHA256(cleanNewPass);
     const updatedUser: SystemUser = {
       ...target,
       passwordHash: newHash,
@@ -2604,19 +2710,20 @@ export class AttendanceStorage {
     };
     delete updatedUser.password;
 
-    const updatedList = users.map(u => u.id === targetUserId ? updatedUser : u);
+    const updatedList = allUsers.map(u => u.id === targetUserId ? updatedUser : u);
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     this.broadcastSync('USERS_UPDATED');
 
-    return { 
-      success: true, 
-      message: `Kata sandi akun "${target.name}" (@${target.username}) berhasil diperbarui dan dienkripsi!` 
+    return {
+      success: true,
+      message: `Kata sandi akun "${target.name}" (@${target.username}) berhasil diperbarui (mode lokal)!`
     };
   }
 
   static deleteSystemUser(userId: string, currentLoggedInUsername?: string): { success: boolean; message: string } {
-    const currentUsers = this.getSystemUsers();
-    const target = currentUsers.find(u => u.id === userId);
+    const allUsers = this.getSystemUsers({ includeDeleted: true });
+    const activeUsers = allUsers.filter(u => !u.deletedAt);
+    const target = activeUsers.find(u => u.id === userId);
     if (!target) {
       return { success: false, message: 'Akun tidak ditemukan!' };
     }
@@ -2627,46 +2734,71 @@ export class AttendanceStorage {
     }
 
     // Protection: ensure at least one active Admin exists
-    const activeAdmins = currentUsers.filter(u => u.role === 'admin' && u.isActive && u.id !== userId);
+    const activeAdmins = activeUsers.filter(u => u.role === 'admin' && u.isActive && u.id !== userId);
     if (target.role === 'admin' && activeAdmins.length === 0) {
       return { success: false, message: 'Gagal: Sistem harus memiliki minimal satu akun Administrator yang aktif!' };
     }
 
-    const updatedList = currentUsers.filter(u => u.id !== userId);
-    localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
-    this.broadcastSync('USERS_UPDATED');
+    if (isFirebaseConfigured) {
+      // Soft-delete & revoke all sessions in Firestore so active sessions are kicked immediately
+      // and the record prevents silent auth/email-already-in-use confusion.
+      const now = new Date().toISOString();
+      const archivedUser: SystemUser = {
+        ...target,
+        isActive: false,
+        deletedAt: now,
+        activeSessions: [],
+        updatedAt: now
+      };
+      delete archivedUser.password;
+      delete archivedUser.passwordHash;
 
-    if (!this.isNetworkOnline()) {
-      this.addToSyncQueue({
-        id: userId,
-        entity: 'SYSTEM_USER',
-        action: 'DELETE',
-        payload: null,
-        timestamp: new Date().toISOString(),
-        retryCount: 0,
-        isOfflineCreated: true
-      });
-    } else {
-      deleteDoc(doc(db, 'system_users', userId)).catch(err => {
-        handleFirestoreError(err, OperationType.DELETE, `system_users/${userId}`);
+      const updatedList = allUsers.map(u => u.id === userId ? archivedUser : u);
+      localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
+      this.broadcastSync('USERS_UPDATED');
+
+      if (!this.isNetworkOnline()) {
         this.addToSyncQueue({
           id: userId,
           entity: 'SYSTEM_USER',
-          action: 'DELETE',
-          payload: null,
-          timestamp: new Date().toISOString(),
+          action: 'UPDATE',
+          payload: archivedUser,
+          timestamp: now,
           retryCount: 0,
-          lastError: err instanceof Error ? err.message : String(err),
           isOfflineCreated: true
         });
-      });
+      } else {
+        setDoc(doc(db, 'system_users', userId), sanitizeForFirestore(archivedUser), { merge: true }).catch(err => {
+          handleFirestoreError(err, OperationType.UPDATE, `system_users/${userId}`);
+          this.addToSyncQueue({
+            id: userId,
+            entity: 'SYSTEM_USER',
+            action: 'UPDATE',
+            payload: archivedUser,
+            timestamp: now,
+            retryCount: 0,
+            lastError: err instanceof Error ? err.message : String(err),
+            isOfflineCreated: true
+          });
+        });
+      }
+
+      return {
+        success: true,
+        message: `Akun "${target.name}" (@${target.username}) berhasil dihapus dari daftar aktif dan seluruh sesinya diputus. Untuk membebaskan username secara permanen, hapus juga di Firebase Console (Authentication).`
+      };
     }
+
+    const updatedList = allUsers.filter(u => u.id !== userId);
+    localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
+    this.broadcastSync('USERS_UPDATED');
 
     return { success: true, message: `Akun "${target.name}" (@${target.username}) berhasil dihapus permanen!` };
   }
 
   static toggleUserStatus(userId: string, currentLoggedInUsername?: string): { success: boolean; message: string } {
-    const currentUsers = this.getSystemUsers();
+    const allUsers = this.getSystemUsers({ includeDeleted: true });
+    const currentUsers = allUsers.filter(u => !u.deletedAt);
     const target = currentUsers.find(u => u.id === userId);
     if (!target) return { success: false, message: 'Akun tidak ditemukan!' };
 
@@ -2686,10 +2818,11 @@ export class AttendanceStorage {
     const updatedUser: SystemUser = {
       ...target,
       isActive: newStatus,
+      ...(newStatus ? {} : { activeSessions: [] }),
       updatedAt: now
     };
 
-    const updatedList = currentUsers.map(u => u.id === userId ? updatedUser : u);
+    const updatedList = allUsers.map(u => u.id === userId ? updatedUser : u);
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     this.broadcastSync('USERS_UPDATED');
 
@@ -2744,7 +2877,14 @@ export class AttendanceStorage {
       // Fallback mode lokal jika konfigurasi Firebase belum ada
       const localUsers = this.getSystemUsers();
       const localFound = localUsers.find(u => u.username && u.username.toLowerCase() === cleanUser);
-      if (!localFound) {
+      if (!localFound || !localFound.isActive || localFound.deletedAt) {
+        return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
+      }
+      if (!localFound.passwordHash) {
+        return { success: false, message: 'Akun lokal tidak memiliki kredensial yang valid.' };
+      }
+      const isPasswordValid = await verifyPasswordSHA256(cleanPass, localFound.passwordHash);
+      if (!isPasswordValid) {
         return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
       }
       return { success: true, user: localFound, message: 'Login mode lokal berhasil.' };
@@ -2788,11 +2928,11 @@ export class AttendanceStorage {
       return { success: false, message: 'Profil pengguna tidak ditemukan dalam database sistem.' };
     }
 
-    if (!found.isActive) {
+    if (!found.isActive || found.deletedAt) {
       await signOut(auth);
       return { 
         success: false, 
-        message: 'Akun Anda sedang dinonaktifkan oleh Administrator. Silakan hubungi admin sekolah.' 
+        message: 'Akun Anda telah dihapus atau sedang dinonaktifkan oleh Administrator. Silakan hubungi admin sekolah.' 
       };
     }
 
@@ -2956,8 +3096,8 @@ export class AttendanceStorage {
       return { isValid: false, reason: 'Pengguna tidak ditemukan dalam sistem.' };
     }
 
-    if (!user.isActive) {
-      return { isValid: false, reason: 'Akun telah dinonaktifkan oleh Administrator.' };
+    if (!user.isActive || user.deletedAt) {
+      return { isValid: false, reason: 'Akun telah dihapus atau dinonaktifkan oleh Administrator.' };
     }
 
     // Role kiosk memiliki sesi permanen tanpa rotasi/kedaluwarsa sesi

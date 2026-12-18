@@ -41,7 +41,7 @@ import {
   Clock,
   Activity
 } from 'lucide-react';
-import { db, isFirebaseConfigured } from '../lib/firebase';
+import { auth, db, isFirebaseConfigured } from '../lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { TablePagination } from './TablePagination';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
@@ -59,6 +59,12 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   currentUserRole
 }) => {
   const isCurrentUserAdmin = currentUserRole === 'admin';
+  const isOwnAccount = (user: SystemUser | null | undefined): boolean => {
+    if (!user) return false;
+    if (auth.currentUser && auth.currentUser.uid === user.id) return true;
+    if (currentUsername && user.username.toLowerCase() === currentUsername.toLowerCase()) return true;
+    return false;
+  };
   const { toast } = useToast();
   const notify = (msg: string) => {
     if (showToast) {
@@ -154,7 +160,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
               const u = docSnap.data() as SystemUser;
               list.push({ ...u, id: docSnap.id });
             });
-            setUsers(list);
+            setUsers(list.filter(u => !u.deletedAt));
             localStorage.setItem('rfid_app_system_users_v1', JSON.stringify(list));
           }
         }, (err) => {
@@ -211,8 +217,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       setResetError('Kata sandi Administrator Anda wajib diisi untuk verifikasi!');
       return;
     }
-    if (!newPassword.trim() || newPassword.trim().length < 4) {
-      setResetError('Kata sandi baru minimal 4 karakter!');
+    if (!newPassword.trim() || newPassword.trim().length < 6) {
+      setResetError('Kata sandi baru minimal 6 karakter (syarat autentikasi Firebase)!');
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -438,8 +444,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
     if (!editingUser) {
       // Create new user
-      if (!formPassword || formPassword.trim().length < 4) {
-        setFormError('Kata sandi minimal harus terdiri dari 4 karakter.');
+      if (!formPassword || formPassword.trim().length < 6) {
+        setFormError('Kata sandi minimal harus terdiri dari 6 karakter (syarat autentikasi Firebase).');
         return;
       }
 
@@ -1103,12 +1109,18 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       <input
                         type="text"
                         required
+                        disabled={Boolean(editingUser && isFirebaseConfigured)}
                         placeholder="nama_pengguna"
                         value={formUsername}
                         onChange={(e) => setFormUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
-                        className="ui-input w-full pl-8 pr-3 text-xs font-mono"
+                        className="ui-input w-full pl-8 pr-3 text-xs font-mono disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                     </div>
+                    {editingUser && isFirebaseConfigured && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        Username terkunci di mode Firebase Auth agar tetap sinkron dengan akun login.
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -1130,29 +1142,38 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 </div>
 
                 {/* Password */}
-                <div>
-                  <label className="ui-label block mb-1.5">
-                    Kata Sandi {editingUser ? <span className="text-slate-400 font-normal">(Kosongkan jika tidak ingin mengubah)</span> : <span className="text-rose-500">*</span>}
-                  </label>
-                  <div className="relative">
-                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      placeholder={editingUser ? 'Ketik kata sandi baru...' : 'Masukkan kata sandi minimal 4 karakter'}
-                      value={formPassword}
-                      onChange={(e) => setFormPassword(e.target.value)}
-                      required={!editingUser}
-                      className="ui-input w-full pl-10 pr-10 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
+                {(!editingUser || !isFirebaseConfigured) ? (
+                  <div>
+                    <label className="ui-label block mb-1.5">
+                      Kata Sandi {editingUser ? <span className="text-slate-400 font-normal">(Kosongkan jika tidak ingin mengubah)</span> : <span className="text-rose-500">*</span>}
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder={editingUser ? 'Ketik kata sandi baru (min. 6 karakter)...' : 'Masukkan kata sandi minimal 6 karakter'}
+                        value={formPassword}
+                        onChange={(e) => setFormPassword(e.target.value)}
+                        required={!editingUser}
+                        minLength={editingUser ? undefined : 6}
+                        className="ui-input w-full pl-10 pr-10 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-md text-xs text-slate-600 dark:text-slate-400">
+                    {isOwnAccount(editingUser)
+                      ? 'Untuk mengganti kata sandi akun Anda sendiri, gunakan tombol "Ubah Kata Sandi" (ikon kunci) pada tabel pengguna agar terverifikasi ke Firebase Auth.'
+                      : 'Kata sandi akun pengguna lain tidak dapat diubah langsung dari browser (batasan Firebase Auth Client SDK). Ubah melalui Firebase Console (Authentication -> Users).'}
+                  </div>
+                )}
 
                 {/* Phone & Email Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1322,8 +1343,13 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Hapus Akun Pengguna?</h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-                Apakah Anda yakin ingin menghapus akun <span className="font-bold text-slate-900 dark:text-white">"{deleteConfirmUser.name}"</span> (@{deleteConfirmUser.username}) secara permanen?
+                Apakah Anda yakin ingin menghapus akun <span className="font-bold text-slate-900 dark:text-white">"{deleteConfirmUser.name}"</span> (@{deleteConfirmUser.username})?
               </p>
+              {isFirebaseConfigured && (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 rounded-md p-2.5 mt-3 text-left leading-relaxed">
+                  Akun akan langsung dihapus dari daftar aktif dan seluruh sesi loginnya diputus. Untuk membebaskan username secara permanen agar bisa didaftarkan ulang, hapus juga akun ini di Firebase Console (Authentication).
+                </p>
+              )}
             </div>
             <div className="flex items-center justify-center gap-2.5 pt-2">
               <button
@@ -1513,95 +1539,111 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   </div>
                 )}
 
-                {/* Verifikasi Kata Sandi Admin */}
-                <div>
-                  <label className="ui-label block mb-1.5">
-                    Kata Sandi Administrator Aktif <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <ShieldCheck className="w-4 h-4 text-blue-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type={showAdminPassword ? 'text' : 'password'}
-                      placeholder="Ketik kata sandi akun Admin Anda saat ini..."
-                      value={adminVerifyPassword}
-                      onChange={(e) => setAdminVerifyPassword(e.target.value)}
-                      required
-                      className="ui-input w-full pl-10 pr-10 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowAdminPassword(!showAdminPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
-                    >
-                      {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
+                {isFirebaseConfigured && !isOwnAccount(resetModalUser) ? (
+                  <div className="p-3.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/40 rounded-md text-xs text-amber-800 dark:text-amber-200 space-y-2">
+                    <div className="flex items-center gap-2 font-bold">
+                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span>Reset Sandi Akun Lain Memerlukan Firebase Console</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed">
+                      Karena batasan keamanan Firebase Auth Client SDK, browser hanya dapat mengubah kata sandi akun yang sedang login. Untuk mereset sandi <strong>@{resetModalUser.username}</strong>, silakan buka <strong>Firebase Console -&gt; Authentication -&gt; Users</strong> atau nonaktifkan akun ini dan buat akun baru.
+                    </p>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Wajib memverifikasi kata sandi admin Anda sebelum mereset sandi pengguna lain.
-                  </p>
-                </div>
+                ) : (
+                  <>
+                    {/* Verifikasi Kata Sandi Saat Ini / Admin */}
+                    <div>
+                      <label className="ui-label block mb-1.5">
+                        {isFirebaseConfigured ? 'Kata Sandi Anda Saat Ini' : 'Kata Sandi Administrator Aktif'} <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <ShieldCheck className="w-4 h-4 text-blue-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type={showAdminPassword ? 'text' : 'password'}
+                          placeholder="Ketik kata sandi Anda saat ini..."
+                          value={adminVerifyPassword}
+                          onChange={(e) => setAdminVerifyPassword(e.target.value)}
+                          required
+                          className="ui-input w-full pl-10 pr-10 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowAdminPassword(!showAdminPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                        >
+                          {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        Verifikasi kata sandi saat ini diperlukan untuk memperbarui kredensial secara aman.
+                      </p>
+                    </div>
 
-                {/* Kata Sandi Baru */}
-                <div>
-                  <label className="ui-label block mb-1.5">
-                    Kata Sandi Baru <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type={showNewPassword ? 'text' : 'password'}
-                      placeholder="Masukkan kata sandi baru (minimal 4 karakter)..."
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      required
-                      minLength={4}
-                      className="ui-input w-full pl-10 pr-10 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPassword(!showNewPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
-                    >
-                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
+                    {/* Kata Sandi Baru */}
+                    <div>
+                      <label className="ui-label block mb-1.5">
+                        Kata Sandi Baru <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type={showNewPassword ? 'text' : 'password'}
+                          placeholder="Masukkan kata sandi baru (minimal 6 karakter)..."
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          required
+                          minLength={6}
+                          className="ui-input w-full pl-10 pr-10 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPassword(!showNewPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                        >
+                          {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
 
-                {/* Konfirmasi Kata Sandi Baru */}
-                <div>
-                  <label className="ui-label block mb-1.5">
-                    Ulangi Kata Sandi Baru <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type={showConfirmPassword ? 'text' : 'password'}
-                      placeholder="Ulangi kata sandi baru..."
-                      value={confirmNewPassword}
-                      onChange={(e) => setConfirmNewPassword(e.target.value)}
-                      required
-                      minLength={4}
-                      className="ui-input w-full pl-10 pr-10 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
-                    >
-                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
+                    {/* Konfirmasi Kata Sandi Baru */}
+                    <div>
+                      <label className="ui-label block mb-1.5">
+                        Ulangi Kata Sandi Baru <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          placeholder="Ulangi kata sandi baru..."
+                          value={confirmNewPassword}
+                          onChange={(e) => setConfirmNewPassword(e.target.value)}
+                          required
+                          minLength={6}
+                          className="ui-input w-full pl-10 pr-10 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                        >
+                          {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
 
-                <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl text-xs text-slate-600 dark:text-slate-400 space-y-1">
-                  <div className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-semibold">
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>Enkripsi Hash SHA-256 Otomatis</span>
-                  </div>
-                  <p className="text-[11px] leading-relaxed">
-                    Kata sandi baru akan di-hash secara aman dan field teks polos lama di Firestore akan langsung dihapus permanen via deleteField().
-                  </p>
-                </div>
+                    <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-md text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                      <div className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-semibold">
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>{isFirebaseConfigured ? 'Sinkronisasi Langsung ke Firebase Auth' : 'Enkripsi Hash SHA-256 Lokal'}</span>
+                      </div>
+                      <p className="text-[11px] leading-relaxed">
+                        {isFirebaseConfigured
+                          ? 'Kata sandi baru diperbarui langsung di Firebase Authentication setelah verifikasi ulang kredensial Anda.'
+                          : 'Kata sandi baru di-hash dengan SHA-256 pada penyimpanan lokal.'}
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-end gap-2.5">
@@ -1613,23 +1655,25 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 >
                   Batal
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingReset}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {isSubmittingReset ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Menyimpan...</span>
-                    </>
-                  ) : (
-                    <>
-                      <KeyRound className="w-4 h-4" />
-                      <span>Simpan & Enkripsi Sandi</span>
-                    </>
-                  )}
-                </button>
+                {(!isFirebaseConfigured || isOwnAccount(resetModalUser)) && (
+                  <button
+                    type="submit"
+                    disabled={isSubmittingReset}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isSubmittingReset ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Menyimpan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <KeyRound className="w-4 h-4" />
+                        <span>Simpan Kata Sandi</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             </form>
           </div>

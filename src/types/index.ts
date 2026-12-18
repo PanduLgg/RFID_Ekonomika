@@ -58,6 +58,7 @@ export interface SystemUser {
   phone?: string;
   email?: string;
   isActive: boolean;
+  deletedAt?: string; // ISO timestamp for soft-deleted accounts in Firebase Auth mode
   lastLogin?: string; // ISO timestamp
   activeSessions?: UserSession[]; // Max 2 devices/sessions allowed
   createdAt: string;

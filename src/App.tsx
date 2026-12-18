@@ -145,7 +145,7 @@ function AppInner() {
           }
         }
 
-        if (profile && profile.isActive !== false) {
+        if (profile && profile.isActive !== false && !profile.deletedAt) {
           const perms = Array.isArray(profile.permissions) && profile.permissions.length > 0
             ? profile.permissions
             : (Array.isArray(profile.allowedFeatures) && profile.allowedFeatures.length > 0
