@@ -57,20 +57,8 @@ export interface FirestoreErrorInfo {
   };
 }
 
-import appletConfig from '../../firebase-applet-config.json';
-
-// Konfigurasi Firebase dari Environment Variables atau firebase-applet-config.json
-const rawConfig = appletConfig as {
-  apiKey?: string;
-  authDomain?: string;
-  projectId?: string;
-  storageBucket?: string;
-  messagingSenderId?: string;
-  appId?: string;
-  firestoreDatabaseId?: string;
-};
-
-const envFirebaseConfig = {
+// Konfigurasi Firebase murni dari Environment Variables (VITE_FIREBASE_*)
+const firebaseConfig = {
   apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || '').trim(),
   authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
   projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim(),
@@ -78,35 +66,6 @@ const envFirebaseConfig = {
   messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim(),
   appId: (import.meta.env.VITE_FIREBASE_APP_ID || '').trim(),
 };
-
-const hasEnvConfig = Boolean(
-  envFirebaseConfig.apiKey &&
-  envFirebaseConfig.projectId
-);
-
-const fallbackFirebaseConfig = {
-  apiKey: (rawConfig.apiKey || '').trim(),
-  authDomain: (rawConfig.authDomain || '').trim(),
-  projectId: (rawConfig.projectId || '').trim(),
-  storageBucket: (rawConfig.storageBucket || '').trim(),
-  messagingSenderId: (rawConfig.messagingSenderId || '').trim(),
-  appId: (rawConfig.appId || '').trim(),
-};
-
-const isUsingAppletFallback = !hasEnvConfig && Boolean(
-  fallbackFirebaseConfig.apiKey &&
-  fallbackFirebaseConfig.projectId
-);
-
-if (import.meta.env.DEV && isUsingAppletFallback) {
-  console.warn(
-    '[Firebase] Menggunakan fallback sementara dari firebase-applet-config.json karena VITE_FIREBASE_* belum diisi.'
-  );
-}
-
-const firebaseConfig = hasEnvConfig
-  ? envFirebaseConfig
-  : fallbackFirebaseConfig;
 
 const rawEnvDbId = import.meta.env.VITE_FIREBASE_DATABASE_ID?.trim();
 export const firestoreDatabaseId: string | undefined = 

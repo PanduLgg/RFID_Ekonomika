@@ -1,14 +1,14 @@
-# Peta Arsitektur Aktual — `RFID_Ekonomika`
+# Peta Arsitektur Aktual - `RFID_Ekonomika`
 
-> **Tanggal Audit:** 18 Desember 2026  
-> **Cakupan:** Audit *read-only* terhadap seluruh struktur repositori, konfigurasi Firebase, pohon `src/`, penyimpanan Firestore & `localStorage`, peta monolith `src/lib/storage.ts`, sisa artefak AI Studio, serta kesiapan sebelum refactor multi-tenant (Opsi A — 5 unit sekolah).
+> **Tanggal Pembaruan:** 19 Desember 2026  
+> **Cakupan:** Peta struktur repositori aktual, konfigurasi Firebase, pohon `src/`, penyimpanan Firestore & `localStorage`, peta monolith `src/lib/storage.ts`, status pembersihan artefak AI Studio, serta kesiapan sebelum refactor multi-tenant (Opsi A - 5 unit sekolah).
 
 ---
 
 ## 1. Ringkasan Stack, Versi Library, Script npm, dan Alur Inisialisasi Firebase
 
 ### 1.1 Tech Stack & Versi Library Utama (`package.json`)
-- **Nama paket:** `react-example` (`type: "module"`, `private: true`)
+- **Nama paket:** `rfid-ekonomika` (`type: "module"`, `private: true`)
 - **UI & Routing:**
   - `react`: `^19.0.1`, `react-dom`: `^19.0.1`
   - `react-router-dom`: `^7.18.7`
@@ -17,12 +17,10 @@
 - **Backend / Cloud & Utilitas Data:**
   - `firebase`: `^12.17.1` (Firebase Auth + Cloud Firestore SDK v12)
   - `xlsx`: `^0.18.5` (impor/ekspor Excel)
-- **Build & Tooling:**
+- **Build, Testing & Tooling:**
   - `vite`: `^6.2.3`, `@vitejs/plugin-react`: `^5.0.4`, `esbuild`: `^0.25.0`
   - `typescript`: `~5.8.2`, `tsx`: `^4.21.0`, `@types/node`: `^22.14.0`
-- **Dependency Sisa / Non-SPA (lihat Bagian 5):**
-  - `@google/genai`: `^2.4.0` *(tidak dipakai di kode)*
-  - `express`: `^4.21.2`, `@types/express`: `^4.17.21`, `dotenv`: `^17.2.3` *(hanya untuk `server.ts`/`server.js` Cloud Run)*
+  - `vitest`: `^5.1.2`, `jsdom`: `^31.3.0`
 
 ### 1.2 Script npm (`package.json`)
 | Script | Perintah | Fungsi Aktual |
@@ -30,24 +28,25 @@
 | `dev` | `vite --port=3000 --host=0.0.0.0` | Menjalankan dev server Vite |
 | `build` | `vite build` | Build produksi SPA ke `dist/` |
 | `preview` | `vite preview --port=3000 --host=0.0.0.0` | Preview hasil build lokal |
-| `start` | `node server.ts` | Menjalankan server Express statis (artefak Cloud Run / AI Studio) |
-| `clean` | `rm -rf dist` | Menghapus folder build (syntax POSIX) |
-| `lint` | `tsc --noEmit` | Type-check TypeScript tanpa emit |
+| `clean` | `node -e "import('fs').then(...)"` | Menghapus folder `dist/` secara lintas platform (Windows/POSIX) |
+| `lint` / `typecheck` | `tsc --noEmit` | Type-check TypeScript tanpa emit |
+| `test` / `test:run` | `vitest run` | Menjalankan seluruh unit test Vitest sekali jalan |
+| `test:watch` | `vitest` | Menjalankan Vitest dalam mode watch |
+| `verify` | `npm run typecheck && npm run test:run` | Verifikasi otomatis typecheck + unit test |
+| `verify:all` | `npm run verify && npm run build` | Verifikasi penuh termasuk production build |
 
 ### 1.3 Alur Inisialisasi Firebase (`src/lib/firebase.ts`)
-Alur resolusi konfigurasi pada `src/lib/firebase.ts` (L60–L155):
-1. **Impor statis `firebase-applet-config.json` (L60):** File JSON artefak AI Studio diimpor langsung ke bundle klien sebagai `rawConfig` (`projectId: "imagined-chiller-9q6d2"`, `firestoreDatabaseId: "ai-studio-absensirfidstude-..."`).
-2. **Prioritas `import.meta.env.VITE_FIREBASE_*` (L73–L94):**
-   - Jika `VITE_FIREBASE_API_KEY` **dan** `VITE_FIREBASE_PROJECT_ID` terisi di environment (`.env`), aplikasi memakai 6 variabel `VITE_FIREBASE_*` (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`).
-   - Jika tidak terisi, fallback ke `firebase-applet-config.json`.
-   - Jika keduanya kosong, `isFirebaseConfigured = false` dan aplikasi memakai konfigurasi *dummy* (`local-app`) agar `initializeApp` tidak crash, lalu berjalan dalam mode lokal (`localStorage`).
-3. **Database ID Firestore (L96–L98):**
-   - `firestoreDatabaseId` **hanya** membaca `import.meta.env.VITE_FIREBASE_DATABASE_ID` (bila ada dan bukan `'(default)'`). Nilai `rawConfig.firestoreDatabaseId` dari `firebase-applet-config.json` **tidak** dijadikan fallback, padahal `firebase.json` masih menunjuk ke named database AI Studio (`ai-studio-absensirfidstude-54d7ba9c-d3d4-40c4-98b8-df8aaf65150b`).
-   - Catatan tambahan: `src/vite-env.d.ts` belum mendeklarasikan tipe `VITE_FIREBASE_DATABASE_ID`.
-4. **Auth & Secondary Auth (L24–L32, L126–L136):**
+Alur resolusi konfigurasi pada `src/lib/firebase.ts`:
+1. **Konfigurasi murni dari `import.meta.env.VITE_FIREBASE_*`:**
+   - Aplikasi membaca 6 variabel `VITE_FIREBASE_*` (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`). Impor statis `firebase-applet-config.json` sudah dihapus agar konfigurasi project AI Studio lama tidak masuk ke bundle klien.
+   - Jika `VITE_FIREBASE_API_KEY` atau `VITE_FIREBASE_PROJECT_ID` kosong, `isFirebaseConfigured = false` dan aplikasi memakai konfigurasi *dummy* (`local-app`) agar `initializeApp` tidak crash, lalu berjalan dalam mode lokal (`localStorage`).
+2. **Database ID Firestore:**
+   - `firestoreDatabaseId` membaca `import.meta.env.VITE_FIREBASE_DATABASE_ID` (bila ada dan bukan `'(default)'`).
+   - `src/vite-env.d.ts` sudah mendeklarasikan tipe `VITE_FIREBASE_DATABASE_ID` dan `VITE_TENANT_ID`.
+3. **Auth & Secondary Auth:**
    - `INTERNAL_AUTH_DOMAIN = 'presensi.ekonomika.local'` dipakai oleh `usernameToAuthEmail()` untuk mengonversi `username` menjadi email Firebase Auth (`<username>@presensi.ekonomika.local`).
    - `getSecondaryAuth()` membuat instance Firebase App kedua bernama `'SecondaryUserCreator'` agar admin dapat membuat akun Firebase Auth baru (`createUserWithEmailAndPassword`) tanpa mengganti sesi login admin saat ini.
-5. **Firestore Persistent Cache (L139–L155):**
+4. **Firestore Persistent Cache:**
    - Diinisialisasi dengan `initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }, firestoreDatabaseId?)`, dengan fallback ke `getFirestore(...)` bila IndexedDB tidak tersedia atau sudah terinisialisasi.
 
 ---
@@ -166,7 +165,7 @@ src/
 ## 3. Daftar Koleksi Firestore, Subkoleksi, dan Key `localStorage` Aktual
 
 ### 3.1 Koleksi & Subkoleksi Firestore
-Saat ini **seluruh 11 koleksi berada di top-level root Firestore** (belum ada subkoleksi bersarang seperti `schools/{schoolId}/...`).
+Saat ini **seluruh 14 koleksi berada di top-level root Firestore** (belum ada subkoleksi bersarang seperti `schools/{schoolId}/...`).
 
 | # | Nama Koleksi Root | Dokumen Spesifik / Pola ID | Dipakai Di File |
 |---|---|---|---|
@@ -181,6 +180,9 @@ Saat ini **seluruh 11 koleksi berada di top-level root Firestore** (belum ada su
 | 9 | `teacher_monthly_matrix` | `{YYYY}_{MM}` | `src/lib/storage.ts` |
 | 10 | `early_checkout_tickets` | `{ticketId}` | `src/services/earlyCheckoutService.ts` |
 | 11 | `early_checkout_logs` | `ecl_{studentId}_{YYYY-MM-DD}` | `src/services/earlyCheckoutService.ts` |
+| 12 | `kiosk_remote_control` | `active` | `src/services/kioskRemoteService.ts` |
+| 13 | `kiosk_heartbeats` | `{deviceId}` | `src/services/kioskRemoteService.ts` |
+| 14 | `parent_status` | `{lookupHash}` (64-char SHA-256 NISN\|birthDate) | `src/services/parentStatusService.ts` |
 
 - **Subkoleksi:** **Tidak ada** (`0` subkoleksi aktif saat ini).
 
@@ -220,17 +222,15 @@ Saat ini **seluruh 11 koleksi berada di top-level root Firestore** (belum ada su
 
 ---
 
-## 5. Daftar Sisa Artefak AI Studio yang Ditemukan
+## 5. Status Pembersihan Artefak AI Studio
 
-| Artefak | Lokasi | Kondisi Aktual |
+| Artefak | Lokasi | Status Aktual |
 |---|---|---|
-| **Express static server duplikat** | `server.ts` & `server.js` | Identik 100% (41 baris); server Express untuk Cloud Run (`/healthz`, `/_healthz`, serve `dist/`). Tidak diperlukan jika deploy murni ke Firebase Hosting / Vercel. |
-| **Script `start` & dependency server/AI** | `package.json` (L10, L15, L21, L40) | `"start": "node server.ts"`, `"@google/genai": "^2.4.0"` *(tidak pernah diimpor di mana pun)*, `"express": "^4.21.2"`, `"@types/express": "^4.17.21"`, `"dotenv": "^17.2.3"`. |
-| **Konfigurasi Firebase AI Studio** | `firebase-applet-config.json` & `firebase.json` | Menyimpan `projectId: "imagined-chiller-9q6d2"` dan named database `"ai-studio-absensirfidstude-54d7ba9c-d3d4-40c4-98b8-df8aaf65150b"`. Diimpor langsung di `src/lib/firebase.ts:60`. |
-| **Blueprint & Metadata AI Studio** | `firebase-blueprint.json`, `metadata.json` | `firebase-blueprint.json` sudah tidak sinkron (belum memuat `late_followups` dan `early_checkout_logs`); `metadata.json` mencantumkan `"MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"`. |
-| **Referensi `GEMINI_API_KEY`** | `.env` (L8), `README.md` (L18) | Variabel `GEMINI_API_KEY` ada di `.env` dan panduan `README.md`, tetapi **0 referensi** di `vite.config.ts`, `src/`, maupun `server.*`. |
-| **Konfigurasi HMR AI Studio** | `vite.config.ts` (L15–L19) | Menyimpan komentar dan guard `process.env.DISABLE_HMR` bawaan AI Studio. |
-| **Folder artefak & aset AI Studio** | `.aistudio/`, `public/assets/aistudio/` | Berisi rencana implementasi lama AI Studio dan 4 gambar PNG (`image_*.png`). |
+| **Express static server duplikat** | `server.ts`, `server.js` | **Sudah dihapus.** |
+| **Script `start` & dependency server/AI** | `package.json` (`@google/genai`, `express`, `dotenv`) | **Sudah dibersihkan.** |
+| **Blueprint, Metadata & Aset AI Studio** | `firebase-blueprint.json`, `metadata.json`, `public/assets/aistudio/` | **Sudah dihapus.** |
+| **Impor `firebase-applet-config.json`** | `src/lib/firebase.ts` | **Sudah dihapus dari bundle klien** (file JSON masih ada di root sebagai arsip, tidak diimpor di mana pun). |
+| **Referensi `GEMINI_API_KEY` & HMR guard** | `README.md` (L18), `vite.config.ts` (L15-L19) | Masih tersisa minor di dokumentasi `README.md` dan guard `DISABLE_HMR` di `vite.config.ts`. |
 
 ---
 
@@ -247,14 +247,16 @@ Saat ini **seluruh 11 koleksi berada di top-level root Firestore** (belum ada su
 | `src/lib/firebase.ts` | `doc(db, 'settings', 'connection-test')` | L227 | Ping koneksi ke dokumen root `settings/connection-test`; perlu disesuaikan jika koleksi `settings` dipindah ke bawah `schools/{schoolId}/settings` atau rules dikunci. |
 | `src/lib/deviceDetector.ts` | `localStorage.getItem/setItem('rfid_app_device_uuid_v1')` | L8, L11 | UUID perangkat bersifat device-level (aman dibagikan lintas tenant, namun perlu disadari saat reset lokal). |
 | `src/components/ErrorBoundary.tsx` | `localStorage.clear()` | L65 | Menghapus seluruh `localStorage` termasuk antrean offline & konfigurasi tenant lain di browser yang sama. |
-| `index.html` | `localStorage.getItem('attendance_theme_preference')` + polyfill `window.localStorage` | L20–21, L34, L41 | Key tema di `index.html` (`attendance_theme_preference`) berbeda dari key tema di `storage.ts` (`rfid_theme_preference_v1`). |
+| `index.html` | `localStorage.getItem('rfid_theme_preference_v1')` (fallback `'attendance_theme_preference'`) + polyfill `window.localStorage` | L20-21, L41-42 | Key tema sudah disamakan dengan `storage.ts` (`rfid_theme_preference_v1`). |
 
 ### 6.2 Status Keamanan `firestore.rules` Saat Ini
-**SANGAT TERBUKA DAN BELUM MULTI-TENANT:**
-- Seluruh 11 koleksi di `firestore.rules` (L16–L90) menggunakan `allow read: if true;` dan `allow create, update: if isValidId(...);` (sebagian besar juga `allow delete: if true;`, kecuali 4 koleksi immutable yang `allow delete: if false;`).
-- **Tidak ada** pengecekan `request.auth != null` di satu pun rule.
-- **Tidak ada** validasi role (`admin`, `guru_piket`, `kesiswaan`, `kiosk`) maupun kepemilikan `schoolId` / tenant isolation.
-- Siapa pun yang mengetahui `projectId` / `apiKey` (yang terekspos di bundle klien) dapat membaca seluruh `system_users`, data siswa/guru, mengubah `settings/school_schedule`, atau menghapus master data tanpa login.
+**SUDAH DIPERKETAT UNTUK SINGLE-TENANT, NAMUN BELUM MULTI-TENANT & MASIH ADA AKSES PUBLIK KIOSK:**
+- Default deny-all (`match /{document=**} { allow read, write: if false; }`) sudah diterapkan bersama helper RBAC (`isAuthenticated`, `isActiveUser`, `isStaff`, `isAdmin`) dan validator schema ketat pada seluruh 14 koleksi.
+- Koleksi sensitif (`system_users`, `late_followups`, `daily_attendance_recap`, `teacher_monthly_matrix`, `kiosk_heartbeats` read, `early_checkout_logs` read) sudah dikunci khusus staf/admin, dan koleksi log permanen dikunci `allow delete: if false`.
+- **Celah tersisa sebelum skala besar / multi-tenant:**
+  1. `students`, `teachers`, `classes`, `attendance_records`, dan `early_checkout_tickets` masih `allow read: if true;` untuk kebutuhan Kiosk tanpa login.
+  2. `attendance_records` create, `early_checkout_logs` create, `kiosk_heartbeats` create/update, dan `parent_status` create/update masih mengizinkan request tanpa `request.auth != null`.
+  3. Seluruh aturan masih berada di root koleksi dan belum memiliki isolasi `schoolId` (`schools/{schoolId}/...`).
 
 ### 6.3 Titik Rawan Tambahan di `storage.ts` & `firebase.ts`
 - **Hardcoded domain auth (`src/lib/firebase.ts:24`):** `INTERNAL_AUTH_DOMAIN = 'presensi.ekonomika.local'` menyebabkan username seperti `admin`, `piket1`, atau `kiosk` **bentrok lintas 5 sekolah** di Firebase Auth jika tidak diberi namespace sekolah (mis. `<username>.<schoolSlug>@...` atau login email unik).

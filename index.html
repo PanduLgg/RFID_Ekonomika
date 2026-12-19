@@ -38,7 +38,8 @@
 
       (function() {
         try {
-          var saved = window.localStorage.getItem('attendance_theme_preference');
+          var saved = window.localStorage.getItem('rfid_theme_preference_v1')
+            || window.localStorage.getItem('attendance_theme_preference');
           var isDark = saved === 'dark' || !saved;
           var root = document.documentElement;
           if (isDark) {
