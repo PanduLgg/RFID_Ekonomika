@@ -12,6 +12,9 @@ import {
   onSnapshot, 
   writeBatch,
   getDocFromServer,
+  query,
+  where,
+  limit,
   Unsubscribe
 } from 'firebase/firestore';
 
@@ -89,6 +92,9 @@ export {
   deleteDoc,
   onSnapshot,
   writeBatch,
-  getDocFromServer
+  getDocFromServer,
+  query,
+  where,
+  limit
 };
 export type { Unsubscribe };

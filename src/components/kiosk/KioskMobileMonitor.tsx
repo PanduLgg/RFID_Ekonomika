@@ -1,38 +1,36 @@
-import React, { useState, useMemo } from 'react';
-import { 
-  GateLocation, 
-  SchoolSchedule, 
-  AttendanceRecord, 
-  Role, 
-  Student, 
-  Teacher, 
-  SystemUser,
-  AuthUser 
-} from '../../types';
-import { isTeacherAttendance } from '../../lib/storage';
-import { SchoolLogo } from '../SchoolLogo';
-import { UserAvatar } from '../UserAvatar';
-import { StatusBadge } from '../ui/StatusBadge';
-import { BaseModal } from '../ui/BaseModal';
-import { getKioskAttendanceBadge } from './kioskStatusBadge';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  Lock,
-  Unlock,
-  SlidersHorizontal,
-  X,
+  GateLocation,
+  SchoolSchedule,
+  AttendanceRecord,
+  Role,
+  Student,
+  Teacher,
+  SystemUser,
+  AuthUser,
+  ParentAttendanceStatusDoc,
+  SavedParentChild
+} from '../../types';
+import { SchoolLogo } from '../SchoolLogo';
+import { ParentAttendanceChecker } from './ParentAttendanceChecker';
+import {
+  checkParentLookupRateLimit,
+  getSavedParentChildren,
+  lookupAndSubscribeParentStatus,
+  recordParentLookupFailure,
+  removeParentChild,
+  resetParentLookupRateLimit,
+  subscribeParentStatusByHash
+} from '../../services/parentStatusService';
+import { Unsubscribe } from '../../services/firestoreCore';
+import {
   Search,
-  Users,
-  GraduationCap,
   ShieldCheck,
-  Monitor,
-  MapPin,
-  Maximize2,
-  Minimize2,
-  Bell,
-  BellOff,
-  Database,
+  Lock,
+  Trash2,
   WifiOff,
-  LogOut
+  LayoutDashboard,
+  AlertCircle
 } from 'lucide-react';
 
 export interface KioskMobileMonitorProps {
@@ -63,485 +61,451 @@ export interface KioskMobileMonitorProps {
   sessionTheme?: any;
 }
 
+const getCompactSessionBadge = (isLocked: boolean, isCheckoutSession: boolean, sessionTheme?: any) => {
+  if (isLocked) {
+    return { label: 'Gerbang Tutup', pillCls: 'bg-rose-50 border-rose-200 text-rose-700', dotCls: 'bg-rose-500' };
+  }
+  if (isCheckoutSession) {
+    return { label: 'Sesi Pulang', pillCls: 'bg-blue-50 border-blue-200 text-blue-700', dotCls: 'bg-blue-500' };
+  }
+  const rawText = String(sessionTheme?.sessionBadgeText || '').toUpperCase();
+  if (rawText.includes('LEWAT') || rawText.includes('TERLAMBAT')) {
+    return { label: 'Lewat Batas', pillCls: 'bg-amber-50 border-amber-200 text-amber-800', dotCls: 'bg-amber-500' };
+  }
+  if (rawText.includes('PRA-MASUK') || rawText.includes('STANDBY')) {
+    return { label: 'Pra-Masuk', pillCls: 'bg-slate-100 border-slate-200 text-slate-700', dotCls: 'bg-slate-400' };
+  }
+  return { label: 'Sesi Masuk', pillCls: 'bg-emerald-50 border-emerald-200 text-emerald-700', dotCls: 'bg-emerald-500' };
+};
+
+/**
+ * Portal Orang Tua & Jadwal Mobile (Desain Bersih, Proporsional & Simetris)
+ *
+ * - Live Feed siswa disembunyikan total di layar mobile demi privasi.
+ * - Header 2 baris tanpa terpotong (zero truncation).
+ * - Form verifikasi 2 kolom (NISN + Tanggal Lahir) langsung terintegrasi di layar utama.
+ * - Hasil kehadiran dibuka pada Mobile Bottom Sheet real-time.
+ * - Akses login Admin/Petugas disembunyikan di footer halus ("Portal Petugas") & ketuk logo 5x.
+ */
 export const KioskMobileMonitor: React.FC<KioskMobileMonitorProps> = ({
   currentSchedule,
   timeStr,
   isLocked,
   isCheckoutSession,
-  sessionTheme,
-  gateLocation,
-  setGateLocation,
-  allTodayLogs,
-  allTeachers,
-  studentMap,
-  teacherMap,
   currentUser,
   onOpenDashboard,
   onOpenLogin,
-  onPreviewLog,
   isOnline,
-  pendingOfflineCount,
-  isKioskLocked,
-  isFullscreen,
-  toggleFullscreen,
-  handleToggleLock,
-  isMuted,
-  setIsMuted,
-  executeProtectedAction,
-  onOpenDbInfoModal
+  sessionTheme
 }) => {
-  const [mobileFeedSearch, setMobileFeedSearch] = useState<string>('');
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [nisnInput, setNisnInput] = useState<string>('');
+  const [birthDateInput, setBirthDateInput] = useState<string>('');
+  const [isSearching, setIsSearching] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string>('');
+  const [rateLimitSecs, setRateLimitSecs] = useState<number>(() => {
+    const rl = checkParentLookupRateLimit();
+    return rl.isBlocked ? rl.remainingSeconds : 0;
+  });
 
-  // Compute unique count of students and teachers present today
-  const uniqueStudentsPresentCount = useMemo(() => {
-    const ids = new Set<string>();
-    allTodayLogs.forEach(r => {
-      const isTeacher = isTeacherAttendance(r, allTeachers);
-      if (!isTeacher) {
-        ids.add(r.studentId || r.rfidUid);
+  const [savedChildren, setSavedChildren] = useState<SavedParentChild[]>(() => getSavedParentChildren());
+  const [isSheetOpen, setIsSheetOpen] = useState<boolean>(false);
+  const [activeStatusDoc, setActiveStatusDoc] = useState<ParentAttendanceStatusDoc | null>(null);
+  const [activeLookupHash, setActiveLookupHash] = useState<string>('');
+
+  const unsubRef = useRef<Unsubscribe | null>(null);
+  const nisnInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Secret 5-tap gesture on school logo to open Staff Login
+  const logoTapCountRef = useRef<number>(0);
+  const logoTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const detachSubscription = () => {
+    if (unsubRef.current) {
+      try {
+        unsubRef.current();
+      } catch {
+        // Ignore
       }
-    });
-    return ids.size;
-  }, [allTodayLogs, allTeachers]);
+      unsubRef.current = null;
+    }
+  };
 
-  const uniqueTeachersPresentCount = useMemo(() => {
-    const ids = new Set<string>();
-    allTodayLogs.forEach(r => {
-      const isTeacher = isTeacherAttendance(r, allTeachers);
-      if (isTeacher) {
-        ids.add(r.teacherId || r.rfidUid);
+  useEffect(() => {
+    return () => {
+      detachSubscription();
+      if (logoTapTimerRef.current) clearTimeout(logoTapTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (rateLimitSecs <= 0) return;
+    const t = setInterval(() => {
+      const rl = checkParentLookupRateLimit();
+      setRateLimitSecs(rl.isBlocked ? rl.remainingSeconds : 0);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [rateLimitSecs]);
+
+  const handleLogoSecretTap = () => {
+    logoTapCountRef.current += 1;
+    if (logoTapTimerRef.current) clearTimeout(logoTapTimerRef.current);
+    if (logoTapCountRef.current >= 5) {
+      logoTapCountRef.current = 0;
+      if (currentUser && currentUser.role !== 'kiosk') {
+        onOpenDashboard(currentUser.role);
+      } else {
+        onOpenLogin();
       }
-    });
-    return ids.size;
-  }, [allTodayLogs, allTeachers]);
+      return;
+    }
+    logoTapTimerRef.current = setTimeout(() => {
+      logoTapCountRef.current = 0;
+    }, 1800);
+  };
 
-  // Filtered logs: unified student & teacher feed, filtered only by search keyword
-  const filteredMobileLogs = useMemo(() => {
-    if (!mobileFeedSearch.trim()) {
-      return allTodayLogs;
+  const handleSubmitCheck = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const rl = checkParentLookupRateLimit();
+    if (rl.isBlocked) {
+      setRateLimitSecs(rl.remainingSeconds);
+      setErrorMsg(`Terlalu banyak percobaan. Coba lagi dalam ${rl.remainingSeconds} detik.`);
+      return;
     }
 
-    const query = mobileFeedSearch.toLowerCase().trim();
-    return allTodayLogs.filter(log => {
-      const isTeacher = isTeacherAttendance(log, allTeachers);
-      const matchedStudent = !isTeacher ? studentMap.get(log.studentId || log.rfidUid) : undefined;
-      const matchedTeacher = isTeacher ? teacherMap.get(log.teacherId || log.rfidUid) : undefined;
-      
-      const name = (isTeacher ? (log.teacherName || matchedTeacher?.name) : (log.studentName || matchedStudent?.name)) || '';
-      const idOrNis = (isTeacher ? (matchedTeacher?.nip || '') : (matchedStudent?.nisn || matchedStudent?.nis || ''));
-      const sub = (isTeacher ? (log.teacherPosition || matchedTeacher?.position) : (log.studentClass || matchedStudent?.class)) || '';
+    const cleanNisn = nisnInput.trim();
+    const cleanDob = birthDateInput.trim();
+    if (!cleanNisn || !cleanDob) {
+      setErrorMsg('Harap isi NISN dan Tanggal Lahir siswa.');
+      return;
+    }
 
-      return (
-        name.toLowerCase().includes(query) ||
-        idOrNis.toLowerCase().includes(query) ||
-        sub.toLowerCase().includes(query) ||
-        log.rfidUid.toLowerCase().includes(query)
-      );
+    setIsSearching(true);
+    setErrorMsg('');
+    detachSubscription();
+
+    let failureCounted = false;
+    unsubRef.current = await lookupAndSubscribeParentStatus(cleanNisn, cleanDob, (res) => {
+      setIsSearching(false);
+      if (res.status === 'found' && res.data && res.lookupHash) {
+        resetParentLookupRateLimit();
+        setRateLimitSecs(0);
+        setActiveStatusDoc(res.data);
+        setActiveLookupHash(res.lookupHash);
+        setIsSheetOpen(true);
+        setErrorMsg('');
+      } else if (res.status === 'not_found') {
+        setActiveStatusDoc(null);
+        setActiveLookupHash('');
+        setIsSheetOpen(false);
+        if (!failureCounted) {
+          failureCounted = true;
+          const failRes = recordParentLookupFailure();
+          if (failRes.isBlocked) {
+            setRateLimitSecs(failRes.remainingSeconds);
+            setErrorMsg(`Data tidak ditemukan. Tunggu ${failRes.remainingSeconds} detik sebelum mencoba kembali.`);
+          } else {
+            setErrorMsg('NISN atau Tanggal Lahir tidak cocok. Pastikan data sesuai atau hubungi Tata Usaha sekolah.');
+          }
+        }
+        detachSubscription();
+      } else {
+        setErrorMsg(res.errorMessage || 'Gagal memeriksa status kehadiran.');
+      }
     });
-  }, [allTodayLogs, mobileFeedSearch, allTeachers, studentMap, teacherMap]);
+  };
+
+  const handleOpenSavedChild = (hash: string) => {
+    setIsSearching(true);
+    setErrorMsg('');
+    detachSubscription();
+
+    unsubRef.current = subscribeParentStatusByHash(hash, (res) => {
+      setIsSearching(false);
+      if (res.status === 'found' && res.data) {
+        setActiveStatusDoc(res.data);
+        setActiveLookupHash(hash);
+        setIsSheetOpen(true);
+        setErrorMsg('');
+      } else if (res.status === 'not_found') {
+        setIsSheetOpen(false);
+        setErrorMsg('Data anak tersimpan tidak lagi cocok. Silakan verifikasi ulang dengan NISN & Tanggal Lahir.');
+        detachSubscription();
+      } else {
+        setErrorMsg(res.errorMessage || 'Gagal memuat status anak.');
+      }
+    });
+  };
+
+  const handleCloseSheet = () => {
+    setIsSheetOpen(false);
+    detachSubscription();
+  };
+
+  const handleRemoveSaved = (e: React.MouseEvent, hash: string) => {
+    e.stopPropagation();
+    setSavedChildren(removeParentChild(hash));
+  };
+
+  const todayShortDate = new Date().toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
+
+  const compactTime = timeStr ? `${timeStr.slice(0, 5)} WIB` : '--.-- WIB';
+  const sessionBadge = getCompactSessionBadge(isLocked, isCheckoutSession, sessionTheme);
+  const isStaffLoggedIn = Boolean(currentUser && currentUser.role !== 'kiosk');
 
   return (
-    <div className="flex md:hidden flex-col flex-1 min-h-0 w-full overflow-hidden justify-between gap-2">
-      {/* 1. MOBILE MONITORING HEADER (< 768px) */}
-      <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-sm shrink-0 w-full space-y-2.5 text-slate-900">
-        {/* Top Row: Controls (Top Right), Centered Logo & Large Digital Clock */}
-        <div className="relative flex flex-col items-center justify-center pt-0.5 pb-1 w-full">
-          {/* Tombol Kontrol Kiosk */}
+    <div className="flex lg:hidden flex-col flex-1 min-h-0 bg-[#F8FAFC] text-slate-900 overflow-y-auto">
+      {/* Header 2-Baris Bersih (Zero Truncation) */}
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200/80 px-5 pt-3.5 pb-3 space-y-2.5">
+        {/* Baris 1: Logo + Nama Sekolah Penuh */}
+        <div
+          onClick={handleLogoSecretTap}
+          className="flex items-center gap-3 select-none cursor-pointer"
+        >
+          <SchoolLogo
+            customUrl={currentSchedule.schoolLogo}
+            size="sm"
+            variant="icon"
+            className="shrink-0"
+          />
+          <div className="min-w-0">
+            <h1 className="text-[15px] font-extrabold tracking-tight text-slate-900 leading-tight">
+              {currentSchedule.schoolName || 'SMK Ekonomika Depok'}
+            </h1>
+            <p className="text-xs text-slate-500 font-medium leading-tight mt-0.5">
+              Portal Kehadiran Orang Tua
+            </p>
+          </div>
+        </div>
+
+        {/* Baris 2: Tanggal & Status Sesi Sejajar 1 Baris */}
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+          <span className="text-slate-500 font-medium whitespace-nowrap">{todayShortDate}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-semibold whitespace-nowrap ${sessionBadge.pillCls}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${sessionBadge.dotCls}`} />
+              {sessionBadge.label}
+            </span>
+            <span className="font-mono font-bold text-slate-800 tabular-nums whitespace-nowrap">
+              {compactTime}
+            </span>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <div className="flex-1 px-4 py-4 space-y-4 max-w-md w-full mx-auto flex flex-col">
+        {!isOnline && (
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2 font-medium">
+            <WifiOff className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Koneksi internet terputus. Cek kehadiran memerlukan akses internet.</span>
+          </div>
+        )}
+
+        {/* Kartu Utama: Form Cek Kehadiran Inline (Proporsional & Simetris) */}
+        <section className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-extrabold tracking-tight text-slate-900">
+              Cek Kehadiran Siswa
+            </h2>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Masukkan NISN dan Tanggal Lahir untuk melihat status masuk &amp; pulang anak hari ini.
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmitCheck} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <label htmlFor="parent-nisn-input" className="block text-xs font-semibold text-slate-700">
+                NISN Siswa
+              </label>
+              <input
+                ref={nisnInputRef}
+                id="parent-nisn-input"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={nisnInput}
+                onChange={(e) => setNisnInput(e.target.value)}
+                placeholder="Contoh: 0068492011"
+                className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-slate-50/70 text-sm font-mono font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-600 focus:bg-white transition-all"
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="parent-dob-input" className="block text-xs font-semibold text-slate-700">
+                Tanggal Lahir Siswa
+              </label>
+              <input
+                id="parent-dob-input"
+                type="date"
+                autoComplete="off"
+                value={birthDateInput}
+                onChange={(e) => setBirthDateInput(e.target.value)}
+                className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-slate-50/70 text-sm font-mono font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-600 focus:bg-white transition-all"
+                required
+              />
+            </div>
+
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2 leading-relaxed">
+                <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSearching || rateLimitSecs > 0}
+              className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-50 text-white text-sm font-bold shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <Search className="w-4 h-4" />
+              <span>
+                {isSearching
+                  ? 'Memeriksa Data...'
+                  : rateLimitSecs > 0
+                  ? `Tunggu ${rateLimitSecs} detik...`
+                  : 'Cek Status Kehadiran'}
+              </span>
+            </button>
+          </form>
+
+          <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400 pt-0.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>Terlindungi enkripsi SHA-256 • Privasi terjaga</span>
+          </div>
+        </section>
+
+        {/* Pintasan Cepat: Anak Tersimpan di HP Ini (Multi-Anak) */}
+        {savedChildren.length > 0 && (
+          <section className="space-y-2">
+            <div className="flex items-center justify-between px-1 text-xs">
+              <span className="font-bold text-slate-600">Tersimpan di HP Ini</span>
+              <span className="text-slate-400">Ketuk untuk cek cepat</span>
+            </div>
+
+            <div className="space-y-2">
+              {savedChildren.map((child) => (
+                <div
+                  key={child.lookupHash}
+                  onClick={() => handleOpenSavedChild(child.lookupHash)}
+                  className="p-3.5 rounded-2xl bg-white border border-slate-200/90 hover:border-emerald-400 shadow-2xs flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-900 truncate">{child.studentName}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      Kelas {child.studentClass} • NISN {child.nisnMasked}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold">
+                      Lihat Live
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => handleRemoveSaved(e, child.lookupHash)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      title="Hapus dari daftar tersimpan"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Kartu Jadwal Hari Ini (Header 1 Baris Sejajar + 3 Kolom Simetris) */}
+        <section className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-700 whitespace-nowrap">
+              Jadwal Hari Ini
+            </span>
+            <span className="text-xs font-medium text-slate-400 whitespace-nowrap">Waktu WIB</span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="py-2.5 px-2 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+              <div className="text-xs font-semibold text-emerald-700">Masuk</div>
+              <div className="text-base font-mono font-extrabold text-slate-900 tabular-nums mt-0.5">
+                {currentSchedule.entryStartTime || '06:00'}
+              </div>
+            </div>
+            <div className="py-2.5 px-2 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+              <div className="text-xs font-semibold text-amber-700">Batas</div>
+              <div className="text-base font-mono font-extrabold text-slate-900 tabular-nums mt-0.5">
+                {currentSchedule.entryDeadlineTime || '07:15'}
+              </div>
+            </div>
+            <div className="py-2.5 px-2 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+              <div className="text-xs font-semibold text-blue-700">Pulang</div>
+              <div className="text-base font-mono font-extrabold text-slate-900 tabular-nums mt-0.5">
+                {currentSchedule.exitStartTime || '14:00'}
+              </div>
+            </div>
+          </div>
+
+          {isLocked && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
+              <Lock className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>
+                {currentSchedule.kioskRemoteNote
+                  ? `Kiosk sedang ditutup: ${currentSchedule.kioskRemoteNote}`
+                  : 'Pemindaian gerbang sedang ditutup sementara di luar jam operasional.'}
+              </span>
+            </div>
+          )}
+        </section>
+
+        {/* Jika staf sudah login di HP, tampilkan tombol kembali ke Dashboard */}
+        {isStaffLoggedIn && currentUser && (
           <button
             type="button"
-            onClick={() => setIsMobileMenuOpen(true)}
-            className="absolute top-0 right-0 p-2 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 text-white cursor-pointer shadow-xs"
-            title="Menu Kontrol Kiosk"
-            aria-label="Buka Menu Kiosk"
+            onClick={() => onOpenDashboard(currentUser.role)}
+            className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
           >
-            <SlidersHorizontal className="w-4 h-4 text-white" />
+            <LayoutDashboard className="w-4 h-4" />
+            <span>Kembali ke Dashboard ({currentUser.name})</span>
           </button>
-
-          {/* Logo Sekolah (Center) */}
-          <div className="bg-white px-2.5 py-1.5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-center">
-            <SchoolLogo size="sm" variant="full" customUrl={currentSchedule.schoolLogo} />
-          </div>
-
-          {/* Jam Digital Lebih Besar di Top Bar (Center, tepat di bawah logo) */}
-          <div className={`flex items-baseline justify-center gap-1.5 mt-2 font-mono px-3 py-1 rounded-full border transition-colors ${sessionTheme?.mobileClockWrapClass || 'bg-slate-50 border-slate-200 shadow-2xs'}`}>
-            <span className={`text-2xl font-extrabold tracking-tight tabular-nums leading-none ${sessionTheme?.mobileClockTextClass || 'text-slate-900'}`}>
-              {(timeStr || '00:00:00').replace(/\./g, ':')}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-400">WIB</span>
-          </div>
-        </div>
-
-        {/* Middle Row: 2 Summary Cards (Siswa Hadir & Guru Hadir) */}
-        <div className="grid grid-cols-2 gap-2">
-          <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 flex items-center justify-between shadow-2xs">
-            <div>
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Siswa Hadir</span>
-              <span className="text-2xl font-bold font-mono text-emerald-600 tabular-nums leading-tight block mt-0.5">
-                {uniqueStudentsPresentCount}
-              </span>
-              <span className="text-[10px] text-slate-400 font-medium">Hari ini</span>
-            </div>
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 flex items-center justify-center shrink-0">
-              <Users className="w-4 h-4" />
-            </div>
-          </div>
-
-          <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 flex items-center justify-between shadow-2xs">
-            <div>
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Guru Hadir</span>
-              <span className="text-2xl font-bold font-mono text-blue-600 tabular-nums leading-tight block mt-0.5">
-                {uniqueTeachersPresentCount}
-              </span>
-              <span className="text-[10px] text-slate-400 font-medium">Hari ini</span>
-            </div>
-            <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 flex items-center justify-center shrink-0">
-              <GraduationCap className="w-4 h-4" />
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Row: Full-Width Primary Action Button */}
-        <button
-          type="button"
-          onClick={() => {
-            if (currentUser) {
-              onOpenDashboard(currentUser.role);
-            } else {
-              onOpenLogin();
-            }
-          }}
-          className="w-full h-11 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl font-semibold flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.99] cursor-pointer text-sm"
-        >
-          <ShieldCheck className="w-4 h-4" />
-          <span>Buka Dashboard</span>
-        </button>
+        )}
       </div>
 
-      {/* 2. MOBILE LIVE MONITORING FEED (LEBAR PENUH 100%) */}
-      <div className="flex flex-1 min-h-0 flex-col bg-white border border-slate-300 rounded-xl p-3 shadow-sm overflow-hidden text-slate-900">
-        {/* Feed Header: Title & Total Count + Quick Search Input */}
-        <div className="space-y-2 pb-2.5 border-b border-slate-200 shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Live Feed</span>
-            </div>
-
-            <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-              {allTodayLogs.length} Aktivitas
-            </span>
-          </div>
-
-          {/* Quick Search Input */}
-          <div className="relative w-full">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Cari nama siswa atau guru..."
-              value={mobileFeedSearch}
-              onChange={(e) => setMobileFeedSearch(e.target.value)}
-              className="w-full h-9 pl-9 pr-8 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-colors"
-            />
-            {mobileFeedSearch && (
-              <button
-                type="button"
-                onClick={() => setMobileFeedSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+      {/* Footer Bersih & Login Petugas Tersembunyi */}
+      <footer className="mt-auto px-5 py-4 bg-white border-t border-slate-200/80 text-center space-y-1.5">
+        <div className="text-xs text-slate-400">
+          {currentSchedule.schoolName || 'SMK Ekonomika Depok'} • TA {currentSchedule.academicYear || '2026/2027'}
         </div>
+        {!isStaffLoggedIn && (
+          <button
+            type="button"
+            onClick={onOpenLogin}
+            className="text-xs text-slate-400 hover:text-slate-600 underline decoration-slate-300 underline-offset-4 transition-colors cursor-pointer"
+          >
+            Portal Petugas
+          </button>
+        )}
+      </footer>
 
-        {/* Scrollable Feed List */}
-        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 pr-0.5 space-y-1 pt-1.5">
-          {filteredMobileLogs.length === 0 ? (
-            <div className="text-center py-8 text-slate-400 text-xs font-medium space-y-1">
-              <p className="font-semibold text-slate-600">Tidak ada data presensi yang cocok</p>
-              <p className="text-[11px] text-slate-400">
-                {mobileFeedSearch ? 'Coba ubah kata kunci pencarian.' : 'Belum ada catatan presensi hari ini.'}
-              </p>
-            </div>
-          ) : (
-            filteredMobileLogs.map((log) => {
-              const isTeacher = isTeacherAttendance(log, allTeachers);
-              const matchedStudent = !isTeacher ? studentMap.get(log.studentId || log.rfidUid) : undefined;
-              const matchedTeacher = isTeacher ? teacherMap.get(log.teacherId || log.rfidUid) : undefined;
-              
-              const displayName = isTeacher 
-                ? (log.teacherName || matchedTeacher?.name || 'Guru') 
-                : (log.studentName || matchedStudent?.name || 'Siswa');
-              const subLabel = isTeacher 
-                ? (log.teacherPosition || matchedTeacher?.position || 'Guru / PTK') 
-                : (log.studentClass || matchedStudent?.class || 'Siswa');
-              const isEntry = log.type === 'MASUK';
-
-              // Standardized Kiosk Attendance Status Badge
-              const { variant: statusVariant, label: statusLabel } = getKioskAttendanceBadge(log, isTeacher);
-
-              return (
-                <div
-                  key={log.id}
-                  onClick={() => onPreviewLog(log)}
-                  className="flex items-center justify-between gap-2.5 p-2 rounded-lg hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
-                >
-                  {/* Kiri: Avatar */}
-                  <div className="relative shrink-0">
-                    <UserAvatar
-                      name={displayName}
-                      avatarUrl={isTeacher ? matchedTeacher?.avatarUrl : matchedStudent?.avatarUrl}
-                      gender={isTeacher ? matchedTeacher?.gender : matchedStudent?.gender}
-                      role={isTeacher ? 'GURU' : 'SISWA'}
-                      size="sm"
-                      shape="square"
-                      className="w-9 h-9 rounded-lg"
-                    />
-                  </div>
-
-                  {/* Tengah: Nama & Kelas / Jabatan with StatusBadge */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-slate-900 text-xs sm:text-sm truncate">
-                        {displayName}
-                      </span>
-                      <StatusBadge
-                        variant={isTeacher ? 'role' : 'netral'}
-                        label={isTeacher ? 'GURU' : 'SISWA'}
-                        size="xs"
-                        forceLight
-                      />
-                    </div>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      {!isTeacher && matchedStudent?.class ? (
-                        <StatusBadge
-                          variant="kelas"
-                          label={matchedStudent.class}
-                          size="xs"
-                          forceLight
-                        />
-                      ) : (
-                        <span className="text-[11px] text-slate-500 truncate">
-                          {subLabel}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Kanan: Jam Tap + Badge Status */}
-                  <div className="text-right shrink-0 flex flex-col items-end gap-1">
-                    <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
-                      {(log.timeFormatted || '').replace(/\./g, ':')} <span className="text-[10px] text-slate-400 font-normal">WIB</span>
-                    </span>
-                    <StatusBadge
-                      variant={statusVariant}
-                      label={statusLabel}
-                      size="xs"
-                      forceLight
-                    />
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
-
-      {/* 3. MOBILE KIOSK CONTROL MODAL (BASE MODAL DESIGN SYSTEM) */}
-      <BaseModal
-        isOpen={isMobileMenuOpen}
-        onClose={() => setIsMobileMenuOpen(false)}
-        size="sm"
-        title="Pengaturan Kiosk"
-        subtitle={currentSchedule.schoolName || 'Sistem Presensi Sekolah'}
-        icon={<Monitor className="w-5 h-5" />}
-      >
-        <div className="space-y-3.5">
-          {/* Lock status banner in mobile modal */}
-          <div className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs transition-colors ${
-            isKioskLocked 
-              ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300' 
-              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200'
-          }`}>
-            <div className="flex items-center gap-2.5 min-w-0">
-              {isKioskLocked ? (
-                <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-              ) : (
-                <Unlock className="w-4 h-4 text-slate-400 shrink-0" />
-              )}
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-bold text-xs truncate">
-                  Kunci Layar PIN
-                </span>
-                <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
-                  isKioskLocked 
-                    ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-700' 
-                    : 'bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600'
-                }`}>
-                  {isKioskLocked ? 'AKTIF' : 'NONAKTIF'}
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                handleToggleLock();
-              }}
-              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-lg text-xs cursor-pointer shadow-xs transition-colors shrink-0"
-            >
-              {isKioskLocked ? 'Buka PIN' : 'Kunci'}
-            </button>
-          </div>
-
-          {/* Gate Location Selector */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Lokasi Pintu Gate RFID
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  executeProtectedAction(() => {
-                    setGateLocation('pintu_depan');
-                    setIsMobileMenuOpen(false);
-                  }, 'Buka Kunci untuk Ganti Gerbang');
-                }}
-                className={`h-10 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                  gateLocation === 'pintu_depan'
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                <span>Pintu Depan</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  executeProtectedAction(() => {
-                    setGateLocation('pintu_belakang');
-                    setIsMobileMenuOpen(false);
-                  }, 'Buka Kunci untuk Ganti Gerbang');
-                }}
-                className={`h-10 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                  gateLocation === 'pintu_belakang'
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                <span>Pintu Belakang</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Quick Actions & Toggles */}
-          <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-            {/* Fullscreen Button */}
-            <button
-              type="button"
-              onClick={() => {
-                executeProtectedAction(() => {
-                  toggleFullscreen();
-                  setIsMobileMenuOpen(false);
-                }, 'Buka Kunci untuk Mengubah Mode Layar Penuh');
-              }}
-              className="w-full h-10 px-3 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors shadow-2xs"
-            >
-              <div className="flex items-center gap-2.5">
-                {isFullscreen ? <Minimize2 className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" /> : <Maximize2 className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />}
-                <span>Layar Penuh</span>
-              </div>
-              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
-                isFullscreen
-                  ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700'
-                  : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600'
-              }`}>
-                {isFullscreen ? 'AKTIF' : 'NONAKTIF'}
-              </span>
-            </button>
-
-            {/* Audio Bell Button */}
-            {setIsMuted && (
-              <button
-                type="button"
-                onClick={() => setIsMuted(!isMuted)}
-                className="w-full h-10 px-3 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors shadow-2xs"
-              >
-                <div className="flex items-center gap-2.5">
-                  {isMuted ? <BellOff className="w-4 h-4 text-rose-500 shrink-0" /> : <Bell className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />}
-                  <span>Suara Bel</span>
-                </div>
-                <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
-                  isMuted
-                    ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-700'
-                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700'
-                }`}>
-                  {isMuted ? 'SENYAP' : 'AKTIF'}
-                </span>
-              </button>
-            )}
-
-            {/* Database / Offline Queue Button */}
-            <button
-              type="button"
-              onClick={() => {
-                executeProtectedAction(() => {
-                  onOpenDbInfoModal();
-                  setIsMobileMenuOpen(false);
-                }, 'Buka Kunci untuk Lihat Auto-Save Offline');
-              }}
-              className="w-full h-10 px-3 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors shadow-2xs"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {isOnline && pendingOfflineCount === 0 ? (
-                  <Database className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                ) : (
-                  <WifiOff className="w-4 h-4 text-amber-500 shrink-0 animate-pulse" />
-                )}
-                <span>Sinkron Cloud</span>
-              </div>
-              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
-                isOnline && pendingOfflineCount === 0
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700'
-                  : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700'
-              }`}>
-                {isOnline && pendingOfflineCount === 0 ? 'TERHUBUNG' : (pendingOfflineCount > 0 ? `OFFLINE (${pendingOfflineCount})` : 'OFFLINE')}
-              </span>
-            </button>
-
-            {/* Login / Dashboard Primary Button */}
-            {currentUser ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenDashboard(currentUser.role);
-                  setIsMobileMenuOpen(false);
-                }}
-                className="w-full h-11 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
-              >
-                <ShieldCheck className="w-4 h-4 text-white" />
-                <span>Kembali ke Dashboard ({currentUser.role === 'admin' ? 'Admin' : 'Guru Piket'})</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenLogin();
-                  setIsMobileMenuOpen(false);
-                }}
-                className="w-full h-11 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
-              >
-                <LogOut className="w-4 h-4 rotate-180 text-white" />
-                <span>Login Petugas / Admin</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </BaseModal>
+      {/* Dedicated Mobile Bottom Sheet Hasil Cek Kehadiran */}
+      <ParentAttendanceChecker
+        isOpen={isSheetOpen}
+        onClose={handleCloseSheet}
+        onCheckAnother={() => {
+          setNisnInput('');
+          setBirthDateInput('');
+          setTimeout(() => nisnInputRef.current?.focus(), 100);
+        }}
+        statusDoc={activeStatusDoc}
+        lookupHash={activeLookupHash}
+        onSavedChildrenChanged={(next) => setSavedChildren(next)}
+      />
     </div>
   );
 };

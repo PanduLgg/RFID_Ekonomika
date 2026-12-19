@@ -14,11 +14,13 @@ import {
   HelpCircle, 
   ChevronDown, 
   MoreVertical, 
-  Database 
+  Database,
+  ShieldCheck
 } from 'lucide-react';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
 import { Student, Teacher, SchoolSchedule, Role } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
+import { rebuildAllParentStatusIndex } from '../../services/parentStatusService';
 import { 
   downloadStudentExcelTemplate, 
   downloadStudentCsvTemplate, 
@@ -34,6 +36,7 @@ import { BulkImportModal } from '../modals/BulkImportModal';
 import { MifareScannerModal } from '../modals/MifareScannerModal';
 import { CardPairingModal } from '../CardPairingModal';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 
 export interface StudentManagementProps {
   currentUser?: { username: string; role: Role; name: string; permissions?: string[]; allowedFeatures?: string[] } | null;
@@ -51,6 +54,7 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
   showToast
 }) => {
   const { toast } = useToast();
+  const { confirm } = useConfirm();
   const [schedule] = useState<SchoolSchedule>(() => scheduleProp || AttendanceStorage.getSchedule());
   const [students, setStudents] = useState<Student[]>(() => AttendanceStorage.getStudents());
   const [teachers, setTeachers] = useState<Teacher[]>(() => AttendanceStorage.getTeachers());
@@ -134,6 +138,24 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
   const [isMifareScannerOpen, setIsMifareScannerOpen] = useState<boolean>(false);
   const [mifareModalTab, setMifareModalTab] = useState<'scanner' | 'guide'>('scanner');
   const [pairingStudent, setPairingStudent] = useState<Student | null>(null);
+  const [isRebuildingParentIndex, setIsRebuildingParentIndex] = useState<boolean>(false);
+
+  const handleRebuildParentIndex = async () => {
+    if (isRebuildingParentIndex) return;
+    setIsRebuildingParentIndex(true);
+    try {
+      const records = AttendanceStorage.getAttendanceRecords();
+      const res = await rebuildAllParentStatusIndex(students, records);
+      toast.success(
+        'Indeks Portal Orang Tua Disinkronkan',
+        `${res.indexed} siswa aktif di Portal Ortu${res.skipped > 0 ? `, ${res.skipped} dilewati (NISN atau Tanggal Lahir belum diisi)` : ''}.`
+      );
+    } catch (err: any) {
+      toast.error('Gagal Sinkronisasi Indeks', err?.message || 'Periksa koneksi internet Anda lalu coba lagi.');
+    } finally {
+      setIsRebuildingParentIndex(false);
+    }
+  };
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -236,33 +258,53 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
     }
   };
 
-  const handleBulkDeleteSelected = () => {
+  const handleBulkDeleteSelected = async () => {
     if (selectedStudentIds.length === 0) return;
-    if (window.confirm(`KONFIRMASI HAPUS MASSAL:\n\nApakah Anda yakin ingin menghapus ${selectedStudentIds.length} data siswa terpilih?`)) {
+    const confirmed = await confirm({
+      title: 'Hapus Massal Data Siswa',
+      message: `Apakah Anda yakin ingin menghapus ${selectedStudentIds.length} data siswa terpilih?`,
+      description: 'Data yang dihapus akan hilang dari daftar siswa aktif.',
+      confirmLabel: `Hapus ${selectedStudentIds.length} Siswa`,
+      variant: 'danger'
+    });
+    if (confirmed) {
+      const count = selectedStudentIds.length;
       const updated = AttendanceStorage.bulkDeleteStudents(selectedStudentIds);
       setStudents(updated);
       setSelectedStudentIds([]);
-      showToast?.(`${selectedStudentIds.length} Data siswa berhasil dihapus!`);
+      showToast?.(`${count} Data siswa berhasil dihapus!`);
     }
   };
 
-  const handleDeleteStudent = (id: string, name: string) => {
-    if (window.confirm(`Apakah Anda yakin ingin menghapus data siswa "${name}"?`)) {
+  const handleDeleteStudent = async (id: string, name: string) => {
+    const confirmed = await confirm({
+      title: 'Hapus Data Siswa',
+      message: `Apakah Anda yakin ingin menghapus data siswa "${name}"?`,
+      confirmLabel: 'Ya, Hapus',
+      variant: 'danger'
+    });
+    if (confirmed) {
       AttendanceStorage.deleteStudent(id);
       refreshData();
       showToast?.(`Data siswa "${name}" berhasil dihapus dari database!`);
     }
   };
 
-  const handleClearAllStudents = () => {
+  const handleClearAllStudents = async () => {
     if (students.length === 0) return;
-    if (window.confirm("PERINGATAN HAPUS TOTAL DATA:\n\nApakah Anda yakin ingin MENGHAPUS SEMUA DATA SISWA? Tindakan ini cocok jika terjadi kesalahan impor massal.")) {
-      if (window.confirm("Ketik KONFIRMASI: Lanjutkan menghapus SELURUH data siswa di database?")) {
-        AttendanceStorage.clearAllStudents();
-        setStudents([]);
-        setSelectedStudentIds([]);
-        showToast?.("Seluruh data siswa telah berhasil dikosongkan!");
-      }
+    const confirmed = await confirm({
+      title: 'Hapus Seluruh Data Siswa',
+      message: `Anda akan menghapus SEMUA (${students.length}) data siswa dari database.`,
+      description: 'Tindakan ini bersifat permanen dan cocok hanya jika terjadi kesalahan impor massal.',
+      confirmLabel: 'Hapus Semua Data',
+      variant: 'danger',
+      requireTypedText: 'KONFIRMASI'
+    });
+    if (confirmed) {
+      AttendanceStorage.clearAllStudents();
+      setStudents([]);
+      setSelectedStudentIds([]);
+      showToast?.('Seluruh data siswa telah berhasil dikosongkan!');
     }
   };
 
@@ -503,7 +545,28 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
             </button>
 
             {studentActionDropdown === 'more' && (
-              <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-full sm:w-52 ui-card bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1.5 z-30 space-y-1 animate-in fade-in-50 zoom-in-95">
+              <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-full sm:w-64 ui-card bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1.5 z-30 space-y-1 animate-in fade-in-50 zoom-in-95">
+                <button
+                  type="button"
+                  disabled={isRebuildingParentIndex}
+                  onClick={() => {
+                    setStudentActionDropdown(null);
+                    void handleRebuildParentIndex();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-left text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                  title="Bangun ulang indeks terenkripsi Portal Orang Tua untuk seluruh siswa"
+                >
+                  <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <div>
+                    <div className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      {isRebuildingParentIndex ? 'Menyinkronkan...' : 'Sinkronkan Indeks Portal Ortu'}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Aktifkan cek NISN + Tanggal Lahir
+                    </div>
+                  </div>
+                </button>
+                <div className="border-t border-slate-200 dark:border-slate-700/70 my-1" />
                 <button
                   type="button"
                   onClick={() => {

@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Teacher, AttendanceRecord, SchoolSchedule } from '../types';
 import { AttendanceStorage, isTeacherAttendance } from '../lib/storage';
 import { exportTeacherMonthlyMatrixToExcel, executePrintHtml } from '../lib/exportUtils';
+import { useActionLock } from '../hooks/useActionLock';
 import { 
   FileSpreadsheet, 
   Printer, 
@@ -145,16 +146,22 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
     return () => { isMounted = false; };
   }, [selectedMonth, selectedYear]);
 
+  const { isLocked: isManualSyncLocked, runLocked: runManualSyncLocked } = useActionLock();
+  const { isLocked: isExporting, runLocked: runExportLocked } = useActionLock(600);
+
   const handleManualSync = async () => {
-    setIsSyncingCloud(true);
-    try {
-      await AttendanceStorage.syncTeacherMonthlyMatrix(selectedYear, selectedMonth);
-      setLastCloudSyncTime(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-    } catch (err) {
-      console.warn('Manual sync error:', err);
-    } finally {
-      setIsSyncingCloud(false);
-    }
+    if (isSyncingCloud) return;
+    await runManualSyncLocked(async () => {
+      setIsSyncingCloud(true);
+      try {
+        await AttendanceStorage.syncTeacherMonthlyMatrix(selectedYear, selectedMonth);
+        setLastCloudSyncTime(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      } catch (err) {
+        console.warn('Manual sync error:', err);
+      } finally {
+        setIsSyncingCloud(false);
+      }
+    });
   };
 
   const currentY = today.getFullYear();
@@ -302,22 +309,23 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
             <button
               type="button"
               onClick={handleManualSync}
-              disabled={isSyncingCloud}
+              disabled={isSyncingCloud || isManualSyncLocked}
               title="Sinkronkan Ulang ke Cloud Firestore Sekarang"
-              className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
+              className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed rounded text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingCloud ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingCloud || isManualSyncLocked ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
           <button
             type="button"
-            onClick={handleExportExcel}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
+            onClick={() => void runExportLocked(handleExportExcel)}
+            disabled={isExporting}
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
             title="Unduh Rekap Matriks Bulanan Guru Format Excel"
           >
             <FileSpreadsheet className="w-4 h-4 shrink-0" />
-            <span className="truncate">Download Excel (.xlsx)</span>
+            <span className="truncate">{isExporting ? 'Menyiapkan...' : 'Download Excel (.xlsx)'}</span>
           </button>
           <button
             type="button"
@@ -873,15 +881,6 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                   className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   Tutup
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePrintDocument}
-                  disabled={isPrinting}
-                  className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Cetak Dokumen Sekarang</span>
                 </button>
               </div>
             </div>

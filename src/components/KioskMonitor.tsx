@@ -9,16 +9,25 @@ import {
   Teacher, 
   SystemUser,
   AuthUser,
-  EarlyCheckoutTicket
+  EarlyCheckoutTicket,
+  KioskRemoteCommandState
 } from '../types';
 import { AttendanceStorage, isTeacherAttendance } from '../lib/storage';
 import { db, isFirebaseConfigured } from '../lib/firebase';
+import { hasOpenOverlays } from '../lib/overlayStack';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { AlertTriangle, Lock, Maximize2, KeyRound } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { KioskPinModal } from './KioskPinModal';
 import { OfflineSyncModal } from './modals/OfflineSyncManager';
 import { subscribeTodayEarlyCheckoutTickets } from '../services/earlyCheckoutService';
+import {
+  getOrCreateKioskDeviceId,
+  mergeRemoteControlIntoSchedule,
+  sendKioskHeartbeat,
+  subscribeKioskRemoteControl,
+  KIOSK_HEARTBEAT_INTERVAL_MS
+} from '../services/kioskRemoteService';
 import { 
   useRfidScanner, 
   KioskDesktopPanel, 
@@ -273,39 +282,47 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
   // Ref tracking remote timestamp to distinguish our own updates from new remote commands
   const lastAppliedRemoteAtRef = useRef<string | undefined>(currentSchedule.kioskRemoteUpdatedAt);
+  const kioskDeviceIdRef = useRef<string>(getOrCreateKioskDeviceId());
+  const latestRemoteControlRef = useRef<KioskRemoteCommandState | null>(null);
+  const lastAppliedCommandIdRef = useRef<string>('');
+  const [remoteAckTick, setRemoteAckTick] = useState<number>(0);
 
   // Centralized schedule & lock state synchronizer for both props & remote cloud events
   const applyIncomingSchedule = useCallback((nextSchedule: SchoolSchedule) => {
     if (!nextSchedule) return;
+    // Pertahankan state kunci remote dari dokumen terisolasi `kiosk_remote_control/active`
+    // agar perubahan jadwal/tampilan tidak menimpa perintah remote terbaru.
+    const effectiveIncoming = mergeRemoteControlIntoSchedule(nextSchedule, latestRemoteControlRef.current);
+
     setCurrentSchedule(prev => ({
       ...prev,
-      ...nextSchedule,
-      schoolName: nextSchedule.schoolName || prev.schoolName,
-      schoolSubtitle: nextSchedule.schoolSubtitle || prev.schoolSubtitle,
-      marqueeSpeed: nextSchedule.marqueeSpeed || prev.marqueeSpeed || 'normal'
+      ...effectiveIncoming,
+      schoolName: effectiveIncoming.schoolName || prev.schoolName,
+      schoolSubtitle: effectiveIncoming.schoolSubtitle || prev.schoolSubtitle,
+      marqueeSpeed: effectiveIncoming.marqueeSpeed || prev.marqueeSpeed || 'normal'
     }));
 
-    if (nextSchedule.isKioskLocked !== undefined) {
-      setIsKioskLocked(Boolean(nextSchedule.isKioskLocked));
+    if (effectiveIncoming.isKioskLocked !== undefined) {
+      setIsKioskLocked(Boolean(effectiveIncoming.isKioskLocked));
     }
 
     // Sinkronkan status scanner lock langsung dari remote cloud
-    setManualLock(Boolean(nextSchedule.manualScannerLock));
+    setManualLock(Boolean(effectiveIncoming.manualScannerLock));
 
     // Reset override lokal HANYA jika ada perintah tutup manual atau perintah baru dari HP Admin
     const isNewRemoteCommand = Boolean(
-      nextSchedule.kioskRemoteUpdatedAt &&
-      nextSchedule.kioskRemoteUpdatedAt !== lastAppliedRemoteAtRef.current
+      effectiveIncoming.kioskRemoteUpdatedAt &&
+      effectiveIncoming.kioskRemoteUpdatedAt !== lastAppliedRemoteAtRef.current
     );
 
     if (
-      nextSchedule.manualScannerLock === true ||
-      (isNewRemoteCommand && nextSchedule.manualGateOverride === false)
+      effectiveIncoming.manualScannerLock === true ||
+      (isNewRemoteCommand && effectiveIncoming.manualGateOverride === false)
     ) {
       setManualUnlockOverride(false);
     }
 
-    lastAppliedRemoteAtRef.current = nextSchedule.kioskRemoteUpdatedAt;
+    lastAppliedRemoteAtRef.current = effectiveIncoming.kioskRemoteUpdatedAt;
   }, []);
 
   const applyScheduleUpdate = applyIncomingSchedule;
@@ -533,52 +550,11 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     setAllTeachers(AttendanceStorage.getTeachers());
   }, []);
 
-  // Chronological arrival ranking today
-  const studentArrivalsToday = useMemo(() => {
-    return allTodayLogs
-      .filter(r => r.type === 'MASUK' && (r.userType === 'STUDENT' || (!r.userType && r.studentId)))
-      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-  }, [allTodayLogs]);
-
-  const teacherArrivalsToday = useMemo(() => {
-    return allTodayLogs
-      .filter(r => r.type === 'MASUK' && (r.userType === 'TEACHER' || !!r.teacherId))
-      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-  }, [allTodayLogs]);
-
-  const studentRankMap = useMemo(() => {
-    const map = new Map<string, number>();
-    studentArrivalsToday.forEach((rec, idx) => {
-      if (rec.studentId) map.set(rec.studentId, idx + 1);
-      map.set(rec.id, idx + 1);
-    });
-    return map;
-  }, [studentArrivalsToday]);
-
-  const teacherRankMap = useMemo(() => {
-    const map = new Map<string, number>();
-    teacherArrivalsToday.forEach((rec, idx) => {
-      if (rec.teacherId) map.set(rec.teacherId, idx + 1);
-      map.set(rec.id, idx + 1);
-    });
-    return map;
-  }, [teacherArrivalsToday]);
-
-  // Open inspection overlay for any log
+  // Open inspection overlay for any log (without student/teacher arrival rank — rank is exclusive to Dashboard Leaderboard)
   const handlePreviewLog = (log: AttendanceRecord) => {
     const isTeacher = isTeacherAttendance(log, allTeachers);
     const student = !isTeacher ? studentMap.get(log.studentId || log.rfidUid) : undefined;
     const teacher = isTeacher ? teacherMap.get(log.teacherId || log.rfidUid) : undefined;
-    
-    const rankNum = log.type === 'MASUK'
-      ? (isTeacher
-          ? (log.teacherId ? teacherRankMap.get(log.teacherId) : undefined)
-          : (log.studentId ? studentRankMap.get(log.studentId) : undefined))
-      : undefined;
-
-    const rankText = rankNum
-      ? (isTeacher ? `Guru Ke-${rankNum}` : `Siswa Ke-${rankNum}`)
-      : undefined;
 
     setActiveOverlay({
       success: true,
@@ -591,9 +567,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       student,
       teacher,
       rfidUid: log.rfidUid,
-      scanTime: `${log.timeFormatted} WIB`,
-      arrivalRank: rankNum,
-      arrivalRankText: rankText
+      scanTime: `${log.timeFormatted} WIB`
     });
   };
 
@@ -719,6 +693,86 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
     };
   }, [todayDateString]);
 
+  // Subscribe to isolated Remote Control commands (`kiosk_remote_control/active`)
+  useEffect(() => {
+    const unsub = subscribeKioskRemoteControl((remote) => {
+      latestRemoteControlRef.current = remote;
+      if (!remote) return;
+
+      const isNewCommand = remote.commandId !== lastAppliedCommandIdRef.current;
+      lastAppliedCommandIdRef.current = remote.commandId;
+      lastAppliedRemoteAtRef.current = remote.updatedAt;
+
+      setCurrentSchedule((prev) => mergeRemoteControlIntoSchedule(prev, remote));
+      if (remote.isKioskLocked !== undefined) {
+        setIsKioskLocked(Boolean(remote.isKioskLocked));
+      }
+      setManualLock(Boolean(remote.manualScannerLock));
+
+      if (remote.manualScannerLock === true || (isNewCommand && remote.manualGateOverride === false)) {
+        setManualUnlockOverride(false);
+      }
+
+      if (isNewCommand) {
+        setRemoteAckTick((t) => t + 1);
+      }
+    });
+    return () => {
+      unsub();
+    };
+  }, []);
+
+  // Periodic & event-driven Kiosk Heartbeat + ACK ke `kiosk_heartbeats/{deviceId}`
+  useEffect(() => {
+    const deviceLabel =
+      gateLocation === 'pintu_belakang' ? 'Kiosk Gerbang Belakang' : 'Kiosk Gerbang Depan';
+
+    const pushHeartbeat = () => {
+      void sendKioskHeartbeat({
+        deviceId: kioskDeviceIdRef.current,
+        deviceLabel,
+        gateLocation,
+        lastAppliedCommandId: lastAppliedCommandIdRef.current,
+        effectivePhase: opState.phase,
+        isKioskClosed: opState.isKioskClosed,
+        isKioskLocked,
+        manualScannerLock: Boolean(manualLock || currentSchedule.manualScannerLock),
+        manualGateOverride: Boolean(currentSchedule.manualGateOverride),
+        localUnlockOverride: manualUnlockOverride,
+        isOnline
+      });
+    };
+
+    pushHeartbeat();
+
+    const interval = setInterval(pushHeartbeat, KIOSK_HEARTBEAT_INTERVAL_MS);
+    const handleVisibilityOrOnline = () => {
+      if (document.visibilityState !== 'hidden') {
+        pushHeartbeat();
+      }
+    };
+
+    window.addEventListener('online', handleVisibilityOrOnline);
+    document.addEventListener('visibilitychange', handleVisibilityOrOnline);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', handleVisibilityOrOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
+    };
+  }, [
+    gateLocation,
+    opState.phase,
+    opState.isKioskClosed,
+    isKioskLocked,
+    manualLock,
+    currentSchedule.manualScannerLock,
+    currentSchedule.manualGateOverride,
+    manualUnlockOverride,
+    isOnline,
+    remoteAckTick
+  ]);
+
   // Hook Pemindai Kartu RFID USB HID & Manajemen Tap (100% Keyboardless & Mouseless)
   const {
     activeOverlay,
@@ -750,6 +804,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       if (e.key === 'F11' || e.code === 'F11' || (e as any).keyCode === 122) {
         e.preventDefault();
         e.stopPropagation();
+        if (isPinModalOpen) return;
         if (isKioskLocked) {
           setPinModalTitle('Buka Kunci Layar Kiosk untuk Ubah Layar Penuh / Minimize');
           setPendingProtectedAction(() => () => {
@@ -763,21 +818,20 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       }
 
       // 2. Intercept Escape when locked (Prevent exiting fullscreen without PIN)
+      // Do NOT hijack Escape if a modal/toast/overlay is currently open — let the top overlay close first.
       if (e.key === 'Escape' || e.code === 'Escape' || (e as any).keyCode === 27) {
-        if (isKioskLocked) {
+        if (isKioskLocked && !isPinModalOpen && !isDbInfoModalOpen && !hasOpenOverlays()) {
           e.preventDefault();
           e.stopPropagation();
-          if (!isPinModalOpen && !isDbInfoModalOpen) {
-            setPinModalTitle('Buka Kunci Layar Kiosk untuk Keluar');
-            setPendingProtectedAction(() => () => {
-              const doc = document as any;
-              const exitFs = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
-              if (exitFs) {
-                exitFs.call(doc).catch(() => {});
-              }
-            });
-            setIsPinModalOpen(true);
-          }
+          setPinModalTitle('Buka Kunci Layar Kiosk untuk Keluar');
+          setPendingProtectedAction(() => () => {
+            const doc = document as any;
+            const exitFs = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
+            if (exitFs) {
+              exitFs.call(doc).catch(() => {});
+            }
+          });
+          setIsPinModalOpen(true);
           return;
         }
       }
@@ -803,11 +857,15 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   }, [isKioskLocked, isPinModalOpen, isDbInfoModalOpen]);
 
   const gateTitle = gateLocation === 'pintu_depan' ? 'PINTU DEPAN' : 'PINTU BELAKANG';
+  const entryTimeRange =
+    currentSchedule.entryStartTime && currentSchedule.entryDeadlineTime
+      ? `${currentSchedule.entryStartTime}–${currentSchedule.entryDeadlineTime}`
+      : undefined;
 
   return (
-    <div className={`h-full w-full max-w-full overflow-hidden bg-slate-200/80 text-slate-900 flex flex-col justify-between p-2 sm:p-3.5 font-sans select-none relative ${isCursorHidden && !isPinModalOpen && !isDbInfoModalOpen ? 'cursor-none' : ''}`}>
+    <div className={`kiosk-light-lock h-full w-full max-w-full overflow-hidden bg-slate-200/80 text-slate-900 flex flex-col justify-between gap-2 sm:gap-2.5 p-2 sm:p-3.5 font-sans select-none relative ${isCursorHidden && !isPinModalOpen && !isDbInfoModalOpen ? 'cursor-none' : ''}`}>
       
-      {/* SCREEN AMBIENT RADIAL FLASH / BORDER GLOW ON TAP */}
+      {/* LIGHTWEIGHT BORDER PULSE ON TAP (PURE OPACITY — ZERO HEAVY INSET BOX-SHADOW REPAINT) */}
       <AnimatePresence>
         {activeOverlay && (() => {
           const resultType = getPopupResultType(activeOverlay);
@@ -815,11 +873,11 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
           return (
             <motion.div
               key={`edge-glow-${activeOverlay.scanTime}`}
-              initial={{ opacity: 0.85 }}
-              animate={{ opacity: [0.85, 0.4, 0] }}
+              initial={{ opacity: 0.75 }}
+              animate={{ opacity: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 1.6, ease: "easeOut" }}
-              className={`fixed inset-0 pointer-events-none z-40 border-[8px] sm:border-[12px] ${popupTheme.edgeGlowClass}`}
+              transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+              className={`fixed inset-0 pointer-events-none z-40 border-[4px] sm:border-[5px] ${popupTheme.edgeGlowClass}`}
             />
           );
         })()}
@@ -937,8 +995,15 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       {/* 3. MOBILE TAP POPUP OVERLAY (HANYA MUNCUL DI LAYAR HP SAAT TAP/PREVIEW LOG AKTIF) */}
       <AnimatePresence>
         {activeOverlay && (
-          <div className="md:hidden fixed inset-0 z-50 p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center">
-            <div className="w-full max-w-md h-[92vh] max-h-[700px] flex items-center justify-center">
+          <motion.div
+            key="mobile-tap-overlay-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className="md:hidden fixed inset-0 z-50 p-2.5 sm:p-4 bg-slate-950/75 flex items-center justify-center"
+          >
+            <div className="w-full max-w-lg h-[92vh] max-h-[740px] flex items-center justify-center">
               <KioskTapPopup
                 activeOverlay={activeOverlay}
                 gateLocation={gateLocation}
@@ -946,19 +1011,23 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
                 onCancelPendingEarlyAuth={cancelPendingEarlyAuth}
                 onClose={dismissOverlay}
                 customLogoUrl={currentSchedule.schoolLogo}
+                schoolName={currentSchedule.schoolName}
+                entryTimeRange={entryTimeRange}
               />
             </div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
-      {/* 4. FOOTER MARQUEE BANNER (PROPORTIONAL & HIGH CONTRAST) */}
-      <KioskRunningText
-        schedule={currentSchedule}
-        isCheckoutSession={isCheckoutSession}
-        isKioskClosed={isKioskClosed}
-        sessionKey={sessionStatusKey}
-      />
+      {/* 4. FOOTER MARQUEE BANNER (DESKTOP KIOSK ONLY — HIDDEN ON MOBILE PARENT PORTAL) */}
+      <div className="hidden lg:block shrink-0">
+        <KioskRunningText
+          schedule={currentSchedule}
+          isCheckoutSession={isCheckoutSession}
+          isKioskClosed={isKioskClosed}
+          sessionKey={sessionStatusKey}
+        />
+      </div>
 
       {/* 5. MODAL STATUS KONEKSI & DIAGNOSTIK DATABASE / AUTO-SAVE OFFLINE */}
       <OfflineSyncModal
@@ -976,19 +1045,23 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 30 }}
-            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-white dark:bg-[#151F32] border-2 border-amber-400 text-slate-900 dark:text-zinc-100 px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md flex items-center gap-3 max-w-lg w-[94%]"
+            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-white border-2 border-amber-400 text-slate-900 px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-3 max-w-lg w-[94%]"
           >
-            <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
+            <div className="p-2 rounded-xl bg-amber-50 text-amber-600 shrink-0">
               <Lock className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-black text-amber-700 dark:text-amber-300">Mode Kiosk Terkunci</p>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate">Layar penuh tidak aktif. Masuk kembali untuk mengunci tampilan.</p>
+              <p className="text-xs font-black text-amber-700">Mode Kiosk Terkunci</p>
+              <p className="text-[11px] text-slate-600 truncate">Layar penuh tidak aktif. Masuk kembali untuk mengunci tampilan.</p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={toggleFullscreen}
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  toggleFullscreen();
+                }}
                 className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
@@ -996,8 +1069,12 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handleToggleLock}
-                className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-xl text-xs transition-colors cursor-pointer"
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  handleToggleLock();
+                }}
+                className="p-1.5 hover:bg-slate-100 text-slate-500 hover:text-slate-900 rounded-xl text-xs transition-colors cursor-pointer"
                 title="Buka Kunci PIN"
               >
                 <KeyRound className="w-4 h-4" />

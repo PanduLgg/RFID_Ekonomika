@@ -1,22 +1,11 @@
 import React from 'react';
 import { 
   ChevronLeft, 
-  Monitor, 
-  Sliders, 
-  GraduationCap, 
-  Minimize2, 
-  Maximize2, 
-  Sun, 
-  Moon, 
+  Plus,
   LogOut, 
-  ArrowUpRight, 
-  Wifi, 
-  WifiOff, 
-  Database,
-  Ticket 
+  Database
 } from 'lucide-react';
 import { SchoolLogo } from './SchoolLogo';
-import { AttendanceStorage } from '../lib/storage';
 import { hasPermission } from '../lib/permissions';
 import { getFilteredMenuCategories, SidebarCategory, SidebarMenuItem } from '../config/sidebarMenu';
 import { AuthUser, Role } from '../types';
@@ -57,23 +46,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isSidebarOpen,
   setIsSidebarOpen,
   isSidebarPinned = true,
-  theme = 'dark',
-  toggleTheme,
-  isFullscreen = false,
-  toggleFullscreen,
-  onOpenKioskMode,
   onOpenManualCheckin,
-  onOpenAcademicRollover,
-  onOpenEarlyCheckoutModal,
-  activeTicketCount,
-  onOpenOfflineModal,
+  activeTicketCount = 0,
   onOpenRecapModal,
-  syncSummary,
   quickStats,
   onLogout,
   showBadges = false,
 }) => {
-  // Determine display role title
   const computedRoleTitle = roleTitle || (
     currentUser?.role === 'guru_piket' 
       ? 'Panel Guru Piket'
@@ -82,10 +61,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         : 'Panel Super Admin'
   );
 
-  // Grouped menu categories filtered by role & permissions
   const categories: SidebarCategory[] = getFilteredMenuCategories(currentUser);
 
-  // Helper to check if a menu item is active, with support for legacy tab aliases
   const isItemActive = (item: SidebarMenuItem): boolean => {
     if (activeTab === item.id) return true;
     if (activeTab === 'monitoring' && item.id === 'overview') return true;
@@ -101,7 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {isSidebarOpen && !isSidebarPinned && (
         <div
           onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 bg-black/75 z-40 backdrop-blur-xs transition-opacity cursor-pointer"
+          className="fixed inset-0 bg-slate-950/60 z-40 backdrop-blur-xs transition-opacity cursor-pointer"
           title="Klik di luar untuk menutup menu samping"
         />
       )}
@@ -121,11 +98,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Sidebar Header with School Brand & Collapse Icon */}
         <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-[#0F172A]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="bg-white/95 p-1 rounded-lg ring-1 ring-slate-200 dark:ring-white/10 shrink-0 shadow-xs flex items-center justify-center">
+            <div className="bg-white p-1 rounded-lg ring-1 ring-slate-200 dark:ring-white/10 shrink-0 shadow-2xs flex items-center justify-center">
               <SchoolLogo size="xs" variant="full" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-bold text-slate-900 dark:text-white tracking-tight leading-tight select-none">
+              <p className="text-xs font-bold text-slate-900 dark:text-white tracking-tight leading-tight select-none truncate">
                 {schoolName}
               </p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 tracking-wider truncate leading-tight mt-0.5">
@@ -134,32 +111,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsSidebarOpen(false)}
-              title="Ciutkan Menu Samping"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen(false)}
+            title="Ciutkan Menu Samping"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* Scrollable Sidebar Body */}
-        <div className="flex-1 overflow-y-auto px-3 py-2 space-y-3 slim-scrollbar">
+        {/* Primary CTA: Presensi Manual (Sticky Top Action) */}
+        {onOpenManualCheckin && hasPermission(currentUser, 'manual_checkin') && (
+          <div className="px-3 pt-3 pb-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                onOpenManualCheckin();
+                if (!isSidebarPinned || (typeof window !== 'undefined' && window.innerWidth < 1024)) {
+                  setIsSidebarOpen(false);
+                }
+              }}
+              className="w-full h-9 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+              title="Input Presensi Manual Siswa Tanpa Kartu"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Presensi Manual</span>
+            </button>
+          </div>
+        )}
+
+        {/* Scrollable Sidebar Body (4 Clean Groups, No Duplicate Utilities) */}
+        <div className="flex-1 overflow-y-auto px-3 py-2 space-y-4 slim-scrollbar">
           {categories.map((cat, catIdx) => (
             <div key={catIdx} className="space-y-0.5">
-              {/* Clean Uppercase Section Header */}
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-3 mt-4 mb-1">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-3 pt-1 pb-1">
                 {cat.name}
               </div>
 
-              {/* Section Menu Items */}
               <div className="space-y-0.5">
                 {cat.items.map((tab) => {
                   const Icon = tab.icon;
                   const isSelected = isItemActive(tab);
+                  const showTicketBadge = tab.id === 'early_checkout' && activeTicketCount > 0;
                   return (
                     <button
                       key={tab.id}
@@ -182,11 +176,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           : 'text-slate-400 dark:text-slate-500'
                       }`} />
                       <span className="truncate flex-1">{tab.label}</span>
-                      {showBadges && tab.badge && (
+                      {showTicketBadge ? (
+                        <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+                          {activeTicketCount}
+                        </span>
+                      ) : showBadges && tab.badge ? (
                         <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700/60">
                           {tab.badge}
                         </span>
-                      )}
+                      ) : null}
                     </button>
                   );
                 })}
@@ -194,177 +192,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           ))}
 
-          {/* Quick Actions / Aksi Cepat */}
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-0.5">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-3 pb-1">
-              Aksi Cepat
-            </div>
-
-            {/* Layar Kiosk */}
-            {onOpenKioskMode && hasPermission(currentUser, 'access_kiosk') && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenKioskMode();
-                  if (!isSidebarPinned) setIsSidebarOpen(false);
-                }}
-                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
-                title="Buka Layar Kiosk Tap RFID"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <Monitor className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span className="truncate">
-                    <span className="hidden md:inline">Layar Kiosk (Tap Siswa)</span>
-                    <span className="inline md:hidden">Pantau Live Kiosk</span>
-                  </span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              </button>
-            )}
-
-            {/* Absen Manual */}
-            {onOpenManualCheckin && hasPermission(currentUser, 'manual_checkin') && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenManualCheckin();
-                  if (!isSidebarPinned) setIsSidebarOpen(false);
-                }}
-                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
-                title="Input Presensi Manual Siswa Tanpa Kartu"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <Sliders className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                  <span className="truncate">Input Absensi Manual</span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              </button>
-            )}
-            {syncSummary && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenOfflineModal) {
-                    onOpenOfflineModal();
-                    if (!isSidebarPinned) setIsSidebarOpen(false);
-                  }
-                }}
-                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
-                title="Status Koneksi Cloud & Antrean Offline"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  {syncSummary.isOnline ? (
-                    <Wifi className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  ) : (
-                    <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                  )}
-                  <span className="truncate">
-                    {syncSummary.isOnline ? 'Online Cloud' : 'Offline Tersimpan'}
-                  </span>
-                </div>
-                {((syncSummary.pendingCount ?? syncSummary.pendingQueueCount ?? 0) > 0) && (
-                  <span className="px-1.5 py-0.5 text-[9px] font-mono bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 rounded border border-amber-200 dark:border-amber-700/60">
-                    {syncSummary.pendingCount ?? syncSummary.pendingQueueCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {/* Pusat Kontrol Offline */}
-            {onOpenOfflineModal && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenOfflineModal();
-                  if (!isSidebarPinned) setIsSidebarOpen(false);
-                }}
-                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
-                title="Buka Pusat Kontrol Sinkronisasi Offline"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <Database className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
-                  <span className="truncate">Pusat Kontrol Offline</span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              </button>
-            )}
-
-            {/* Rincian Arsip Harian */}
-            {onOpenRecapModal && (
+          {/* Optional Subtle Archive Recap Link */}
+          {onOpenRecapModal && (
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => {
                   onOpenRecapModal();
                   if (!isSidebarPinned) setIsSidebarOpen(false);
                 }}
-                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
+                className="w-full flex items-center gap-2.5 h-9 px-3 rounded-lg text-left text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
                 title="Lihat Rincian Arsip Otomatis / Pergantian Hari"
               >
-                <div className="flex items-center gap-2.5 truncate">
-                  <Database className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span className="truncate">Rincian Arsip Harian</span>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="truncate">Rincian Arsip Harian</span>
               </button>
-            )}
+            </div>
+          )}
 
-            {/* Layar Penuh (Fullscreen) */}
-            {toggleFullscreen && (
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
-                title={isFullscreen ? 'Keluar dari Mode Layar Penuh (Esc)' : 'Aktifkan Mode Layar Penuh (F11)'}
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  {isFullscreen ? (
-                    <Minimize2 className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
-                  ) : (
-                    <Maximize2 className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
-                  )}
-                  <span className="truncate">{isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh (Fullscreen)'}</span>
-                </div>
-              </button>
-            )}
-
-            {/* Mode Tema (Dark / Light Mode Toggle) */}
-            {toggleTheme && (
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="w-full flex items-center justify-between h-9 px-3 rounded-lg text-left text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
-                title={theme === 'dark' ? 'Ganti ke Mode Terang (Light Mode)' : 'Ganti ke Mode Gelap (Dark Mode)'}
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  {theme === 'dark' ? (
-                    <Sun className="w-4 h-4 text-amber-500 shrink-0" />
-                  ) : (
-                    <Moon className="w-4 h-4 text-indigo-500 shrink-0" />
-                  )}
-                  <span className="truncate">{theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}</span>
-                </div>
-              </button>
-            )}
-          </div>
-
-          {/* Quick Stats Box (if provided, e.g. for Guru Piket) */}
+          {/* Compact Quick Stats Box (e.g. for Guru Piket) */}
           {quickStats && (
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
-              <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-3 border border-slate-200 dark:border-slate-800 text-[11px] space-y-1.5">
+              <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 border border-slate-200 dark:border-slate-800 text-[11px] space-y-1.5">
                 <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 font-semibold">
-                  <span>Total Siswa:</span>
-                  <span className="text-slate-900 dark:text-white font-mono font-bold">{quickStats.totalStudents}</span>
+                  <span>Total Siswa</span>
+                  <span className="text-slate-900 dark:text-white font-mono font-bold tabular-nums">{quickStats.totalStudents}</span>
                 </div>
                 <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                  <span>Hadir Hari Ini:</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-mono font-bold">
+                  <span>Hadir Hari Ini</span>
+                  <span className="text-emerald-600 dark:text-emerald-400 font-mono font-bold tabular-nums">
                     {quickStats.totalPresentToday}
                     {quickStats.presentPercentage !== undefined ? ` (${quickStats.presentPercentage}%)` : ''}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                  <span>Terlambat:</span>
-                  <span className="text-amber-600 dark:text-amber-400 font-mono font-bold">{quickStats.totalLate}</span>
+                  <span>Terlambat</span>
+                  <span className="text-amber-600 dark:text-amber-400 font-mono font-bold tabular-nums">{quickStats.totalLate}</span>
                 </div>
               </div>
             </div>
@@ -373,20 +236,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Sidebar Footer: User Account Widget */}
         <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B1120] shrink-0">
-          <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#151F32] shadow-xs flex items-center justify-between gap-2">
+          <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#151F32] shadow-2xs flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 font-mono font-bold text-xs border bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700">
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 font-mono font-bold text-xs border bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30">
                 {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : (currentUser?.role === 'guru_piket' ? 'G' : 'A')}
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-semibold truncate text-slate-900 dark:text-slate-200">
+                <p className="text-xs font-semibold truncate text-slate-900 dark:text-slate-100">
                   {currentUser?.name || (currentUser?.role === 'guru_piket' ? 'Petugas Guru Piket' : 'Super Administrator')}
                 </p>
                 <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md border bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700">
+                  <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                     {currentUser?.role === 'admin' ? 'ADMIN' : (currentUser?.role ? currentUser.role.replace('_', ' ').toUpperCase() : 'ADMIN')}
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">TA 26/27</span>
                 </div>
               </div>
             </div>

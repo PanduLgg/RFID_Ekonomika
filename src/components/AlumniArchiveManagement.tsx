@@ -5,6 +5,7 @@ import { exportAlumniToExcel, exportAlumniToCSV } from '../lib/exportUtils';
 import { formatToDDMMYYYY } from '../lib/dateUtils';
 import { TablePagination } from './TablePagination';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
+import { useConfirm } from '../context/ConfirmContext';
 import { 
   GraduationCap, 
   Archive, 
@@ -26,6 +27,7 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
   showToast,
   onOpenRolloverModal
 }) => {
+  const { confirm } = useConfirm();
   const [activeTab, setActiveTab] = useState<'alumni' | 'archives'>('alumni');
   const [alumniList, setAlumniList] = useState<AlumniStudent[]>(() => AttendanceStorage.getAlumniStudents());
   const [archiveList, setArchiveList] = useState<AcademicYearArchive[]>(() => AttendanceStorage.getAcademicYearArchives());
@@ -141,8 +143,14 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
     showToast('Data alumni berhasil diekspor ke CSV!');
   };
 
-  const handleDeleteAlumni = (id: string, name: string) => {
-    if (confirm(`Hapus catatan alumni "${name}" dari arsip?`)) {
+  const handleDeleteAlumni = async (id: string, name: string) => {
+    const confirmed = await confirm({
+      title: 'Hapus Data Alumni',
+      message: `Apakah Anda yakin ingin menghapus catatan alumni "${name}" dari arsip?`,
+      confirmLabel: 'Ya, Hapus',
+      variant: 'danger'
+    });
+    if (confirmed) {
       const updated = AttendanceStorage.deleteAlumniStudent(id);
       setAlumniList(updated);
       showToast(`Data alumni ${name} berhasil dihapus.`);

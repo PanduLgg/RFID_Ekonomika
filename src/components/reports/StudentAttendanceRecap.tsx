@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Student, Teacher, SchoolSchedule, AttendanceRecord, PairedDailyAttendance } from '../../types';
 import { AttendanceStorage, isStudentAttendance } from '../../lib/storage';
+import { useActionLock } from '../../hooks/useActionLock';
 import { 
   exportAttendanceToExcel, 
   exportAttendanceToCSV, 
@@ -628,15 +629,19 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
     );
   };
 
+  const { isLocked: isHealing, runLocked: runHealLocked } = useActionLock(600);
+
   // Data healing
   const handleAutoHealRecords = () => {
-    const res = AttendanceStorage.autoHealAttendanceRecords();
-    loadData();
-    if (res.healedCount > 0) {
-      notify(`Berhasil mencocokkan & melengkapi ${res.healedCount} data absensi yang sempat kosong!`);
-    } else {
-      notify('Semua data absensi sudah lengkap dan sesuai data siswa/guru!');
-    }
+    void runHealLocked(() => {
+      const res = AttendanceStorage.autoHealAttendanceRecords();
+      loadData();
+      if (res.healedCount > 0) {
+        notify(`Berhasil mencocokkan & melengkapi ${res.healedCount} data absensi yang sempat kosong!`);
+      } else {
+        notify('Semua data absensi sudah lengkap dan sesuai data siswa/guru!');
+      }
+    });
   };
 
   return (
@@ -658,12 +663,12 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
         </div>
 
         {/* Action Buttons */}
-        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
           {onManualCheckin && (
             <button
               type="button"
               onClick={onManualCheckin}
-              className="w-full sm:w-auto h-10 px-3 sm:px-4 justify-center whitespace-nowrap text-xs sm:text-sm rounded-lg font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
+              className="lg:hidden flex-1 sm:flex-none h-10 px-3 sm:px-4 justify-center whitespace-nowrap text-xs sm:text-sm rounded-lg font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>Presensi Manual</span>
@@ -976,11 +981,12 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
           <button
             type="button"
             onClick={handleAutoHealRecords}
-            className="h-9 px-3 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            disabled={isHealing}
+            className="h-9 px-3 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 disabled:opacity-50 disabled:cursor-not-allowed border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
             title="Cocokkan kembali data siswa jika nama sempat hilang atau kosong"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-            <span>Perbaiki & Sinkron Data</span>
+            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 ${isHealing ? 'animate-spin' : ''}`} />
+            <span>{isHealing ? 'Memperbaiki...' : 'Perbaiki & Sinkron Data'}</span>
           </button>
 
           {/* View Format Toggle (if not daily mode) */}

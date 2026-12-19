@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { evaluateOperationalState } from '../../services/scheduleService';
+import { useActionLock } from '../../hooks/useActionLock';
 
 export interface RfidSimulatorTabProps {
   students: Student[];
@@ -23,6 +24,7 @@ export interface RfidSimulatorTabProps {
   onScheduleUpdated: (updated: SchoolSchedule) => void;
   showToast?: (msg: string) => void;
   onRefreshData: () => void;
+  onNavigateToSchedule?: () => void;
 }
 
 interface SimulatorLogItem {
@@ -39,11 +41,9 @@ interface SimulatorLogItem {
 
 export const RfidSimulatorTab: React.FC<RfidSimulatorTabProps> = ({
   students,
-  teachers = [],
   schedule,
-  onScheduleUpdated,
-  showToast,
-  onRefreshData
+  onRefreshData,
+  onNavigateToSchedule
 }) => {
   const { toast } = useToast();
   const [simulatorSelectedStudentId, setSimulatorSelectedStudentId] = useState<string>('');
@@ -51,73 +51,54 @@ export const RfidSimulatorTab: React.FC<RfidSimulatorTabProps> = ({
   const [simulatorGate, setSimulatorGate] = useState<GateLocation>('pintu_depan');
   const [simulatorLogs, setSimulatorLogs] = useState<SimulatorLogItem[]>([]);
   const [simulatedResultModal, setSimulatedResultModal] = useState<any | null>(null);
+  const { isLocked: isSimulatingTap, runLocked: runSimulateTapLocked } = useActionLock(500);
 
   const opState = evaluateOperationalState(schedule);
 
-  const handleToggleManualGateOverride = () => {
-    const newStatus = !schedule.manualGateOverride;
-    const effectiveCooldown = Number(schedule.cooldownSeconds ?? schedule.antiSpamCooldownSeconds ?? 60);
-    const updatedSchedule: SchoolSchedule = {
-      ...schedule,
-      cooldownSeconds: effectiveCooldown,
-      antiSpamCooldownSeconds: effectiveCooldown,
-      manualGateOverride: newStatus
-    };
-    AttendanceStorage.saveSchedule(updatedSchedule);
-    onScheduleUpdated(updatedSchedule);
-
-    if (newStatus) {
-      toast.warning('Mode Buka Gerbang Manual Aktif', 'Kiosk dapat menerima tap kartu di luar jam operasional untuk testing.');
-      showToast?.('Mode Buka Gerbang Manual AKTIF: Kiosk dapat menerima tap kartu di luar jam operasional untuk testing & cek bug.');
-    } else {
-      toast.info('Mode Gerbang Normal', 'Gerbang kembali mengikuti jadwal operasional otomatis.');
-      showToast?.('Mode Buka Gerbang Manual NONAKTIF: Gerbang kembali mengikuti jadwal normal.');
-    }
-  };
-
   const handleExecuteSimulatedTap = () => {
-    let targetUid = simulatorManualUid.trim().toUpperCase();
-    if (simulatorSelectedStudentId) {
-      const std = students.find((s) => s.id === simulatorSelectedStudentId);
-      if (std && std.rfidUid) {
-        targetUid = std.rfidUid.trim().toUpperCase();
+    void runSimulateTapLocked(() => {
+      let targetUid = simulatorManualUid.trim().toUpperCase();
+      if (simulatorSelectedStudentId) {
+        const std = students.find((s) => s.id === simulatorSelectedStudentId);
+        if (std && std.rfidUid) {
+          targetUid = std.rfidUid.trim().toUpperCase();
+        }
       }
-    }
 
-    if (!targetUid) {
-      toast.error('UID Belum Dipilih', 'Pilih siswa atau masukkan nomor UID kartu RFID terlebih dahulu!');
-      showToast?.('Pilih siswa atau masukkan nomor UID kartu RFID terlebih dahulu!');
-      return;
-    }
+      if (!targetUid) {
+        toast.error('UID Belum Dipilih', 'Pilih siswa atau masukkan nomor UID kartu RFID terlebih dahulu!');
+        return;
+      }
 
-    // Process real RFID tap logic through storage engine
-    const result = AttendanceStorage.processRfidTap(targetUid, simulatorGate);
+      // Process real RFID tap logic through storage engine
+      const result = AttendanceStorage.processRfidTap(targetUid, simulatorGate);
 
-    // Set for visual modal presentation
-    setSimulatedResultModal({
-      ...result,
-      scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
-      gateName: simulatorGate === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang'
+      // Set for visual modal presentation
+      setSimulatedResultModal({
+        ...result,
+        scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
+        gateName: simulatorGate === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang'
+      });
+
+      // Add to debugging log list (unique key even under fast invocations)
+      setSimulatorLogs((prev) => [
+        {
+          id: `sim-log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: new Date().toLocaleTimeString('id-ID'),
+          uid: targetUid,
+          name: result.student?.name || result.teacher?.name || 'UID Kartu Belum Terdaftar',
+          role: result.userType === 'TEACHER' ? 'Guru' : result.student ? 'Siswa' : 'Anonim',
+          gate: simulatorGate === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang',
+          status: result.status || (result.success ? 'BERHASIL' : 'DITOLAK'),
+          success: result.success,
+          reason: result.reason || result.message
+        },
+        ...prev.slice(0, 14)
+      ]);
+
+      // Refresh live records & stats
+      onRefreshData();
     });
-
-    // Add to debugging log list
-    setSimulatorLogs((prev) => [
-      {
-        id: `sim-log-${Date.now()}`,
-        timestamp: new Date().toLocaleTimeString('id-ID'),
-        uid: targetUid,
-        name: result.student?.name || result.teacher?.name || 'UID Kartu Belum Terdaftar',
-        role: result.userType === 'TEACHER' ? 'Guru' : result.student ? 'Siswa' : 'Anonim',
-        gate: simulatorGate === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang',
-        status: result.status || (result.success ? 'BERHASIL' : 'DITOLAK'),
-        success: result.success,
-        reason: result.reason || result.message
-      },
-      ...prev.slice(0, 14)
-    ]);
-
-    // Refresh live records & stats
-    onRefreshData();
   };
 
   return (
@@ -162,39 +143,38 @@ export const RfidSimulatorTab: React.FC<RfidSimulatorTabProps> = ({
         </div>
       </div>
 
-      {/* 1. KONTROL MANUAL OVERRIDE GERBANG */}
-      <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-5 space-y-4 shadow-sm dark:shadow-none">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* 1. STATUS GERBANG (READ-ONLY — KONTROL TERPUSAT DI JADWAL & KUNCI KIOSK) */}
+      <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-4 sm:p-5 shadow-sm dark:shadow-none">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="space-y-1">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Unlock className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-              <span>Buka Kunci Sesi Gerbang (Manual Override Uji Coba)</span>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              {schedule.manualGateOverride ? (
+                <Unlock className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+              ) : (
+                <Lock className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+              )}
+              <span>
+                Status Gerbang Uji Coba:{' '}
+                {schedule.manualScannerLock
+                  ? 'Ditutup Remote'
+                  : schedule.manualGateOverride
+                  ? 'Buka Paksa (Override Aktif)'
+                  : 'Mengikuti Jadwal Otomatis'}
+              </span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
-              Di luar jam operasional (lewat batas jam tap pulang), monitor Kiosk beralih ke layar Standby jam digital & pengumuman sekolah tanpa tombol tap kartu. Aktifkan opsi ini untuk mengabaikan batasan jam agar kartu RFID fisik atau simulator dapat diuji coba kapan saja.
+              Untuk mengaktifkan mode <strong>Buka Paksa</strong> di luar jam sekolah atau mengembalikan ke jadwal normal, atur melalui pusat kendali di menu <strong>Jadwal &amp; Kunci Kiosk</strong>.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleToggleManualGateOverride}
-            className={`h-10 px-4 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center gap-2 shrink-0 shadow-sm ${
-              schedule.manualGateOverride
-                ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
-            }`}
-          >
-            {schedule.manualGateOverride ? (
-              <>
-                <Lock className="w-4 h-4 text-white" />
-                <span>Kunci Kembali (Ikuti Jadwal Normal)</span>
-              </>
-            ) : (
-              <>
-                <Unlock className="w-4 h-4 text-amber-500" />
-                <span>Buka Kunci Sesi Gerbang Sekarang</span>
-              </>
-            )}
-          </button>
+          {onNavigateToSchedule && (
+            <button
+              type="button"
+              onClick={onNavigateToSchedule}
+              className="h-9 px-3.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer shrink-0 shadow-2xs"
+            >
+              Atur di Jadwal &amp; Kunci Kiosk →
+            </button>
+          )}
         </div>
       </div>
 
@@ -324,10 +304,11 @@ export const RfidSimulatorTab: React.FC<RfidSimulatorTabProps> = ({
           <button
             type="button"
             onClick={handleExecuteSimulatedTap}
-            className="h-10 px-5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium flex items-center gap-2 cursor-pointer shadow-sm transition-colors"
+            disabled={isSimulatingTap}
+            className="h-10 px-5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-xs font-medium flex items-center gap-2 cursor-pointer shadow-sm transition-colors"
           >
             <Radio className="w-4 h-4 animate-pulse" />
-            <span>Eksekusi Tap Kartu & Tinjau Modal Hasil</span>
+            <span>{isSimulatingTap ? 'Memproses Tap...' : 'Eksekusi Tap Kartu & Tinjau Modal Hasil'}</span>
           </button>
         </div>
       </div>

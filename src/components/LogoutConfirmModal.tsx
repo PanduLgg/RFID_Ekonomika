@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
 import { LogOut, AlertTriangle, Loader2, User, X } from 'lucide-react';
+import { pushOverlay, popOverlay, isTopOverlay } from '../lib/overlayStack';
+import { useActionLock } from '../hooks/useActionLock';
 
 export interface LogoutConfirmModalProps {
   isOpen: boolean;
@@ -18,38 +20,36 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
   userRole,
   pendingOfflineCount = 0
 }) => {
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const overlayId = `logout-modal-${useId()}`;
+  const { isLocked: isSubmitting, runLocked: runConfirmLocked } = useActionLock();
 
   useEffect(() => {
+    if (!isOpen) return;
+    pushOverlay(overlayId);
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen && !isSubmitting) {
+      if (e.key === 'Escape' && !isSubmitting && isTopOverlay(overlayId)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSubmitting, onClose]);
-
-  useEffect(() => {
-    if (isOpen) {
-      setIsSubmitting(false);
-    }
-  }, [isOpen]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      popOverlay(overlayId);
+    };
+  }, [isOpen, isSubmitting, onClose, overlayId]);
 
   if (!isOpen) return null;
 
   const handleConfirm = async () => {
-    if (isSubmitting) return;
-    try {
-      setIsSubmitting(true);
-      await onConfirm();
-    } catch (err) {
-      console.error('Gagal mengakhiri sesi:', err);
-    } finally {
-      setIsSubmitting(false);
-    }
+    await runConfirmLocked(async () => {
+      try {
+        await onConfirm();
+      } catch (err) {
+        console.error('Gagal mengakhiri sesi:', err);
+      }
+    });
   };
 
   const formatRoleName = (role?: string) => {
@@ -117,7 +117,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
                 {userName || 'Pengguna Terautentikasi'}
               </p>
               <div className="flex items-center gap-2 mt-0.5">
-                <span className="px-1.5 py-0.2 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                   {formatRoleName(userRole)}
                 </span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400">Sesi Sedang Aktif</span>

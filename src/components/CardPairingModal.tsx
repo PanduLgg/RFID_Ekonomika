@@ -5,6 +5,7 @@ import { normalizeCode } from '../lib/duplicateValidator';
 import { CreditCard, X, Check, Wifi, AlertCircle } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 import { useToast } from '../context/ToastContext';
+import { useActionLock } from '../hooks/useActionLock';
 
 interface CardPairingModalProps {
   student: Student | null;
@@ -19,6 +20,7 @@ export const CardPairingModal: React.FC<CardPairingModalProps> = ({
 }) => {
   const { toast } = useToast();
   const [rfidUid, setRfidUid] = useState<string>('');
+  const { isLocked: isSaving, runLocked: runSaveLocked } = useActionLock(400);
 
   useEffect(() => {
     if (student) {
@@ -47,19 +49,21 @@ export const CardPairingModal: React.FC<CardPairingModalProps> = ({
       return;
     }
 
-    try {
-      const updatedStudent: Student = {
-        ...student,
-        rfidUid: cleanUid
-      };
+    void runSaveLocked(() => {
+      try {
+        const updatedStudent: Student = {
+          ...student,
+          rfidUid: cleanUid
+        };
 
-      AttendanceStorage.updateStudent(updatedStudent);
-      toast.success('Kartu RFID Terhubung', `UID kartu berhasil ditautkan ke ${student.name}.`);
-      onSuccess();
-      onClose();
-    } catch (err: any) {
-      toast.error('Gagal Menyimpan', err.message || 'Gagal menyimpan kartu RFID!');
-    }
+        AttendanceStorage.updateStudent(updatedStudent);
+        toast.success('Kartu RFID Terhubung', `UID kartu berhasil ditautkan ke ${student.name}.`);
+        onSuccess();
+        onClose();
+      } catch (err: any) {
+        toast.error('Gagal Menyimpan', err.message || 'Gagal menyimpan kartu RFID!');
+      }
+    });
   };
 
   return (
@@ -118,6 +122,11 @@ export const CardPairingModal: React.FC<CardPairingModalProps> = ({
                   type="text"
                   value={rfidUid}
                   onChange={(e) => setRfidUid(normalizeCode(e.target.value))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'NumpadEnter') {
+                      e.preventDefault();
+                    }
+                  }}
                   placeholder="Tempelkan kartu ke reader (contoh: 0008451293)"
                   className={`ui-input w-full pr-10 font-mono ${
                     duplicateCheck.taken 
@@ -153,11 +162,11 @@ export const CardPairingModal: React.FC<CardPairingModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={duplicateCheck.taken || !cleanUid}
+              disabled={duplicateCheck.taken || !cleanUid || isSaving}
               className="h-10 px-4 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Check className="w-4 h-4" />
-              <span>Simpan Kartu RFID</span>
+              <span>{isSaving ? 'Menyimpan...' : 'Simpan Kartu RFID'}</span>
             </button>
           </div>
         </form>

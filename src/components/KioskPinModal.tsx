@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { motion } from 'motion/react';
 import { Lock, Unlock, KeyRound, ShieldAlert, X, Check } from 'lucide-react';
 import { AttendanceStorage } from '../lib/storage';
+import { useActionLock } from '../hooks/useActionLock';
+import { pushOverlay, popOverlay, isTopOverlay } from '../lib/overlayStack';
 
 interface KioskPinModalProps {
   isOpen: boolean;
@@ -33,20 +35,25 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
   const [lockoutRemaining, setLockoutRemaining] = useState<number>(0);
   const hasTriggeredSuccessRef = useRef<boolean>(false);
+  const overlayId = `kiosk-pin-modal-${useId()}`;
+  const { isLocked: isVerifying, runLocked: runVerifyLocked } = useActionLock();
+  const { isLocked: isSavingPin, runLocked: runSavePinLocked } = useActionLock();
 
   useEffect(() => {
     if (isOpen) {
       hasTriggeredSuccessRef.current = false;
       setPin('');
-      if (lockoutRemaining <= 0) {
-        setErrorMessage('');
-      }
       setSuccessMessage('');
       setIsChangingPin(false);
       setNewPin('');
       setConfirmNewPin('');
+      if (lockoutRemaining <= 0) {
+        setErrorMessage('');
+      }
     }
-  }, [isOpen, lockoutRemaining]);
+    // Intentionally omit lockoutRemaining so 1-second lockout ticks do not reset modal state
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   // Countdown timer for 30s lockout after 5 failed attempts
   useEffect(() => {
@@ -79,20 +86,30 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
   // Support direct keyboard input (0-9, Backspace, Enter, Esc)
   useEffect(() => {
     if (!isOpen) return;
+    pushOverlay(overlayId);
 
     const handleModalKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
+        if (isTopOverlay(overlayId)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          onClose();
+        }
         return;
       }
+
+      // In Change PIN mode, allow normal typing/Backspace/Enter inside <input> fields
+      const targetTag = (e.target as HTMLElement | null)?.tagName;
+      if (isChangingPin && (targetTag === 'INPUT' || targetTag === 'TEXTAREA')) {
+        return;
+      }
+
       if (lockoutRemaining > 0) {
         e.preventDefault();
         e.stopPropagation();
         return;
       }
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' || e.key === 'NumpadEnter') {
         e.preventDefault();
         e.stopPropagation();
         if (!isChangingPin) {
@@ -115,8 +132,11 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
     };
 
     window.addEventListener('keydown', handleModalKeyDown, true);
-    return () => window.removeEventListener('keydown', handleModalKeyDown, true);
-  }, [isOpen, pin, isChangingPin, newPin, confirmNewPin, lockoutRemaining]);
+    return () => {
+      window.removeEventListener('keydown', handleModalKeyDown, true);
+      popOverlay(overlayId);
+    };
+  }, [isOpen, pin, isChangingPin, newPin, confirmNewPin, lockoutRemaining, overlayId]);
 
   const handleKeypadPress = (val: string) => {
     if (lockoutRemaining > 0) return;
@@ -170,50 +190,54 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
       return;
     }
 
-    const isValid = await AttendanceStorage.verifyKioskPinAsync(pin);
-    if (isValid) {
-      triggerSuccess();
-    } else {
-      const nextAttempts = failedAttempts + 1;
-      setFailedAttempts(nextAttempts);
-      setPin('');
-      if (nextAttempts >= 5) {
-        setLockoutRemaining(30);
-        setErrorMessage('Terlalu banyak percobaan PIN salah. Coba lagi dalam 30 detik.');
+    await runVerifyLocked(async () => {
+      const isValid = await AttendanceStorage.verifyKioskPinAsync(pin);
+      if (isValid) {
+        triggerSuccess();
       } else {
-        setErrorMessage(`PIN Salah! Silakan masukkan PIN yang benar. (${nextAttempts}/5)`);
+        const nextAttempts = failedAttempts + 1;
+        setFailedAttempts(nextAttempts);
+        setPin('');
+        if (nextAttempts >= 5) {
+          setLockoutRemaining(30);
+          setErrorMessage('Terlalu banyak percobaan PIN salah. Coba lagi dalam 30 detik.');
+        } else {
+          setErrorMessage(`PIN Salah! Silakan masukkan PIN yang benar. (${nextAttempts}/5)`);
+        }
       }
-    }
+    });
   };
 
   const handleSaveNewPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const isOldPinValid = await AttendanceStorage.verifyKioskPinAsync(pin);
-    if (!isOldPinValid) {
-      setErrorMessage('PIN Lama tidak sesuai!');
-      return;
-    }
-    if (newPin.length < 4) {
-      setErrorMessage('PIN Baru minimal 4 angka!');
-      return;
-    }
-    if (newPin !== confirmNewPin) {
-      setErrorMessage('Konfirmasi PIN Baru tidak cocok!');
-      return;
-    }
+    await runSavePinLocked(async () => {
+      const isOldPinValid = await AttendanceStorage.verifyKioskPinAsync(pin);
+      if (!isOldPinValid) {
+        setErrorMessage('PIN Lama tidak sesuai!');
+        return;
+      }
+      if (newPin.length < 4) {
+        setErrorMessage('PIN Baru minimal 4 angka!');
+        return;
+      }
+      if (newPin !== confirmNewPin) {
+        setErrorMessage('Konfirmasi PIN Baru tidak cocok!');
+        return;
+      }
 
-    const res = await AttendanceStorage.setKioskPin(newPin);
-    if (res.success) {
-      setSuccessMessage('PIN Baru berhasil disimpan!');
-      setTimeout(() => {
-        setIsChangingPin(false);
-        setPin(newPin);
-        setSuccessMessage('');
-        onSuccess();
-      }, 1000);
-    } else {
-      setErrorMessage(res.message);
-    }
+      const res = await AttendanceStorage.setKioskPin(newPin);
+      if (res.success) {
+        setSuccessMessage('PIN Baru berhasil disimpan!');
+        setTimeout(() => {
+          setIsChangingPin(false);
+          setPin(newPin);
+          setSuccessMessage('');
+          triggerSuccess();
+        }, 1000);
+      } else {
+        setErrorMessage(res.message);
+      }
+    });
   };
 
   if (!isOpen) return null;
@@ -327,13 +351,13 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
             <div className="flex flex-col gap-2 pt-1">
               <button
                 type="submit"
-                disabled={lockoutRemaining > 0}
+                disabled={lockoutRemaining > 0 || isVerifying}
                 className={`w-full h-10 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm ${
-                  lockoutRemaining > 0 ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                  lockoutRemaining > 0 || isVerifying ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
                 }`}
               >
                 <Unlock className="w-4 h-4" />
-                <span>{lockoutRemaining > 0 ? `Terkunci (${lockoutRemaining}d)` : 'Buka Kunci Layar'}</span>
+                <span>{lockoutRemaining > 0 ? `Terkunci (${lockoutRemaining}d)` : isVerifying ? 'Memverifikasi...' : 'Buka Kunci Layar'}</span>
               </button>
 
               {allowChangePin && (
@@ -425,9 +449,10 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="flex-1 h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs rounded-lg shadow-sm transition-colors cursor-pointer"
+                disabled={isSavingPin}
+                className="flex-1 h-10 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium text-xs rounded-lg shadow-sm transition-colors cursor-pointer"
               >
-                Simpan PIN
+                {isSavingPin ? 'Menyimpan...' : 'Simpan PIN'}
               </button>
             </div>
           </form>

@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.kiosk-light-lock, .kiosk-light-lock *)));
 
 @import "./styles/theme-tokens.css";
 @import "./styles/ui-components.css";

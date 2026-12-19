@@ -17,6 +17,8 @@ import { executePrintHtml } from '../../lib/exportUtils';
 import { StatusBadge } from '../ui/StatusBadge';
 import { BaseModal } from '../ui/BaseModal';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { useActionLock } from '../../hooks/useActionLock';
+import { useToast } from '../../context/ToastContext';
 
 export interface StudentLeaderboardProps {
   schedule: SchoolSchedule;
@@ -38,6 +40,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
   showModeSwitcher = true,
   onSelectStudent
 }) => {
+  const { toast } = useToast();
   const [mode, setMode] = useState<'early' | 'late'>(defaultMode);
   const [syncVersion, setSyncVersion] = useState<number>(0);
   const [period, setPeriod] = useState<PeriodType>('this_month');
@@ -304,7 +307,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
   const handleExportCSV = () => {
     if (mode === 'early') {
       if (filteredEarlyList.length === 0) {
-        alert('Tidak ada data siswa untuk diekspor.');
+        toast.warning('Data Kosong', 'Tidak ada data siswa untuk diekspor.');
         return;
       }
       const headers = [
@@ -341,7 +344,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
       URL.revokeObjectURL(url);
     } else {
       if (filteredLateList.length === 0) {
-        alert('Tidak ada data siswa terlambat untuk diekspor.');
+        toast.warning('Data Kosong', 'Tidak ada data siswa terlambat untuk diekspor.');
         return;
       }
       const headers = [
@@ -387,7 +390,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
   const handlePrintReport = () => {
     if (mode === 'early') {
       if (filteredEarlyList.length === 0) {
-        alert('Tidak ada data siswa untuk dicetak.');
+        toast.warning('Data Kosong', 'Tidak ada data siswa untuk dicetak.');
         return;
       }
       const htmlContent = `
@@ -473,7 +476,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
       executePrintHtml(htmlContent, `Peringkat Kedatangan Terpagi - ${schedule.schoolName}`);
     } else {
       if (filteredLateList.length === 0) {
-        alert('Tidak ada data siswa terlambat untuk dicetak.');
+        toast.warning('Data Kosong', 'Tidak ada data siswa terlambat untuk dicetak.');
         return;
       }
       const htmlContent = `
@@ -564,6 +567,9 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
     }
   };
 
+  const { isLocked: isExporting, runLocked: runExportLocked } = useActionLock(600);
+  const { isLocked: isPrinting, runLocked: runPrintLocked } = useActionLock(800);
+
   return (
     <div className="space-y-5 w-full max-w-full overflow-x-hidden">
       {/* Segment Mode Switcher & Page Header */}
@@ -605,21 +611,23 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <button
             type="button"
-            onClick={handleExportCSV}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+            onClick={() => void runExportLocked(handleExportCSV)}
+            disabled={isExporting}
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>Ekspor CSV</span>
+            <span>{isExporting ? 'Menyiapkan...' : 'Ekspor CSV'}</span>
           </button>
           <button
             type="button"
-            onClick={handlePrintReport}
-            className={`h-10 px-4 rounded-lg text-sm font-medium text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer ${
+            onClick={() => void runPrintLocked(handlePrintReport)}
+            disabled={isPrinting}
+            className={`h-10 px-4 rounded-lg text-sm font-medium text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               mode === 'early' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-rose-600 hover:bg-rose-700'
             }`}
           >
             <Printer className="w-4 h-4" />
-            <span>Cetak Rekap</span>
+            <span>{isPrinting ? 'Menyiapkan...' : 'Cetak Rekap'}</span>
           </button>
         </div>
       </div>

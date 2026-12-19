@@ -1,103 +1,202 @@
-import React from 'react';
-import { CheckCircle2, XCircle, AlertTriangle, Info, X } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { X } from 'lucide-react';
 import { useToast, ToastItem, ToastType } from '../../context/ToastContext';
+import { pushOverlay, popOverlay, isTopOverlay } from '../../lib/overlayStack';
 
 interface TypeConfig {
   border: string;
-  strip: string;
+  ringBg: string;
   iconBg: string;
-  iconColor: string;
+  button: string;
   progressBar: string;
-  Icon: React.ComponentType<{ className?: string }>;
+  stroke: string;
 }
 
 const TYPE_CONFIGS: Record<ToastType, TypeConfig> = {
   success: {
     border: 'border-emerald-200 dark:border-emerald-500/35',
-    strip: 'bg-emerald-500',
-    iconBg: 'bg-emerald-500/15',
-    iconColor: 'text-emerald-600 dark:text-emerald-400',
+    ringBg: 'bg-emerald-500/20',
+    iconBg: 'bg-emerald-500/12 dark:bg-emerald-500/15',
+    button:
+      'bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white focus:ring-emerald-500/40',
     progressBar: 'bg-emerald-500',
-    Icon: CheckCircle2,
+    stroke: '#10b981',
   },
   error: {
     border: 'border-rose-200 dark:border-rose-500/35',
-    strip: 'bg-rose-500',
-    iconBg: 'bg-rose-500/15',
-    iconColor: 'text-rose-600 dark:text-rose-400',
+    ringBg: 'bg-rose-500/20',
+    iconBg: 'bg-rose-500/12 dark:bg-rose-500/15',
+    button:
+      'bg-rose-600 hover:bg-rose-700 dark:bg-rose-600 dark:hover:bg-rose-500 text-white focus:ring-rose-500/40',
     progressBar: 'bg-rose-500',
-    Icon: XCircle,
+    stroke: '#f43f5e',
   },
   warning: {
     border: 'border-amber-200 dark:border-amber-500/35',
-    strip: 'bg-amber-500',
-    iconBg: 'bg-amber-500/15',
-    iconColor: 'text-amber-600 dark:text-amber-400',
+    ringBg: 'bg-amber-500/20',
+    iconBg: 'bg-amber-500/12 dark:bg-amber-500/15',
+    button:
+      'bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-400 text-slate-950 focus:ring-amber-500/40',
     progressBar: 'bg-amber-500',
-    Icon: AlertTriangle,
+    stroke: '#f59e0b',
   },
   info: {
     border: 'border-blue-200 dark:border-blue-500/35',
-    strip: 'bg-blue-500',
-    iconBg: 'bg-blue-500/15',
-    iconColor: 'text-blue-600 dark:text-blue-400',
+    ringBg: 'bg-blue-500/20',
+    iconBg: 'bg-blue-500/12 dark:bg-blue-500/15',
+    button:
+      'bg-blue-600 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 text-white focus:ring-blue-500/40',
     progressBar: 'bg-blue-500',
-    Icon: Info,
+    stroke: '#3b82f6',
   },
 };
 
-const ToastCard: React.FC<{
+const AnimatedStatusIcon: React.FC<{ type: ToastType; config: TypeConfig }> = ({
+  type,
+  config,
+}) => {
+  const wrapperAnim =
+    type === 'error'
+      ? 'animate-notif-error-shake'
+      : type === 'warning'
+        ? 'animate-notif-warning-pop'
+        : '';
+
+  return (
+    <div
+      className={`relative w-16 h-16 flex items-center justify-center ${wrapperAnim}`}
+      aria-hidden="true"
+    >
+      <span
+        className={`animate-notif-ring absolute inset-0 rounded-full ${config.ringBg}`}
+      />
+      <div
+        className={`relative w-16 h-16 rounded-full flex items-center justify-center ${config.iconBg}`}
+      >
+        <svg className="w-14 h-14" viewBox="0 0 56 56" fill="none">
+          <circle
+            className="animate-notif-circle"
+            cx="28"
+            cy="28"
+            r="24"
+            stroke={config.stroke}
+            strokeWidth="3.2"
+            strokeLinecap="round"
+            transform="rotate(-90 28 28)"
+          />
+          {type === 'success' && (
+            <path
+              className="animate-notif-check"
+              d="M17.5 28.5L24.5 35.5L39 21"
+              stroke={config.stroke}
+              strokeWidth="3.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+          {type === 'error' && (
+            <>
+              <path
+                className="animate-notif-cross-1"
+                d="M20 20L36 36"
+                stroke={config.stroke}
+                strokeWidth="3.6"
+                strokeLinecap="round"
+              />
+              <path
+                className="animate-notif-cross-2"
+                d="M36 20L20 36"
+                stroke={config.stroke}
+                strokeWidth="3.6"
+                strokeLinecap="round"
+              />
+            </>
+          )}
+          {type === 'warning' && (
+            <g className="animate-notif-excl-bounce">
+              <path
+                d="M28 17V31"
+                stroke={config.stroke}
+                strokeWidth="3.8"
+                strokeLinecap="round"
+              />
+              <circle cx="28" cy="38.5" r="2.3" fill={config.stroke} />
+            </g>
+          )}
+          {type === 'info' && (
+            <g className="animate-notif-info-pop">
+              <circle cx="28" cy="18.5" r="2.3" fill={config.stroke} />
+              <path
+                d="M28 25V39"
+                stroke={config.stroke}
+                strokeWidth="3.8"
+                strokeLinecap="round"
+              />
+            </g>
+          )}
+        </svg>
+      </div>
+    </div>
+  );
+};
+
+const NotificationModalCard: React.FC<{
   item: ToastItem;
   onDismiss: (id: string) => void;
 }> = ({ item, onDismiss }) => {
   const config = TYPE_CONFIGS[item.type] || TYPE_CONFIGS.info;
-  const { Icon } = config;
   const duration = item.duration ?? 3500;
 
   return (
     <div
-      role="alert"
-      aria-live="polite"
-      className={`pointer-events-auto relative overflow-hidden rounded-xl shadow-2xl border backdrop-blur-md transition-all animate-toast-slide-in bg-white/95 dark:bg-[#151F32]/95 shadow-slate-900/10 dark:shadow-black/40 ${config.border}`}
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="crud-notif-title"
+      aria-describedby={item.message ? 'crud-notif-message' : undefined}
+      className={`relative w-full max-w-[360px] overflow-hidden rounded-2xl border shadow-2xl animate-notif-modal bg-white dark:bg-[#151F32] shadow-slate-900/15 dark:shadow-black/50 ${config.border}`}
     >
-      {/* Semantic Left Accent Strip (3px) */}
-      <div className={`absolute left-0 top-0 bottom-0 w-[3px] ${config.strip}`} />
+      {/* Close Button */}
+      <button
+        type="button"
+        onClick={() => onDismiss(item.id)}
+        aria-label="Tutup notifikasi"
+        className="absolute top-3 right-3 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 rounded-lg transition-colors cursor-pointer"
+      >
+        <X className="w-4 h-4" />
+      </button>
 
-      {/* Card Body */}
-      <div className="pl-4 pr-3 py-3 flex items-start gap-3">
-        {/* Soft Icon Container */}
-        <div
-          className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 ${config.iconBg} ${config.iconColor}`}
+      {/* Modal Body */}
+      <div className="px-6 pt-7 pb-5 flex flex-col items-center text-center">
+        <AnimatedStatusIcon type={item.type} config={config} />
+
+        <h3
+          id="crud-notif-title"
+          className="mt-4 text-base font-bold text-slate-900 dark:text-white leading-snug break-words"
         >
-          <Icon className="w-4 h-4" />
-        </div>
+          {item.title}
+        </h3>
 
-        {/* Text Details */}
-        <div className="flex-1 min-w-0 pr-1">
-          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words">
-            {item.title}
-          </div>
-          {item.message && (
-            <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed break-words">
-              {item.message}
-            </div>
-          )}
-        </div>
+        {item.message && (
+          <p
+            id="crud-notif-message"
+            className="mt-1.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed break-words"
+          >
+            {item.message}
+          </p>
+        )}
 
-        {/* Close Button */}
         <button
           type="button"
           onClick={() => onDismiss(item.id)}
-          aria-label="Tutup notifikasi"
-          className="shrink-0 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-lg transition-colors cursor-pointer"
+          className={`mt-5 w-full h-10 px-4 rounded-lg text-sm font-semibold transition-colors cursor-pointer focus:outline-none focus:ring-2 ${config.button}`}
         >
-          <X className="w-4 h-4" />
+          Mengerti
         </button>
       </div>
 
-      {/* Auto-Dismiss Progress Indicator Bar (2.5px) */}
+      {/* Auto-Dismiss Progress Indicator Bar */}
       {duration > 0 && (
-        <div className="w-full h-[2.5px] bg-slate-100 dark:bg-slate-800/80 overflow-hidden">
+        <div className="w-full h-1 bg-slate-100 dark:bg-slate-800/80 overflow-hidden">
           <div
             className={`h-full ${config.progressBar} animate-toast-progress`}
             style={{ animationDuration: `${duration}ms` }}
@@ -110,19 +209,48 @@ const ToastCard: React.FC<{
 
 export const ToastContainer: React.FC = () => {
   const { toasts, dismissToast } = useToast();
+  const activeToast = toasts && toasts.length > 0 ? toasts[toasts.length - 1] : null;
 
-  if (!toasts || toasts.length === 0) {
+  // Allow Escape key to dismiss active notification modal (highest priority in overlay stack)
+  useEffect(() => {
+    if (!activeToast) return;
+    const overlayId = `toast-${activeToast.id}`;
+    pushOverlay(overlayId);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isTopOverlay(overlayId)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        dismissToast(activeToast.id);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      popOverlay(overlayId);
+    };
+  }, [activeToast, dismissToast]);
+
+  if (!activeToast) {
     return null;
   }
 
   return (
     <div
       aria-label="Notifikasi Sistem"
-      className="fixed top-16 inset-x-4 sm:inset-x-auto sm:top-20 sm:right-6 sm:w-[360px] z-[60] flex flex-col gap-2.5 pointer-events-none"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/45 dark:bg-slate-950/70 backdrop-blur-[2px] animate-notif-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          dismissToast(activeToast.id);
+        }
+      }}
     >
-      {toasts.map((toast) => (
-        <ToastCard key={toast.id} item={toast} onDismiss={dismissToast} />
-      ))}
+      <NotificationModalCard
+        key={activeToast.id}
+        item={activeToast}
+        onDismiss={dismissToast}
+      />
     </div>
   );
 };

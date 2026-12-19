@@ -21,6 +21,8 @@ import {
   Save
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { useActionLock } from '../../hooks/useActionLock';
+import { getLocalRemoteControlState, mergeRemoteControlIntoSchedule } from '../../services/kioskRemoteService';
 
 export interface KioskAppearanceSettingsProps {
   schedule: SchoolSchedule;
@@ -36,6 +38,7 @@ export const KioskAppearanceSettings: React.FC<KioskAppearanceSettingsProps> = (
   const { toast } = useToast();
   const [scheduleForm, setScheduleForm] = useState<SchoolSchedule>(schedule);
   const [marqueeActiveEditTab, setMarqueeActiveEditTab] = useState<'entry' | 'exit' | 'all'>('entry');
+  const { isLocked: isSaving, runLocked: runSaveLocked } = useActionLock(400);
 
   useEffect(() => {
     setScheduleForm(schedule);
@@ -43,17 +46,29 @@ export const KioskAppearanceSettings: React.FC<KioskAppearanceSettingsProps> = (
 
   const handleSaveSchedule = (e: React.FormEvent) => {
     e.preventDefault();
-    const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
-    const updatedSchedule: SchoolSchedule = {
-      ...scheduleForm,
-      cooldownSeconds: effectiveCooldown,
-      antiSpamCooldownSeconds: effectiveCooldown
-    };
-    AttendanceStorage.saveSchedule(updatedSchedule);
-    setScheduleForm(updatedSchedule);
-    onScheduleUpdated(updatedSchedule);
-    toast.success('Pengaturan Disiarkan', 'Tampilan Kiosk & running text berhasil diperbarui.');
-    showToast?.('Pengaturan Tampilan Kiosk & Running Text Berhasil Disimpan & Disiarkan!');
+    void runSaveLocked(() => {
+      const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
+      // Pertahankan field kunci remote terbaru agar simpan tampilan tidak menimpa status remote gerbang
+      const latestStored = AttendanceStorage.getSchedule();
+      const baseWithLatestRemote = mergeRemoteControlIntoSchedule(
+        {
+          ...scheduleForm,
+          manualScannerLock: latestStored.manualScannerLock,
+          manualGateOverride: latestStored.manualGateOverride,
+          isKioskLocked: latestStored.isKioskLocked,
+          kioskRemoteNote: latestStored.kioskRemoteNote,
+          kioskRemoteUpdatedAt: latestStored.kioskRemoteUpdatedAt,
+          kioskRemoteUpdatedBy: latestStored.kioskRemoteUpdatedBy,
+          cooldownSeconds: effectiveCooldown,
+          antiSpamCooldownSeconds: effectiveCooldown
+        },
+        getLocalRemoteControlState()
+      );
+      AttendanceStorage.saveSchedule(baseWithLatestRemote);
+      setScheduleForm(baseWithLatestRemote);
+      onScheduleUpdated(baseWithLatestRemote);
+      toast.success('Pengaturan Disiarkan', 'Tampilan Kiosk & running text berhasil diperbarui.');
+    });
   };
 
   return (
@@ -609,10 +624,11 @@ export const KioskAppearanceSettings: React.FC<KioskAppearanceSettingsProps> = (
           <div className="pt-3 flex items-center">
             <button
               type="submit"
-              className="h-10 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+              disabled={isSaving}
+              className="h-10 px-6 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
               <Save className="w-4 h-4" />
-              <span>Simpan & Siarkan ke Monitor</span>
+              <span>{isSaving ? 'Menyimpan...' : 'Simpan & Siarkan ke Monitor'}</span>
             </button>
           </div>
         </form>

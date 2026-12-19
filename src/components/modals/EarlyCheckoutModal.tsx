@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { BaseModal } from '../ui/BaseModal';
+import { useActionLock, useKeyedActionLock } from '../../hooks/useActionLock';
 import { StatusBadge } from '../ui/StatusBadge';
 import { useToast } from '../../context/ToastContext';
 import { Student, AuthUser, SystemUser, EarlyCheckoutTicket } from '../../types';
@@ -90,7 +91,8 @@ export const EarlyCheckoutModal: React.FC<EarlyCheckoutModalProps> = ({
   const [notes, setNotes] = useState<string>('');
   const [durationMinutes, setDurationMinutes] = useState<number>(30);
   const [isEmergencyCardless, setIsEmergencyCardless] = useState<boolean>(false);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const { isLocked: isSubmitting, runLocked: runSubmitLocked } = useActionLock();
+  const { isKeyLocked: isTicketCancelling, runKeyLocked: runCancelTicketLocked } = useKeyedActionLock();
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [todayTickets, setTodayTickets] = useState<EarlyCheckoutTicket[]>([]);
   const [currentTime, setCurrentTime] = useState<number>(Date.now());
@@ -173,82 +175,83 @@ export const EarlyCheckoutModal: React.FC<EarlyCheckoutModalProps> = ({
       return;
     }
 
-    setIsSubmitting(true);
-    try {
-      if (isEmergencyCardless) {
-        // Emergency Cardless Mode: Direct early checkout without tapping card
-        const result = AttendanceStorage.recordEarlyCheckout({
-          studentId: selectedStudent.id,
-          rfidUid: selectedStudent.rfidUid || '',
-          reason: selectedReason,
-          notes: notes.trim() ? `[Tanpa Kartu] ${notes.trim()}` : '[Tanpa Kartu RFID]',
-          gateLocation: 'pintu_depan',
-          officerName: issuerName,
-          earlyCheckoutMethod: 'manual_piket',
-          approvedBy: issuerName
-        });
+    await runSubmitLocked(async () => {
+      try {
+        if (isEmergencyCardless) {
+          // Emergency Cardless Mode: Direct early checkout without tapping card
+          const result = AttendanceStorage.recordEarlyCheckout({
+            studentId: selectedStudent.id,
+            rfidUid: selectedStudent.rfidUid || '',
+            reason: selectedReason,
+            notes: notes.trim() ? `[Tanpa Kartu] ${notes.trim()}` : '[Tanpa Kartu RFID]',
+            gateLocation: 'pintu_depan',
+            officerName: issuerName,
+            earlyCheckoutMethod: 'manual_piket',
+            approvedBy: issuerName
+          });
 
-        if (result.success) {
-          toast.success(
-            'Pulang Cepat Dicatat', 
-            `${selectedStudent.name} berhasil dicatat pulang awal secara manual (tanpa tap kartu).`
-          );
-          onSuccess?.(`Pulang cepat untuk ${selectedStudent.name} dicatat manual.`);
-          onClose();
+          if (result.success) {
+            toast.success(
+              'Pulang Cepat Dicatat', 
+              `${selectedStudent.name} berhasil dicatat pulang awal secara manual (tanpa tap kartu).`
+            );
+            onSuccess?.(`Pulang cepat untuk ${selectedStudent.name} dicatat manual.`);
+            onClose();
+          } else {
+            setErrorMsg(result.message || 'Gagal memproses izin pulang cepat.');
+          }
         } else {
-          setErrorMsg(result.message || 'Gagal memproses izin pulang cepat.');
-        }
-      } else {
-        // Normal Mode: Issue Pre-Approval Ticket for gate tap
-        await createEarlyCheckoutTicket({
-          studentId: selectedStudent.id,
-          studentName: selectedStudent.name,
-          studentClass: selectedStudent.class,
-          studentRfidUid: selectedStudent.rfidUid || '',
-          date: todayStr,
-          reason: selectedReason,
-          notes: notes.trim(),
-          issuedBy: issuerName,
-          issuedByRole: issuerRole,
-          durationMinutes
-        });
+          // Normal Mode: Issue Pre-Approval Ticket for gate tap
+          await createEarlyCheckoutTicket({
+            studentId: selectedStudent.id,
+            studentName: selectedStudent.name,
+            studentClass: selectedStudent.class,
+            studentRfidUid: selectedStudent.rfidUid || '',
+            date: todayStr,
+            reason: selectedReason,
+            notes: notes.trim(),
+            issuedBy: issuerName,
+            issuedByRole: issuerRole,
+            durationMinutes
+          });
 
-        toast.success(
-          'Tiket Izin Aktif', 
-          `Tiket untuk ${selectedStudent.name} aktif selama ${durationMinutes >= 720 ? 'hari ini' : `${durationMinutes} menit`}. Siswa dapat langsung tap di gerbang.`
-        );
-        onSuccess?.(`Tiket Izin Pulang Cepat berhasil diterbitkan untuk ${selectedStudent.name}.`);
-        
-        // Reset and switch to tab 2
-        setSelectedStudent(null);
-        setSearchQuery('');
-        setNotes('');
-        setIsEmergencyCardless(false);
-        setActiveTab('list');
+          toast.success(
+            'Tiket Izin Aktif', 
+            `Tiket untuk ${selectedStudent.name} aktif selama ${durationMinutes >= 720 ? 'hari ini' : `${durationMinutes} menit`}. Siswa dapat langsung tap di gerbang.`
+          );
+          onSuccess?.(`Tiket Izin Pulang Cepat berhasil diterbitkan untuk ${selectedStudent.name}.`);
+          
+          // Reset and switch to tab 2
+          setSelectedStudent(null);
+          setSearchQuery('');
+          setNotes('');
+          setIsEmergencyCardless(false);
+          setActiveTab('list');
+        }
+      } catch (err) {
+        console.error(err);
+        setErrorMsg('Terjadi kesalahan saat memproses permintaan.');
       }
-    } catch (err) {
-      console.error(err);
-      setErrorMsg('Terjadi kesalahan saat memproses permintaan.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    });
   };
 
   // Handle Cancel Ticket
   const handleCancelTicket = async (ticketId: string, studentName: string) => {
-    try {
-      await cancelEarlyCheckoutTicket(ticketId);
-      toast.info('Tiket Dibatalkan', `Tiket izin pulang siswa ${studentName} telah dibatalkan.`);
-    } catch (err) {
-      console.error(err);
-      toast.error('Gagal Membatalkan', 'Terjadi kesalahan saat membatalkan tiket.');
-    }
+    await runCancelTicketLocked(ticketId, async () => {
+      try {
+        await cancelEarlyCheckoutTicket(ticketId);
+        toast.info('Tiket Dibatalkan', `Tiket izin pulang siswa ${studentName} telah dibatalkan.`);
+      } catch (err) {
+        console.error(err);
+        toast.error('Gagal Membatalkan', 'Terjadi kesalahan saat membatalkan tiket.');
+      }
+    });
   };
 
   return (
     <BaseModal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => { if (!isSubmitting) onClose(); }}
       title="Izin Pulang Cepat (Tiket Gerbang)"
       subtitle="Terbitkan tiket agar siswa cukup tap kartu di gerbang tanpa PIN."
       size="lg"
@@ -350,6 +353,22 @@ export const EarlyCheckoutModal: React.FC<EarlyCheckoutModalProps> = ({
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === 'NumpadEnter') {
+                          e.preventDefault();
+                          const q = searchQuery.trim().toUpperCase();
+                          if (!q) return;
+                          const exactMatch = students.find(
+                            (s) =>
+                              (s.rfidUid && s.rfidUid.trim().toUpperCase() === q) ||
+                              (s.nisn && s.nisn.trim().toUpperCase() === q)
+                          );
+                          if (exactMatch) {
+                            setSelectedStudent(exactMatch);
+                            setSearchQuery('');
+                          }
+                        }
+                      }}
                       placeholder="Cari nama siswa, kelas, NISN, atau tap kartu..."
                       className="ui-input w-full pl-9 pr-3 h-10 text-xs"
                       autoFocus
@@ -630,11 +649,12 @@ export const EarlyCheckoutModal: React.FC<EarlyCheckoutModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCancelTicket(ticket.id, ticket.studentName)}
-                          className="h-8 px-2.5 rounded-lg border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                          disabled={isTicketCancelling(ticket.id)}
+                          className="h-8 px-2.5 rounded-lg border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
                           title="Batalkan Tiket Izin"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Batalkan</span>
+                          <span>{isTicketCancelling(ticket.id) ? 'Membatalkan...' : 'Batalkan'}</span>
                         </button>
                       </div>
                     );

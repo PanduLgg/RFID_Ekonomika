@@ -1,19 +1,36 @@
 import React, { useState, useEffect } from 'react';
-import { SchoolSchedule } from '../../types';
+import { KioskHeartbeat, KioskRemoteCommandState, SchoolSchedule } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import {
   Clock,
   Save,
   Lock,
+  Unlock,
   KeyRound,
   Database,
   RotateCw,
   Radio,
   ShieldCheck,
-  CheckCircle2
+  CheckCircle2,
+  Monitor,
+  Wifi,
+  WifiOff,
+  AlertTriangle
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { evaluateOperationalState, parseTimeToMinutes } from '../../services/scheduleService';
+import { useActionLock } from '../../hooks/useActionLock';
+import {
+  formatLastSeenRelative,
+  isKioskCommandAcknowledged,
+  isKioskHeartbeatOnline,
+  mergeRemoteControlIntoSchedule,
+  sendKioskRemoteCommand,
+  subscribeKioskHeartbeats,
+  subscribeKioskRemoteControl,
+  updateKioskRemoteNote
+} from '../../services/kioskRemoteService';
 
 export interface KioskScheduleSettingsProps {
   schedule: SchoolSchedule;
@@ -29,103 +46,183 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
   onManualArchiveToday
 }) => {
   const { toast } = useToast();
+  const { confirm } = useConfirm();
   const [scheduleForm, setScheduleForm] = useState<SchoolSchedule>(schedule);
   const [kioskPinInput, setKioskPinInput] = useState<string>('');
+  const [remoteNote, setRemoteNote] = useState<string>(() => schedule.kioskRemoteNote || '');
+  const [remoteControlState, setRemoteControlState] = useState<KioskRemoteCommandState | null>(null);
+  const [kioskHeartbeats, setKioskHeartbeats] = useState<KioskHeartbeat[]>([]);
+  const [heartbeatNowMs, setHeartbeatNowMs] = useState<number>(() => Date.now());
+  const { isLocked: isUpdatingPin, runLocked: runPinLocked } = useActionLock();
+  const { isLocked: isSavingSchedule, runLocked: runSaveScheduleLocked } = useActionLock(400);
+  const { isLocked: isTogglingMode, runLocked: runToggleLocked } = useActionLock(350);
+  const { isLocked: isArchiving, runLocked: runArchiveLocked } = useActionLock(600);
 
   useEffect(() => {
-    setScheduleForm(schedule);
-  }, [schedule]);
-
-  const currentOpState = evaluateOperationalState(scheduleForm);
-
-  const handleToggleManualScannerLock = () => {
-    const newStatus = !scheduleForm.manualScannerLock;
-    const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
-    const activeUser = AttendanceStorage.getActiveAuthUser();
-    const activeUserName = activeUser?.name || activeUser?.username || 'Super Admin';
-    const nowIso = new Date().toISOString();
-
-    const updatedSchedule: SchoolSchedule = {
-      ...scheduleForm,
-      cooldownSeconds: effectiveCooldown,
-      antiSpamCooldownSeconds: effectiveCooldown,
-      manualScannerLock: newStatus,
-      manualGateOverride: newStatus ? false : scheduleForm.manualGateOverride,
-      kioskRemoteUpdatedAt: nowIso,
-      kioskRemoteUpdatedBy: activeUserName
-    };
-    AttendanceStorage.saveSchedule(updatedSchedule);
-    setScheduleForm(updatedSchedule);
-    onScheduleUpdated(updatedSchedule);
-
-    if (newStatus) {
-      toast.warning('Kiosk Ditutup Manual', 'Pemindaian kartu RFID dinonaktifkan dan layar Kiosk menampilkan mode terkunci.');
-      showToast?.('Kiosk Ditutup Manual: Pemindaian kartu RFID dinonaktifkan.');
-    } else {
-      toast.info('Kiosk Dibuka Normal', 'Kiosk kembali mengikuti jadwal operasional otomatis.');
-      showToast?.('Kiosk Dibuka Normal: Kiosk kembali mengikuti jadwal otomatis.');
+    setScheduleForm((prev) => mergeRemoteControlIntoSchedule({ ...prev, ...schedule }, remoteControlState));
+    if (!remoteControlState) {
+      setRemoteNote(schedule.kioskRemoteNote || '');
     }
+  }, [schedule, remoteControlState]);
+
+  useEffect(() => {
+    const unsubRemote = subscribeKioskRemoteControl((remote) => {
+      setRemoteControlState(remote);
+      if (remote) {
+        setScheduleForm((prev) => mergeRemoteControlIntoSchedule(prev, remote));
+        setRemoteNote(remote.remoteNote || '');
+      }
+    });
+    const unsubHeartbeats = subscribeKioskHeartbeats((list) => {
+      setKioskHeartbeats(list);
+    });
+    const tick = setInterval(() => setHeartbeatNowMs(Date.now()), 5000);
+    return () => {
+      unsubRemote();
+      unsubHeartbeats();
+      clearInterval(tick);
+    };
+  }, []);
+
+  const effectiveScheduleForState = mergeRemoteControlIntoSchedule(scheduleForm, remoteControlState);
+  const currentOpState = evaluateOperationalState(effectiveScheduleForState);
+  const isModeClose = Boolean(effectiveScheduleForState.manualScannerLock);
+  const isModeOverride = Boolean(effectiveScheduleForState.manualGateOverride && !effectiveScheduleForState.manualScannerLock);
+  const isModeAuto = !isModeClose && !isModeOverride;
+  const onlineKioskCount = kioskHeartbeats.filter((hb) => isKioskHeartbeatOnline(hb, heartbeatNowMs)).length;
+
+  const handleSetKioskGateMode = async (mode: 'close' | 'auto' | 'override', customNote?: string) => {
+    const noteToSave = (customNote !== undefined ? customNote : remoteNote).trim();
+    const currentNote = (scheduleForm.kioskRemoteNote || '').trim();
+    const isAlreadyInMode =
+      (mode === 'close' && isModeClose) ||
+      (mode === 'override' && isModeOverride) ||
+      (mode === 'auto' && isModeAuto);
+
+    if (isAlreadyInMode && noteToSave === currentNote) {
+      return;
+    }
+
+    // Confirmation required before switching into sensitive modes (Tutup / Buka Paksa)
+    if (mode === 'close' && !isModeClose) {
+      const ok = await confirm({
+        title: 'Tutup Kiosk Gerbang',
+        message: 'Tutup Kiosk Gerbang sekarang?',
+        description: 'Pemindaian kartu RFID untuk Siswa & Guru akan langsung dinonaktifkan.',
+        confirmLabel: 'Ya, Tutup Kiosk',
+        variant: 'warning'
+      });
+      if (!ok) return;
+    } else if (mode === 'override' && !isModeOverride) {
+      const ok = await confirm({
+        title: 'Aktifkan Mode Buka Paksa',
+        message: 'Aktifkan mode Buka Paksa (Override)?',
+        description: 'Gerbang Kiosk akan menerima tap kartu di luar jam operasional sekolah.',
+        confirmLabel: 'Ya, Aktifkan Override',
+        variant: 'warning'
+      });
+      if (!ok) return;
+    }
+
+    void runToggleLocked(async () => {
+      const activeUser = AttendanceStorage.getActiveAuthUser();
+      const activeUserName = activeUser?.name || activeUser?.username || 'Super Admin';
+
+      try {
+        const remoteResult = await sendKioskRemoteCommand({
+          mode,
+          remoteNote: noteToSave,
+          updatedBy: activeUserName
+        });
+
+        setRemoteControlState(remoteResult);
+        const updatedSchedule = mergeRemoteControlIntoSchedule(scheduleForm, remoteResult);
+        setScheduleForm(updatedSchedule);
+        onScheduleUpdated(updatedSchedule);
+
+        // Sinkronisasi ringan field lock saja untuk kompatibilitas mundur
+        await AttendanceStorage.updateKioskLockStatus({
+          manualScannerLock: remoteResult.manualScannerLock,
+          manualGateOverride: remoteResult.manualGateOverride,
+          kioskRemoteUpdatedAt: remoteResult.updatedAt,
+          kioskRemoteUpdatedBy: remoteResult.updatedBy
+        });
+
+        if (mode === 'close') {
+          toast.warning('Kiosk Ditutup Manual', 'Perintah remote terkirim. Pemindaian kartu RFID dinonaktifkan dan menunggu ACK Kiosk.');
+        } else if (mode === 'override') {
+          toast.warning('Mode Buka Paksa Aktif', 'Perintah remote terkirim. Kiosk dapat menerima tap kartu di luar jam operasional.');
+        } else {
+          toast.info('Mode Otomatis Aktif', 'Perintah remote terkirim. Kiosk kembali mengikuti jadwal operasional otomatis.');
+        }
+      } catch (err) {
+        console.error('Gagal mengirim perintah remote Kiosk:', err);
+        toast.error('Gagal Mengirim Perintah Remote', 'Periksa koneksi internet Anda lalu coba lagi.');
+      }
+    });
   };
 
-  const handleToggleManualGateOverride = () => {
-    const newStatus = !scheduleForm.manualGateOverride;
-    const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
-    const activeUser = AttendanceStorage.getActiveAuthUser();
-    const activeUserName = activeUser?.name || activeUser?.username || 'Super Admin';
-    const nowIso = new Date().toISOString();
+  const handleSaveRemoteNoteOnly = () => {
+    void runToggleLocked(async () => {
+      const noteToSave = remoteNote.trim();
+      const currentNote = (effectiveScheduleForState.kioskRemoteNote || '').trim();
+      if (noteToSave === currentNote) return;
+      const activeUser = AttendanceStorage.getActiveAuthUser();
+      const activeUserName = activeUser?.name || activeUser?.username || 'Super Admin';
+      const currentMode = isModeClose ? 'close' : isModeOverride ? 'override' : 'auto';
 
-    const updatedSchedule: SchoolSchedule = {
-      ...scheduleForm,
-      cooldownSeconds: effectiveCooldown,
-      antiSpamCooldownSeconds: effectiveCooldown,
-      manualGateOverride: newStatus,
-      manualScannerLock: newStatus ? false : scheduleForm.manualScannerLock,
-      kioskRemoteUpdatedAt: nowIso,
-      kioskRemoteUpdatedBy: activeUserName
-    };
-    AttendanceStorage.saveSchedule(updatedSchedule);
-    setScheduleForm(updatedSchedule);
-    onScheduleUpdated(updatedSchedule);
-
-    if (newStatus) {
-      toast.warning('Mode Buka Gerbang Manual Aktif', 'Kiosk dapat menerima tap kartu di luar jam operasional untuk testing.');
-      showToast?.('Mode Buka Gerbang Manual AKTIF: Kiosk dapat menerima tap kartu di luar jam operasional untuk testing & cek bug.');
-    } else {
-      toast.info('Mode Gerbang Normal', 'Gerbang kembali mengikuti jadwal operasional otomatis.');
-      showToast?.('Mode Buka Gerbang Manual NONAKTIF: Gerbang kembali mengikuti jadwal normal.');
-    }
+      try {
+        const remoteResult = await updateKioskRemoteNote({
+          remoteNote: noteToSave,
+          updatedBy: activeUserName,
+          currentMode
+        });
+        setRemoteControlState(remoteResult);
+        const updatedSchedule = mergeRemoteControlIntoSchedule(scheduleForm, remoteResult);
+        setScheduleForm(updatedSchedule);
+        onScheduleUpdated(updatedSchedule);
+        toast.success('Pesan Disimpan', 'Pesan pengumuman layar tutup Kiosk berhasil disiarkan.');
+      } catch (err) {
+        console.error('Gagal menyimpan pesan remote:', err);
+        toast.error('Gagal Menyimpan Pesan', 'Periksa koneksi internet Anda lalu coba lagi.');
+      }
+    });
   };
 
   const handleSaveSchedule = (e: React.FormEvent) => {
     e.preventDefault();
+    void runSaveScheduleLocked(() => {
+      // Validasi urutan waktu operasional
+      const startMins = parseTimeToMinutes(scheduleForm.entryStartTime || '06:00');
+      const deadlineMins = parseTimeToMinutes(scheduleForm.entryDeadlineTime || '07:15');
+      const exitMins = parseTimeToMinutes(scheduleForm.exitStartTime || '14:00');
 
-    // Validasi urutan waktu operasional
-    const startMins = parseTimeToMinutes(scheduleForm.entryStartTime || '06:00');
-    const deadlineMins = parseTimeToMinutes(scheduleForm.entryDeadlineTime || '07:15');
-    const exitMins = parseTimeToMinutes(scheduleForm.exitStartTime || '14:00');
+      if (startMins >= deadlineMins) {
+        toast.error('Urutan Jam Tidak Valid', 'Jam Buka Masuk harus lebih awal dari Batas Tepat Waktu (Terlambat).');
+        return;
+      }
+      if (deadlineMins >= exitMins) {
+        toast.error('Urutan Jam Tidak Valid', 'Batas Tepat Waktu harus lebih awal dari Mulai Sesi Pulang.');
+        return;
+      }
 
-    if (startMins >= deadlineMins) {
-      toast.error('Urutan Jam Tidak Valid', 'Jam Buka Masuk harus lebih awal dari Batas Tepat Waktu (Terlambat).');
-      return;
-    }
-    if (deadlineMins >= exitMins) {
-      toast.error('Urutan Jam Tidak Valid', 'Batas Tepat Waktu harus lebih awal dari Mulai Sesi Pulang.');
-      return;
-    }
-
-    const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
-    const updatedSchedule: SchoolSchedule = {
-      ...scheduleForm,
-      lateToleranceMinutes: 0,
-      entryEndTime: scheduleForm.entryEndTime || '08:30',
-      cooldownSeconds: effectiveCooldown,
-      antiSpamCooldownSeconds: effectiveCooldown
-    };
-    AttendanceStorage.saveSchedule(updatedSchedule);
-    setScheduleForm(updatedSchedule);
-    onScheduleUpdated(updatedSchedule);
-    toast.success('Pengaturan Disimpan', 'Aturan jam operasional berhasil diperbarui secara waktu nyata.');
-    showToast?.('Pengaturan Waktu & Aturan Jam Operasional Berhasil Disimpan & Diperbarui Secara Waktu Nyata!');
+      const effectiveCooldown = Number(scheduleForm.cooldownSeconds ?? scheduleForm.antiSpamCooldownSeconds ?? 60);
+      // Pertahankan status kunci remote terbaru agar simpan jadwal tidak menimpa kontrol remote
+      const updatedSchedule: SchoolSchedule = mergeRemoteControlIntoSchedule(
+        {
+          ...scheduleForm,
+          lateToleranceMinutes: 0,
+          entryEndTime: scheduleForm.entryEndTime || '08:30',
+          cooldownSeconds: effectiveCooldown,
+          antiSpamCooldownSeconds: effectiveCooldown
+        },
+        remoteControlState
+      );
+      AttendanceStorage.saveSchedule(updatedSchedule);
+      setScheduleForm(updatedSchedule);
+      onScheduleUpdated(updatedSchedule);
+      toast.success('Pengaturan Disimpan', 'Aturan jam operasional berhasil diperbarui secara waktu nyata.');
+    });
   };
 
   const handleUpdateKioskPin = async () => {
@@ -133,27 +230,36 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
       toast.error('PIN Tidak Valid', 'PIN Keamanan Kiosk minimal harus 4 digit angka.');
       return;
     }
-    const res = await AttendanceStorage.setKioskPin(kioskPinInput);
-    if (res.success) {
-      setKioskPinInput('');
-      toast.success('PIN Kiosk Diperbarui', 'PIN Kiosk Lock Screen berhasil diperbarui dan dienkripsi.');
-      showToast?.('PIN Kiosk Lock Screen berhasil diperbarui dan dienkripsi!');
-    } else {
-      toast.error('Gagal Memperbarui PIN', res.message);
-      showToast?.(res.message);
-    }
+    await runPinLocked(async () => {
+      const res = await AttendanceStorage.setKioskPin(kioskPinInput);
+      if (res.success) {
+        setKioskPinInput('');
+        toast.success('PIN Kiosk Diperbarui', 'PIN Kiosk Lock Screen berhasil diperbarui dan dienkripsi.');
+      } else {
+        toast.error('Gagal Memperbarui PIN', res.message);
+      }
+    });
   };
 
   const handleResetKioskPinDefault = async () => {
-    const res = await AttendanceStorage.setKioskPin('1234');
-    if (res.success) {
-      setKioskPinInput('');
-      toast.info('PIN Kiosk Direset', 'PIN Kiosk dikembalikan ke default: 1234 (Terenkripsi).');
-      showToast?.('PIN Kiosk dikembalikan ke default: 1234');
-    } else {
-      toast.error('Gagal Reset PIN', res.message);
-      showToast?.(res.message);
-    }
+    const ok = await confirm({
+      title: 'Reset PIN Keamanan Kiosk',
+      message: 'Reset PIN Keamanan Kiosk ke default (1234)?',
+      description: 'Pastikan Anda segera menggantinya kembali demi keamanan layar Kiosk.',
+      confirmLabel: 'Ya, Reset PIN',
+      variant: 'danger'
+    });
+    if (!ok) return;
+
+    await runPinLocked(async () => {
+      const res = await AttendanceStorage.setKioskPin('1234');
+      if (res.success) {
+        setKioskPinInput('');
+        toast.info('PIN Kiosk Direset', 'PIN Kiosk dikembalikan ke default: 1234 (Terenkripsi).');
+      } else {
+        toast.error('Gagal Reset PIN', res.message);
+      }
+    });
   };
 
   return (
@@ -209,71 +315,196 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
         </div>
       </div>
 
-      {/* DUAL CONTROL BOX: KUNCI SCANNER MANUAL & BUKA GERBANG MANUAL */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
-        {/* 1. Kunci Scanner Manual */}
-        <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3 shadow-sm dark:shadow-none">
+      {/* UNIFIED SINGLE-SOURCE-OF-TRUTH KIOSK GATE CONTROL */}
+      <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 border-l-4 border-l-blue-600 dark:border-l-blue-500 rounded-xl p-4 sm:p-5 space-y-3.5 shadow-sm dark:shadow-none">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold uppercase tracking-wider border ${
-                scheduleForm.manualScannerLock
-                  ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
-              }`}>
-                {scheduleForm.manualScannerLock ? 'SCANNER TERKUNCI' : 'SCANNER BUKA'}
-              </span>
-              <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Kunci Operasional Scanner
+            <div className="flex items-center gap-2 flex-wrap">
+              <Radio className="w-4 h-4 text-blue-600 dark:text-blue-400 animate-pulse shrink-0" />
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                Kontrol Remote Kiosk Gerbang
               </h4>
+              {isModeClose ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30">
+                  <Lock className="w-3 h-3" /> Ditutup Remote
+                </span>
+              ) : isModeOverride ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30">
+                  <Unlock className="w-3 h-3" /> Buka Paksa
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30">
+                  Otomatis Sesuai Jadwal
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Tutup scanner dan aktifkan layar kunci malam Kiosk seketika untuk Siswa & Guru.
+              Pusat kendali tunggal untuk menutup scanner seketika, mengembalikan ke jadwal otomatis, atau membuka paksa gerbang untuk uji coba di luar jam sekolah.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleToggleManualScannerLock}
-            className={`h-9 px-3.5 rounded-lg font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer w-fit shadow-sm ${
-              scheduleForm.manualScannerLock
-                ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60'
-            }`}
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>{scheduleForm.manualScannerLock ? 'Buka Kunci Scanner' : 'Kunci Scanner Sekarang'}</span>
-          </button>
+
+          <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-lg border border-slate-200 dark:border-slate-700 gap-1 shrink-0 self-start md:self-center">
+            <button
+              type="button"
+              disabled={isTogglingMode || isModeClose}
+              onClick={() => handleSetKioskGateMode('close')}
+              className={`h-8 px-3 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+                isModeClose
+                  ? 'bg-rose-600 text-white shadow-xs cursor-default'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50'
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Tutup</span>
+            </button>
+            <button
+              type="button"
+              disabled={isTogglingMode || isModeAuto}
+              onClick={() => handleSetKioskGateMode('auto')}
+              className={`h-8 px-3 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+                isModeAuto
+                  ? 'bg-emerald-600 text-white shadow-xs cursor-default'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Otomatis</span>
+            </button>
+            <button
+              type="button"
+              disabled={isTogglingMode || isModeOverride}
+              onClick={() => handleSetKioskGateMode('override')}
+              className={`h-8 px-3 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+                isModeOverride
+                  ? 'bg-amber-600 text-white shadow-xs cursor-default'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50'
+              }`}
+            >
+              <Unlock className="w-3.5 h-3.5" />
+              <span>Buka Paksa</span>
+            </button>
+          </div>
         </div>
 
-        {/* 2. Buka Gerbang Manual (Override) */}
-        <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3 shadow-sm dark:shadow-none">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold uppercase tracking-wider border ${
-                scheduleForm.manualGateOverride
-                  ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
-              }`}>
-                {scheduleForm.manualGateOverride ? 'OVERRIDE MANUAL' : 'SESUAI JADWAL'}
-              </span>
-              <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Buka Gerbang Manual (Override)
-              </h4>
+        {/* Expandable Close Message Input (Only when Closed Remotely) */}
+        {isModeClose && (
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+              {['Hari Libur', 'Pemeliharaan', 'Acara Sekolah'].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={isTogglingMode}
+                  onClick={() => {
+                    setRemoteNote(preset);
+                    handleSetKioskGateMode('close', preset);
+                  }}
+                  className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  {preset}
+                </button>
+              ))}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Buka gerbang untuk testing RFID, audio TTS sambutan, dan cek bug di luar jam sekolah.
-            </p>
+            <div className="flex gap-2 flex-1">
+              <input
+                type="text"
+                value={remoteNote}
+                onChange={(e) => setRemoteNote(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSaveRemoteNoteOnly();
+                  }
+                }}
+                placeholder="Pesan layar tutup (opsional)..."
+                className="flex-1 h-8 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+              />
+              <button
+                type="button"
+                disabled={isTogglingMode}
+                onClick={handleSaveRemoteNoteOnly}
+                className="h-8 px-3 bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50 text-white rounded-lg text-xs font-semibold shrink-0 cursor-pointer"
+              >
+                Simpan
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={handleToggleManualGateOverride}
-            className={`h-9 px-3.5 rounded-lg font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer w-fit shadow-sm ${
-              scheduleForm.manualGateOverride
-                ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60'
-            }`}
-          >
-            <span>{scheduleForm.manualGateOverride ? 'Matikan Override' : 'Buka Gerbang Manual'}</span>
-          </button>
+        )}
+
+        {/* LIVE KIOSK HEARTBEAT & ACK STATUS */}
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Monitor className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Status Terminal Kiosk (Heartbeat &amp; ACK)
+              </span>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                onlineKioskCount > 0
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${onlineKioskCount > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+              {onlineKioskCount > 0 ? `${onlineKioskCount} Terminal Online` : 'Belum Ada Kiosk Online'}
+            </span>
+          </div>
+
+          {kioskHeartbeats.length === 0 ? (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 rounded-lg px-3 py-2">
+              Belum ada sinyal heartbeat dari PC Kiosk. Pastikan layar <code className="font-mono">/kiosk</code> sedang terbuka dan terhubung internet.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {kioskHeartbeats.slice(0, 4).map((hb) => {
+                const online = isKioskHeartbeatOnline(hb, heartbeatNowMs);
+                const acked = isKioskCommandAcknowledged(hb, remoteControlState);
+                return (
+                  <div
+                    key={hb.deviceId}
+                    className="flex flex-col gap-1.5 p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-900/50 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                        {hb.deviceLabel}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                          online
+                            ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {online ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+                        {online ? 'Online' : 'Offline'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap">
+                      <span>Terakhir aktif: {formatLastSeenRelative(hb.lastSeenAt, heartbeatNowMs)}</span>
+                      <span
+                        className={`inline-flex items-center gap-1 font-semibold ${
+                          acked
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3 h-3" />
+                        {acked ? 'Tersinkron (ACK)' : 'Menunggu ACK...'}
+                      </span>
+                    </div>
+                    {hb.localUnlockOverride && (
+                      <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded px-2 py-0.5 w-fit">
+                        <AlertTriangle className="w-3 h-3 shrink-0" />
+                        <span>Dibuka lokal via PIN di PC Kiosk</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -562,16 +793,18 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
             <button
               type="button"
               onClick={handleUpdateKioskPin}
-              className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
+              disabled={isUpdatingPin}
+              className="h-10 px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Update PIN Kiosk</span>
+              <span>{isUpdatingPin ? 'Menyimpan...' : 'Update PIN Kiosk'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleResetKioskPinDefault}
-              className="h-10 px-3.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium transition-colors cursor-pointer shadow-sm"
+              disabled={isUpdatingPin}
+              className="h-10 px-3.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium transition-colors cursor-pointer shadow-sm"
             >
               Reset Default (1234)
             </button>
@@ -581,10 +814,11 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
         <div className="flex items-center justify-between gap-4">
           <button
             type="submit"
-            className="h-10 px-5 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors cursor-pointer flex items-center gap-2"
+            disabled={isSavingSchedule}
+            className="h-10 px-5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium text-sm rounded-lg shadow-sm transition-colors cursor-pointer flex items-center gap-2"
           >
             <Save className="w-4 h-4" />
-            <span>Simpan Aturan Jam Operasional</span>
+            <span>{isSavingSchedule ? 'Menyimpan...' : 'Simpan Aturan Jam Operasional'}</span>
           </button>
         </div>
       </form>
@@ -604,11 +838,12 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
           </div>
           <button
             type="button"
-            onClick={onManualArchiveToday}
-            className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-2 shrink-0 shadow-sm"
+            onClick={() => void runArchiveLocked(onManualArchiveToday)}
+            disabled={isArchiving}
+            className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-2 shrink-0 shadow-sm"
           >
             <Database className="w-4 h-4" />
-            <span>Simpan Snapshot Hari Ini</span>
+            <span>{isArchiving ? 'Mengarsipkan...' : 'Simpan Snapshot Hari Ini'}</span>
           </button>
         </div>
       </div>

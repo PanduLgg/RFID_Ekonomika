@@ -21,11 +21,10 @@ import { PermissionKey, Role, AuthUser } from '../types';
 import { hasPermission } from '../lib/permissions';
 
 export type SidebarSectionName = 
-  | 'Utama' 
+  | 'Operasional' 
+  | 'Laporan & Matriks' 
   | 'Data Master' 
-  | 'Laporan & Rekapitulasi' 
-  | 'Aktivitas & Log' 
-  | 'Pengaturan';
+  | 'Sistem';
 
 export interface SidebarMenuItem {
   id: string;
@@ -45,19 +44,107 @@ export interface SidebarCategory {
 }
 
 export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
-  // 1. Utama
+  // 1. Operasional
   {
     id: 'overview',
     label: 'Ringkasan',
     subtitle: 'Statistik & Ringkasan Umum',
     path: '/dashboard',
     icon: Building2,
-    section: 'Utama',
+    section: 'Operasional',
     requiredPermission: 'view_overview',
     allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
   },
+  {
+    id: 'early_checkout',
+    label: 'Izin Pulang Awal',
+    subtitle: 'Form, Tiket & Akumulasi Pulang Cepat',
+    path: '/izin-pulang-awal',
+    icon: LogOut,
+    section: 'Operasional',
+    requiredPermission: 'manage_early_checkout',
+    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
+  },
+  {
+    id: 'leaderboard',
+    label: 'Urutan & Peringkat Siswa',
+    subtitle: 'Top Terpagi & Sering Terlambat',
+    path: '/peringkat-siswa',
+    icon: Trophy,
+    section: 'Operasional',
+    badge: 'Top',
+    requiredPermission: 'view_leaderboard',
+    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
+  },
+  {
+    id: 'teacher_leaderboard',
+    label: 'Kehadiran & Jam Kerja Guru',
+    subtitle: 'Riwayat Hadir & Akumulasi Jam PTK',
+    path: '/riwayat-guru',
+    icon: Award,
+    section: 'Operasional',
+    badge: 'Guru',
+    requiredPermission: 'view_teacher_leaderboard',
+    allowedRoles: ['admin', 'guru_piket']
+  },
 
-  // 2. Data Master
+  // 2. Laporan & Matriks
+  {
+    id: 'reports',
+    label: 'Rekap Siswa',
+    subtitle: 'Laporan Absensi Siswa',
+    path: '/laporan',
+    icon: FileSpreadsheet,
+    section: 'Laporan & Matriks',
+    badge: 'Excel',
+    requiredPermission: 'view_reports',
+    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
+  },
+  {
+    id: 'monthly_matrix',
+    label: 'Matriks Bulanan Siswa',
+    subtitle: 'Matriks Tanggal 1-31 Per Kelas',
+    path: '/matriks-bulanan',
+    icon: Calendar,
+    section: 'Laporan & Matriks',
+    requiredPermission: 'view_monthly_matrix',
+    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
+  },
+  {
+    id: 'late_reports',
+    label: 'Rekap Keterlambatan',
+    subtitle: 'Laporan Siswa Terlambat & Disiplin',
+    path: '/laporan/keterlambatan',
+    icon: Clock,
+    section: 'Laporan & Matriks',
+    badge: 'Disiplin',
+    requiredPermission: 'view_late_reports',
+    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
+  },
+  {
+    id: 'teacher_reports',
+    label: 'Rekap Guru',
+    subtitle: 'Laporan Absensi Guru & PTK',
+    path: '/laporan/guru',
+    icon: UserCheck,
+    section: 'Laporan & Matriks',
+    badge: 'Excel',
+    requiredPermission: 'view_teacher_reports',
+    allowedRoles: ['admin', 'guru_piket']
+  },
+  {
+    id: 'teacher_monthly_matrix',
+    label: 'Matriks Bulanan Guru',
+    subtitle: 'Matriks Tanggal 1-31 Guru & PTK',
+    path: '/matriks-guru',
+    icon: CalendarDays,
+    section: 'Laporan & Matriks',
+    badge: 'PTK',
+    requiredPermission: 'view_teacher_monthly_matrix',
+    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
+  },
+
+  // 3. Data Master
   {
     id: 'students',
     label: 'Data Siswa',
@@ -99,126 +186,14 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
     allowedRoles: ['admin']
   },
 
-  // 3. Laporan & Rekapitulasi
-  {
-    id: 'reports',
-    label: 'Rekap Siswa',
-    subtitle: 'Laporan Absensi Siswa',
-    path: '/laporan',
-    icon: FileSpreadsheet,
-    section: 'Laporan & Rekapitulasi',
-    badge: 'Excel',
-    requiredPermission: 'view_reports',
-    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
-  },
-  {
-    id: 'monthly_matrix',
-    label: 'Matriks Bulanan Siswa',
-    subtitle: 'Matriks Tanggal 1-31 Per Kelas',
-    path: '/matriks-bulanan',
-    icon: Calendar,
-    section: 'Laporan & Rekapitulasi',
-    badge: 'Baru',
-    requiredPermission: 'view_monthly_matrix',
-    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
-  },
-  {
-    id: 'late_reports',
-    label: 'Rekap Keterlambatan',
-    subtitle: 'Laporan Siswa Terlambat & Disiplin',
-    path: '/laporan/keterlambatan',
-    icon: Clock,
-    section: 'Laporan & Rekapitulasi',
-    badge: 'Disiplin',
-    requiredPermission: 'view_late_reports',
-    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
-  },
-  {
-    id: 'early_checkout',
-    label: 'Izin Pulang Awal',
-    subtitle: 'Form, Tiket & Akumulasi Pulang Cepat',
-    path: '/izin-pulang-awal',
-    icon: LogOut,
-    section: 'Laporan & Rekapitulasi',
-    requiredPermission: 'manage_early_checkout',
-    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
-  },
-  {
-    id: 'teacher_reports',
-    label: 'Rekap Guru',
-    subtitle: 'Laporan Absensi Guru & PTK',
-    path: '/laporan/guru',
-    icon: UserCheck,
-    section: 'Laporan & Rekapitulasi',
-    badge: 'Excel',
-    requiredPermission: 'view_teacher_reports',
-    allowedRoles: ['admin', 'guru_piket']
-  },
-  {
-    id: 'teacher_monthly_matrix',
-    label: 'Matriks Bulanan Guru',
-    subtitle: 'Matriks Tanggal 1-31 Guru & PTK',
-    path: '/matriks-guru',
-    icon: CalendarDays,
-    section: 'Laporan & Rekapitulasi',
-    badge: 'PTK',
-    requiredPermission: 'view_teacher_monthly_matrix',
-    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
-  },
-  {
-    id: 'backup',
-    label: 'Cloud Backup',
-    subtitle: 'Database & Restore Cloud',
-    path: '/backup',
-    icon: Database,
-    section: 'Laporan & Rekapitulasi',
-    badge: 'Cloud',
-    requiredPermission: 'manage_backup',
-    allowedRoles: ['admin']
-  },
-
-  // 4. Aktivitas & Log
-  {
-    id: 'leaderboard',
-    label: 'Urutan & Peringkat Siswa',
-    subtitle: 'Top Terpagi & Sering Terlambat',
-    path: '/peringkat-siswa',
-    icon: Trophy,
-    section: 'Aktivitas & Log',
-    badge: 'Top',
-    requiredPermission: 'view_leaderboard',
-    allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
-  },
-  {
-    id: 'teacher_leaderboard',
-    label: 'Kehadiran & Jam Kerja Guru',
-    subtitle: 'Riwayat Hadir & Akumulasi Jam PTK',
-    path: '/riwayat-guru',
-    icon: Award,
-    section: 'Aktivitas & Log',
-    badge: 'Guru',
-    requiredPermission: 'view_teacher_leaderboard',
-    allowedRoles: ['admin', 'guru_piket']
-  },
-  {
-    id: 'users',
-    label: 'Kelola Akun',
-    subtitle: 'Akun Login & Hak Akses',
-    path: '/pengguna',
-    icon: KeyRound,
-    section: 'Aktivitas & Log',
-    requiredPermission: 'manage_users',
-    allowedRoles: ['admin']
-  },
-
-  // 5. Pengaturan
+  // 4. Sistem
   {
     id: 'schedule',
     label: 'Jadwal & Kunci Kiosk',
     subtitle: 'Jam Masuk, Pulang, Toleransi & PIN',
     path: '/pengaturan',
     icon: Clock,
-    section: 'Pengaturan',
+    section: 'Sistem',
     requiredPermission: 'manage_schedule',
     allowedRoles: ['admin']
   },
@@ -228,8 +203,29 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
     subtitle: 'Running Text & Pengumuman Kiosk',
     path: '/pengumuman',
     icon: Megaphone,
-    section: 'Pengaturan',
+    section: 'Sistem',
     requiredPermission: 'manage_announcements',
+    allowedRoles: ['admin']
+  },
+  {
+    id: 'users',
+    label: 'Kelola Akun',
+    subtitle: 'Akun Login & Hak Akses',
+    path: '/pengguna',
+    icon: KeyRound,
+    section: 'Sistem',
+    requiredPermission: 'manage_users',
+    allowedRoles: ['admin']
+  },
+  {
+    id: 'backup',
+    label: 'Cloud Backup',
+    subtitle: 'Database & Restore Cloud',
+    path: '/backup',
+    icon: Database,
+    section: 'Sistem',
+    badge: 'Cloud',
+    requiredPermission: 'manage_backup',
     allowedRoles: ['admin']
   },
   {
@@ -238,7 +234,7 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
     subtitle: 'Buka Kunci Gerbang & Uji Coba Tap',
     path: '/simulator',
     icon: Radio,
-    section: 'Pengaturan',
+    section: 'Sistem',
     requiredPermission: 'test_simulator',
     allowedRoles: ['admin']
   }
@@ -251,7 +247,6 @@ export function getTabFromPath(pathname: string, defaultTab: string = 'overview'
   if (!pathname) return defaultTab;
   const clean = pathname.toLowerCase().replace(/\/+$/, '');
 
-  // Specific path / alias routing
   if (clean === '/siswa') return 'students';
   if (clean === '/guru') return 'teachers';
   if (clean === '/kelas') return 'classes';
@@ -284,7 +279,6 @@ export function getPathFromTab(tabId: string): string {
   const match = SIDEBAR_MENU_ITEMS.find(item => item.id === tabId);
   if (match) return match.path;
 
-  // Handle aliases for Guru Piket legacy tab names
   if (tabId === 'monitoring') return '/dashboard';
   if (tabId === 'leaderboard_early') return '/peringkat-siswa';
   if (tabId === 'leaderboard_late') return '/laporan/keterlambatan';
@@ -301,11 +295,10 @@ export function getFilteredMenuCategories(
   currentUser: AuthUser | { role?: string; permissions?: string[]; allowedFeatures?: string[] } | null | undefined
 ): SidebarCategory[] {
   const sections: SidebarSectionName[] = [
-    'Utama',
+    'Operasional',
+    'Laporan & Matriks',
     'Data Master',
-    'Laporan & Rekapitulasi',
-    'Aktivitas & Log',
-    'Pengaturan'
+    'Sistem'
   ];
 
   return sections
@@ -313,17 +306,14 @@ export function getFilteredMenuCategories(
       const items = SIDEBAR_MENU_ITEMS.filter(item => {
         if (item.section !== section) return false;
 
-        // Super admin / admin has access to all configured items
         if (currentUser?.role === 'admin' || currentUser?.role === 'super_admin') {
           return true;
         }
 
-        // Check required permission
         if (item.requiredPermission) {
           if (!hasPermission(currentUser, item.requiredPermission)) return false;
         }
 
-        // Check allowed roles if defined
         if (item.allowedRoles && currentUser?.role) {
           if (!item.allowedRoles.includes(currentUser.role as Role)) return false;
         }

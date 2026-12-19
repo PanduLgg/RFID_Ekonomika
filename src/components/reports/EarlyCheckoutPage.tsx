@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
+import { useActionLock, useKeyedActionLock } from '../../hooks/useActionLock';
 import { 
   Ticket, 
   LogOut, 
@@ -40,6 +41,7 @@ import {
   cancelEarlyCheckoutTicket, 
   subscribeTodayEarlyCheckoutTickets, 
   subscribeEarlyCheckoutLogs, 
+  fetchEarlyCheckoutLogsByMonth,
   getMonthlyEarlyCheckoutAccumulation
 } from '../../services/earlyCheckoutService';
 import { getLocalTodayDateString, formatToHHMMSS } from '../../lib/dateUtils';
@@ -47,6 +49,7 @@ import { StatusBadge } from '../ui/StatusBadge';
 import { TablePagination } from '../TablePagination';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 
 interface EarlyCheckoutPageProps {
   currentUser?: AuthUser | { username: string; role: string; name: string; permissions?: string[]; allowedFeatures?: string[] } | null;
@@ -114,7 +117,7 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
     });
     const unsubLogs = subscribeEarlyCheckoutLogs((logs) => {
       setAllLogs(logs);
-    });
+    }, currentMonthStr);
     const unsubSync = AttendanceStorage.subscribeToSync(() => {
       refreshMasterData();
     });
@@ -189,7 +192,9 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
   const [parentVerified, setParentVerified] = useState<boolean>(true);
   const [durationMinutes, setDurationMinutes] = useState<number>(30);
   const [isDirectEmergencyCheckout, setIsDirectEmergencyCheckout] = useState<boolean>(false);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const { isLocked: isSubmitting, runLocked: runSubmitLocked } = useActionLock();
+  const { isKeyLocked: isTicketCancelling, runKeyLocked: runCancelTicketLocked } = useKeyedActionLock();
+  const { isLocked: isExporting, runLocked: runExportLocked } = useActionLock(600);
 
   // Student Search Filter
   const filteredStudents = useMemo(() => {
@@ -242,7 +247,6 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
   // Handle Form Submission
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
 
     if (!approvedByTeacher.trim()) {
       showToast('Harap isi Nama Guru yang Mengizinkan.', 'error');
@@ -259,81 +263,89 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
       return;
     }
 
-    setIsSubmitting(true);
-    const entryTime = selectedStudentCheckin ? selectedStudentCheckin.entryTime : '-';
-    const entryStatus = selectedStudentCheckin 
-      ? (selectedStudentCheckin.isLate ? 'TERLAMBAT' : 'TEPAT_WAKTU') 
-      : 'BELUM_TAP_MASUK';
+    await runSubmitLocked(async () => {
+      const entryTime = selectedStudentCheckin ? selectedStudentCheckin.entryTime : '-';
+      const entryStatus = selectedStudentCheckin 
+        ? (selectedStudentCheckin.isLate ? 'TERLAMBAT' : 'TEPAT_WAKTU') 
+        : 'BELUM_TAP_MASUK';
 
-    try {
-      if (isDirectEmergencyCheckout) {
-        // Mode 1: Catat Pulang Langsung Tanpa Tap Kartu (Emergency/No-Card)
-        const fullReason = customNotes.trim() ? `${selectedReason} (${customNotes.trim()})` : selectedReason;
-        const res = AttendanceStorage.recordEarlyCheckout({
-          studentId: selectedStudent.id,
-          rfidUid: selectedStudent.rfidUid,
-          reason: selectedReason,
-          notes: customNotes.trim(),
-          gateLocation: 'pintu_depan' as GateLocation,
-          officerName: currentUser?.name || 'Guru Piket',
-          earlyCheckoutMethod: 'manual_piket',
-          approvedBy: approvedByTeacher.trim(),
-          approvedByTeacher: approvedByTeacher.trim(),
-          recordedByAccount: currentUser?.username || 'system',
-          pickupBy,
-          parentVerified,
-          evidenceType
-        });
+      try {
+        if (isDirectEmergencyCheckout) {
+          // Mode 1: Catat Pulang Langsung Tanpa Tap Kartu (Emergency/No-Card)
+          const res = AttendanceStorage.recordEarlyCheckout({
+            studentId: selectedStudent.id,
+            rfidUid: selectedStudent.rfidUid,
+            reason: selectedReason,
+            notes: customNotes.trim(),
+            gateLocation: 'pintu_depan' as GateLocation,
+            officerName: currentUser?.name || 'Guru Piket',
+            earlyCheckoutMethod: 'manual_piket',
+            approvedBy: approvedByTeacher.trim(),
+            approvedByTeacher: approvedByTeacher.trim(),
+            recordedByAccount: currentUser?.username || 'system',
+            pickupBy,
+            parentVerified,
+            evidenceType
+          });
 
-        if (res.success) {
-          showToast(`Berhasil mencatat izin pulang langsung untuk ${selectedStudent.name}.`, 'success');
-          handleResetForm();
+          if (res.success) {
+            showToast(`Berhasil mencatat izin pulang langsung untuk ${selectedStudent.name}.`, 'success');
+            handleResetForm();
+          } else {
+            showToast(res.message || 'Gagal memproses kepulangan langsung.', 'error');
+          }
         } else {
-          showToast(res.message || 'Gagal memproses kepulangan langsung.', 'error');
-        }
-      } else {
-        // Mode 2: Terbitkan Tiket Pre-Approval Gerbang (Kiosk Tap)
-        await createEarlyCheckoutTicket({
-          studentId: selectedStudent.id,
-          studentName: selectedStudent.name,
-          studentClass: selectedStudent.class,
-          studentRfidUid: selectedStudent.rfidUid,
-          reason: selectedReason,
-          notes: customNotes.trim(),
-          issuedBy: currentUser?.name || 'Guru Piket',
-          issuedByRole: currentUser?.role || 'guru_piket',
-          approvedByTeacher: approvedByTeacher.trim(),
-          recordedByAccount: currentUser?.username || 'system',
-          pickupBy,
-          parentVerified,
-          evidenceType,
-          entryTime,
-          entryStatus,
-          durationMinutes
-        });
+          // Mode 2: Terbitkan Tiket Pre-Approval Gerbang (Kiosk Tap)
+          await createEarlyCheckoutTicket({
+            studentId: selectedStudent.id,
+            studentName: selectedStudent.name,
+            studentClass: selectedStudent.class,
+            studentRfidUid: selectedStudent.rfidUid,
+            reason: selectedReason,
+            notes: customNotes.trim(),
+            issuedBy: currentUser?.name || 'Guru Piket',
+            issuedByRole: currentUser?.role || 'guru_piket',
+            approvedByTeacher: approvedByTeacher.trim(),
+            recordedByAccount: currentUser?.username || 'system',
+            pickupBy,
+            parentVerified,
+            evidenceType,
+            entryTime,
+            entryStatus,
+            durationMinutes
+          });
 
-        showToast(`Tiket izin gerbang berhasil diterbitkan untuk ${selectedStudent.name}. Siswa cukup tap kartu di Kiosk gerbang.`, 'success');
-        handleResetForm();
+          showToast(`Tiket izin gerbang berhasil diterbitkan untuk ${selectedStudent.name}. Siswa cukup tap kartu di Kiosk gerbang.`, 'success');
+          handleResetForm();
+        }
+      } catch (err) {
+        console.error('Error submitting early checkout:', err);
+        showToast('Terjadi kesalahan saat memproses permohonan izin pulang.', 'error');
       }
-    } catch (err) {
-      console.error('Error submitting early checkout:', err);
-      showToast('Terjadi kesalahan saat memproses permohonan izin pulang.', 'error');
-    } finally {
-      setIsSubmitting(false);
-    }
+    });
   };
 
   // Handle Cancel Ticket
+  const { confirm } = useConfirm();
   const handleCancelTicket = async (ticketId: string, studentName: string) => {
-    if (!confirm(`Batalkan tiket izin pulang gerbang untuk siswa "${studentName}"?`)) return;
-    try {
-      const ok = await cancelEarlyCheckoutTicket(ticketId);
-      if (ok) {
-        showToast(`Tiket untuk "${studentName}" berhasil dibatalkan.`, 'info');
+    const confirmed = await confirm({
+      title: 'Batalkan Tiket Izin Pulang',
+      message: `Batalkan tiket izin pulang gerbang untuk siswa "${studentName}"?`,
+      confirmLabel: 'Ya, Batalkan Tiket',
+      variant: 'warning'
+    });
+    if (!confirmed) return;
+
+    await runCancelTicketLocked(ticketId, async () => {
+      try {
+        const ok = await cancelEarlyCheckoutTicket(ticketId);
+        if (ok) {
+          showToast(`Tiket untuk "${studentName}" berhasil dibatalkan.`, 'info');
+        }
+      } catch (err) {
+        showToast('Gagal membatalkan tiket.', 'error');
       }
-    } catch (err) {
-      showToast('Gagal membatalkan tiket.', 'error');
-    }
+    });
   };
 
 
@@ -453,6 +465,33 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
   const [monthlySearchQuery, setMonthlySearchQuery] = useState<string>('');
   const [monthlyPage, setMonthlyPage] = useState<number>(1);
   const [monthlyPageSize, setMonthlyPageSize] = useState<number>(15);
+
+  // Muat log bulan historis secara on-demand saat pengguna memilih bulan/tanggal di luar bulan berjalan
+  useEffect(() => {
+    const monthsToLoad = new Set<string>();
+    if (monthlyFilterMonth && monthlyFilterMonth !== currentMonthStr) {
+      monthsToLoad.add(monthlyFilterMonth.slice(0, 7));
+    }
+    const dailyMonth = dailyFilterDate ? dailyFilterDate.slice(0, 7) : '';
+    if (dailyMonth && dailyMonth !== currentMonthStr) {
+      monthsToLoad.add(dailyMonth);
+    }
+    if (monthsToLoad.size === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      for (const m of monthsToLoad) {
+        const mergedLogs = await fetchEarlyCheckoutLogsByMonth(m);
+        if (!cancelled) {
+          setAllLogs(mergedLogs);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [monthlyFilterMonth, dailyFilterDate, currentMonthStr]);
 
   // Tab 3 Sort State
   type EarlyMonthlySortKey = 'date' | 'time' | 'student' | 'class' | 'entryTime' | 'teacher' | 'method';
@@ -1220,10 +1259,11 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
                           <button
                             type="button"
                             onClick={() => handleCancelTicket(ticket.id, ticket.studentName)}
-                            className="h-7 px-2 text-[11px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 rounded-lg border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer shrink-0"
+                            disabled={isTicketCancelling(ticket.id)}
+                            className="h-7 px-2 text-[11px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer shrink-0"
                             title="Batalkan tiket ini"
                           >
-                            Batalkan
+                            {isTicketCancelling(ticket.id) ? 'Membatalkan...' : 'Batalkan'}
                           </button>
                         </div>
 
@@ -1558,12 +1598,13 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
 
             <button
               type="button"
-              onClick={handleExportMonthlyExcel}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
+              onClick={() => void runExportLocked(handleExportMonthlyExcel)}
+              disabled={isExporting}
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
               title="Unduh rekap bulanan dalam format Excel (.xlsx)"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Ekspor Excel (.xlsx)</span>
+              <span>{isExporting ? 'Menyiapkan...' : 'Ekspor Excel (.xlsx)'}</span>
             </button>
           </div>
 
@@ -1715,12 +1756,13 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
 
             <button
               type="button"
-              onClick={handleExportAccumulationExcel}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
+              onClick={() => void runExportLocked(handleExportAccumulationExcel)}
+              disabled={isExporting}
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
               title="Unduh akumulasi siswa pulang awal dalam format Excel (.xlsx)"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Ekspor Akumulasi (.xlsx)</span>
+              <span>{isExporting ? 'Menyiapkan...' : 'Ekspor Akumulasi (.xlsx)'}</span>
             </button>
           </div>
 

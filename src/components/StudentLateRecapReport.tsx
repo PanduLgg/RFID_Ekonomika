@@ -18,6 +18,7 @@ import {
 import { Student, AttendanceRecord, SchoolSchedule } from '../types';
 import { TablePagination } from './TablePagination';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
+import { useActionLock } from '../hooks/useActionLock';
 import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
 import { executePrintHtml } from '../lib/exportUtils';
 import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
@@ -476,6 +477,9 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
     executePrintHtml(html, `Surat Informasi Keterlambatan - ${summary.student.name}`);
   };
 
+  const { isLocked: isExporting, runLocked: runExportLocked } = useActionLock(600);
+  const { isLocked: isPrinting, runLocked: runPrintLocked } = useActionLock(800);
+
   return (
     <div className="space-y-5 w-full max-w-full overflow-x-hidden">
 
@@ -504,12 +508,13 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleExportCSV}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
+            onClick={() => void runExportLocked(handleExportCSV)}
+            disabled={isExporting}
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
             title="Download Rekap Keterlambatan dalam Format CSV"
           >
             <Download className="w-4 h-4" />
-            <span>Ekspor CSV</span>
+            <span>{isExporting ? 'Menyiapkan...' : 'Ekspor CSV'}</span>
           </button>
         </div>
       </div>
@@ -976,11 +981,12 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
             <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
               <button
                 type="button"
-                onClick={() => handlePrintStudentNotice(selectedStudent)}
-                className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors cursor-pointer"
+                onClick={() => void runPrintLocked(() => handlePrintStudentNotice(selectedStudent))}
+                disabled={isPrinting}
+                className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Printer className="w-4 h-4 text-slate-400" />
-                <span>Cetak Lembar Peringatan</span>
+                <span>{isPrinting ? 'Menyiapkan...' : 'Cetak Lembar Peringatan'}</span>
               </button>
 
               <button

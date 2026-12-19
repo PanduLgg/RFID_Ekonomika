@@ -10,6 +10,8 @@ import {
   Upload
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
+import { useActionLock } from '../../hooks/useActionLock';
 
 export interface CloudBackupTabProps {
   students: Student[];
@@ -33,13 +35,17 @@ export const CloudBackupTab: React.FC<CloudBackupTabProps> = ({
   showToast
 }) => {
   const { toast } = useToast();
-  const [isRestoring, setIsRestoring] = useState<boolean>(false);
+  const { confirm } = useConfirm();
+  const { isLocked: isRestoring, runLocked: runRestoreLocked } = useActionLock();
+  const { isLocked: isDownloading, runLocked: runDownloadLocked } = useActionLock(600);
+  const { isLocked: isRefreshing, runLocked: runRefreshLocked } = useActionLock(500);
   const [restorePreview, setRestorePreview] = useState<any | null>(null);
 
   const handleDownloadBackup = () => {
-    AttendanceStorage.downloadBackupFile();
-    toast.success('Cadangan Diunduh', 'Berkas cadangan database berhasil diunduh.');
-    showToast?.('Berkas cadangan database berhasil diunduh!');
+    void runDownloadLocked(() => {
+      AttendanceStorage.downloadBackupFile();
+      toast.success('Cadangan Diunduh', 'Berkas cadangan database berhasil diunduh.');
+    });
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -51,12 +57,12 @@ export const CloudBackupTab: React.FC<CloudBackupTabProps> = ({
       try {
         const parsed = JSON.parse(loadEvt.target?.result as string);
         if (!parsed || !parsed.data || !Array.isArray(parsed.data.students)) {
-          alert('Format file cadangan tidak valid!');
+          toast.error('File Tidak Valid', 'Format file cadangan tidak valid!');
           return;
         }
         setRestorePreview(parsed);
       } catch (err) {
-        alert('Gagal membaca file JSON: Format rusak!');
+        toast.error('File JSON Rusak', 'Gagal membaca file JSON: Format rusak!');
       }
     };
     reader.readAsText(file);
@@ -65,26 +71,30 @@ export const CloudBackupTab: React.FC<CloudBackupTabProps> = ({
   const handleConfirmRestore = async () => {
     if (!restorePreview) return;
     const studentCount = restorePreview.data?.students?.length || 0;
-    if (
-      !confirm(
-        `Konfirmasi: Pulihkan database sekarang? Seluruh data (${studentCount} siswa) akan dimuat ke Cloud Firestore.`
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Pulihkan Database Cadangan',
+      message: `Pulihkan database sekarang? Seluruh data (${studentCount} siswa) akan dimuat ke Cloud Firestore.`,
+      description: 'Data yang ada saat ini akan ditimpa dengan isi berkas cadangan yang dipilih.',
+      confirmLabel: 'Ya, Pulihkan Database',
+      variant: 'warning'
+    });
+    if (!ok) return;
 
-    setIsRestoring(true);
-    const res = await AttendanceStorage.restoreBackupData(restorePreview);
-    setIsRestoring(false);
-
-    if (res.success) {
-      setRestorePreview(null);
-      onRefreshData();
-      toast.success('Pemulihan Berhasil', res.message);
-      showToast?.(res.message);
-    } else {
-      toast.error('Gagal Memulihkan Cadangan', res.message);
-    }
+    await runRestoreLocked(async () => {
+      try {
+        const res = await AttendanceStorage.restoreBackupData(restorePreview);
+        if (res.success) {
+          setRestorePreview(null);
+          onRefreshData();
+          toast.success('Pemulihan Berhasil', res.message);
+        } else {
+          toast.error('Gagal Memulihkan Cadangan', res.message);
+        }
+      } catch (err) {
+        console.error('Restore backup error:', err);
+        toast.error('Gagal Memulihkan Cadangan', 'Terjadi kesalahan saat memulihkan data.');
+      }
+    });
   };
 
   return (
@@ -128,10 +138,11 @@ export const CloudBackupTab: React.FC<CloudBackupTabProps> = ({
 
           <button
             type="button"
-            onClick={onRefreshData}
-            className="h-10 px-3.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 flex items-center gap-2 cursor-pointer transition-colors shadow-sm"
+            onClick={() => void runRefreshLocked(onRefreshData)}
+            disabled={isRefreshing || isRestoring}
+            className="h-10 px-3.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 flex items-center gap-2 cursor-pointer transition-colors shadow-sm"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+            <RefreshCw className={`w-3.5 h-3.5 text-slate-600 dark:text-slate-300 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span>Sinkronisasi Ulang</span>
           </button>
         </div>
@@ -234,11 +245,13 @@ export const CloudBackupTab: React.FC<CloudBackupTabProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={handleDownloadBackup}
-            className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer w-full"
+            disabled={isDownloading || isRestoring}
+            className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-xs font-medium flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer w-full"
           >
             <Download className="w-4 h-4" />
-            <span>Unduh File Cadangan Database (.JSON)</span>
+            <span>{isDownloading ? 'Menyiapkan File...' : 'Unduh File Cadangan Database (.JSON)'}</span>
           </button>
         </div>
 
@@ -260,12 +273,13 @@ export const CloudBackupTab: React.FC<CloudBackupTabProps> = ({
             </p>
 
             {/* Upload File Input */}
-            <div className="p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500/60 text-center space-y-2 transition-colors">
+            <div className={`p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500/60 text-center space-y-2 transition-colors ${isRestoring ? 'opacity-50 pointer-events-none' : ''}`}>
               <input
                 type="file"
                 id="restore-file-input"
                 accept=".json,application/json"
                 className="hidden"
+                disabled={isRestoring}
                 onChange={handleFileChange}
               />
               <label htmlFor="restore-file-input" className="flex flex-col items-center justify-center cursor-pointer py-1">
@@ -281,8 +295,10 @@ export const CloudBackupTab: React.FC<CloudBackupTabProps> = ({
                 <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-300">
                   <span className="font-bold uppercase text-[10px]">Ringkasan File Cadangan:</span>
                   <button
+                    type="button"
+                    disabled={isRestoring}
                     onClick={() => setRestorePreview(null)}
-                    className="text-[10px] text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+                    className="text-[10px] text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                   >
                     Batal
                   </button>
@@ -307,15 +323,17 @@ export const CloudBackupTab: React.FC<CloudBackupTabProps> = ({
 
           {restorePreview ? (
             <button
+              type="button"
               disabled={isRestoring}
               onClick={handleConfirmRestore}
-              className="h-10 w-full bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="h-10 w-full bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium text-xs rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${isRestoring ? 'animate-spin' : ''}`} />
               <span>{isRestoring ? 'Memulihkan Data ke Cloud...' : 'Konfirmasi & Pulihkan Database'}</span>
             </button>
           ) : (
             <button
+              type="button"
               disabled
               className="h-10 w-full bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-medium text-xs rounded-lg flex items-center justify-center gap-2 cursor-not-allowed"
             >

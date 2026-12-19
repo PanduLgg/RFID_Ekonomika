@@ -15,6 +15,8 @@ import { AttendanceStorage } from '../lib/storage';
 import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
 import { executePrintHtml } from '../lib/exportUtils';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
+import { useActionLock } from '../hooks/useActionLock';
 
 interface LateFollowUpModalProps {
   isOpen: boolean;
@@ -93,12 +95,15 @@ export const LateFollowUpModal: React.FC<LateFollowUpModalProps> = ({
   onSaved
 }) => {
   const { toast } = useToast();
+  const { confirm } = useConfirm();
   const [status, setStatus] = useState<LateFollowUpStatus>('PANGGILAN_ORTU_BK');
   const [actionDate, setActionDate] = useState<string>(formatLocalYYYYMMDD());
   const [officerName, setOfficerName] = useState<string>(currentOfficerName);
   const [letterNumber, setLetterNumber] = useState<string>('');
   const [customNotes, setCustomNotes] = useState<string>('');
-  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const { isLocked: isSaving, runLocked: runSaveLocked } = useActionLock(400);
+  const { isLocked: isDeleting, runLocked: runDeleteLocked } = useActionLock(400);
+  const { isLocked: isPrinting, runLocked: runPrintLocked } = useActionLock(800);
 
   useEffect(() => {
     if (item) {
@@ -129,35 +134,43 @@ export const LateFollowUpModal: React.FC<LateFollowUpModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSaving(true);
+    void runSaveLocked(() => {
+      const followUpAction: LateFollowUpAction = {
+        id: item.followUp?.id || `fu-${item.studentId}-${Date.now()}`,
+        studentId: item.studentId,
+        studentName: item.studentName,
+        studentClass: item.studentClass,
+        status,
+        actionDate,
+        officerName: officerName.trim() || 'Petugas BK / Kesiswaan',
+        letterNumber: letterNumber.trim() || undefined,
+        customNotes: customNotes.trim() || undefined,
+        updatedAt: new Date().toISOString()
+      };
 
-    const followUpAction: LateFollowUpAction = {
-      id: item.followUp?.id || `fu-${item.studentId}-${Date.now()}`,
-      studentId: item.studentId,
-      studentName: item.studentName,
-      studentClass: item.studentClass,
-      status,
-      actionDate,
-      officerName: officerName.trim() || 'Petugas BK / Kesiswaan',
-      letterNumber: letterNumber.trim() || undefined,
-      customNotes: customNotes.trim() || undefined,
-      updatedAt: new Date().toISOString()
-    };
-
-    AttendanceStorage.setLateFollowUp(followUpAction);
-    setIsSaving(false);
-    toast.success('Tindak Lanjut Disimpan', `Status tindak lanjut ${item.studentName} berhasil diperbarui.`);
-    onSaved();
-    onClose();
+      AttendanceStorage.setLateFollowUp(followUpAction);
+      toast.success('Tindak Lanjut Disimpan', `Status tindak lanjut ${item.studentName} berhasil diperbarui.`);
+      onSaved();
+      onClose();
+    });
   };
 
-  const handleDelete = () => {
-    if (confirm(`Hapus catatan tindak lanjut untuk ${item.studentName}? Status akan kembali "Belum Ditindak".`)) {
+  const handleDelete = async () => {
+    const confirmed = await confirm({
+      title: 'Hapus Catatan Tindak Lanjut',
+      message: `Hapus catatan tindak lanjut untuk ${item.studentName}?`,
+      description: 'Status tindak lanjut siswa akan kembali menjadi "Belum Ditindak".',
+      confirmLabel: 'Ya, Hapus',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
+
+    void runDeleteLocked(() => {
       AttendanceStorage.deleteLateFollowUp(item.studentId);
       toast.info('Tindak Lanjut Dihapus', `Catatan tindak lanjut untuk ${item.studentName} berhasil dihapus.`);
       onSaved();
       onClose();
-    }
+    });
   };
 
   const handlePrintOfficialLetter = () => {
@@ -465,17 +478,19 @@ export const LateFollowUpModal: React.FC<LateFollowUpModalProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={handlePrintOfficialLetter}
-                  className="h-10 px-3.5 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-colors cursor-pointer"
+                  onClick={() => void runPrintLocked(handlePrintOfficialLetter)}
+                  disabled={isPrinting}
+                  className="h-10 px-3.5 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Printer className="w-4 h-4 text-slate-500" />
-                  <span>Cetak Berita Acara</span>
+                  <span>{isPrinting ? 'Menyiapkan...' : 'Cetak Berita Acara'}</span>
                 </button>
                 {item.followUp && (
                   <button
                     type="button"
                     onClick={handleDelete}
-                    className="h-10 px-3 rounded-lg text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 flex items-center gap-1 transition-colors cursor-pointer"
+                    disabled={isDeleting || isSaving}
+                    className="h-10 px-3 rounded-lg text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-50 disabled:cursor-not-allowed border border-rose-200 dark:border-rose-900/40 flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                     <span>Reset</span>

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Student, Teacher } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import { soundEngine } from '../../lib/audio';
+import { checkStudentDuplicate, checkTeacherDuplicate, normalizeCode } from '../../lib/duplicateValidator';
 import { 
   CreditCard, 
   Wifi, 
@@ -20,6 +21,8 @@ import {
 } from 'lucide-react';
 import { UserAvatar } from '../UserAvatar';
 import { BaseModal } from '../ui/BaseModal';
+import { useActionLock } from '../../hooks/useActionLock';
+import { useToast } from '../../context/ToastContext';
 
 export interface MifareScannerModalProps {
   isOpen: boolean;
@@ -36,6 +39,7 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
   initialTab = 'scanner',
   onOpenBulkImport
 }) => {
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<'scanner' | 'guide'>('scanner');
 
   // Scanner state
@@ -145,101 +149,138 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
     }
   };
 
+  const { isLocked: isSubmittingMifare, runLocked: runMifareLocked } = useActionLock(400);
+
   // Pair scanned card to an existing student
   const handleAssignToExistingStudent = () => {
     if (!selectedStudentForAssign || !scannedUid) return;
+    const cleanUid = normalizeCode(scannedUid);
+    const takenCheck = AttendanceStorage.isRfidUidTaken(cleanUid, 'student', selectedStudentForAssign.id);
+    if (takenCheck.taken) {
+      toast.error('UID Kartu Sudah Terdaftar', takenCheck.reason || `UID Kartu [${cleanUid}] sudah terdaftar.`);
+      return;
+    }
 
-    const updated: Student = {
-      ...selectedStudentForAssign,
-      rfidUid: scannedUid
-    };
+    void runMifareLocked(() => {
+      const updated: Student = {
+        ...selectedStudentForAssign,
+        rfidUid: cleanUid
+      };
 
-    AttendanceStorage.updateStudent(updated);
-    soundEngine.playSuccess();
-    
-    setMatchedStudent(updated);
-    setMatchedTeacher(null);
-    setScanStatus('recognized');
-    setAssignTargetType(null);
-    onStudentUpdated();
+      AttendanceStorage.updateStudent(updated);
+      soundEngine.playSuccess();
+      
+      setMatchedStudent(updated);
+      setMatchedTeacher(null);
+      setScanStatus('recognized');
+      setAssignTargetType(null);
+      onStudentUpdated();
+    });
   };
 
   // Pair scanned card to an existing teacher
   const handleAssignToExistingTeacher = () => {
     if (!selectedTeacherForAssign || !scannedUid) return;
+    const cleanUid = normalizeCode(scannedUid);
+    const takenCheck = AttendanceStorage.isRfidUidTaken(cleanUid, 'teacher', selectedTeacherForAssign.id);
+    if (takenCheck.taken) {
+      toast.error('UID Kartu Sudah Terdaftar', takenCheck.reason || `UID Kartu [${cleanUid}] sudah terdaftar.`);
+      return;
+    }
 
-    const updated: Teacher = {
-      ...selectedTeacherForAssign,
-      rfidUid: scannedUid
-    };
+    void runMifareLocked(() => {
+      const updated: Teacher = {
+        ...selectedTeacherForAssign,
+        rfidUid: cleanUid
+      };
 
-    AttendanceStorage.updateTeacher(updated);
-    soundEngine.playSuccess();
+      AttendanceStorage.updateTeacher(updated);
+      soundEngine.playSuccess();
 
-    setMatchedTeacher(updated);
-    setMatchedStudent(null);
-    setScanStatus('recognized');
-    setAssignTargetType(null);
-    onStudentUpdated();
+      setMatchedTeacher(updated);
+      setMatchedStudent(null);
+      setScanStatus('recognized');
+      setAssignTargetType(null);
+      onStudentUpdated();
+    });
   };
 
   // Create new student with scanned card
   const handleCreateNewStudentWithCard = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStudentForm.name || !scannedUid) {
-      alert('Nama siswa wajib diisi!');
+      toast.warning('Data Belum Lengkap', 'Nama siswa wajib diisi!');
       return;
     }
 
-    const cleanName = (newStudentForm.name || '').trim();
-    const cleanClass = (newStudentForm.class || availableClasses[0] || 'Kelas Umum').trim();
-    const cleanNisn = (newStudentForm.nisn || `00${Math.floor(10000000 + Math.random() * 90000000)}`).trim();
+    void runMifareLocked(() => {
+      const cleanName = (newStudentForm.name || '').trim();
+      const cleanClass = (newStudentForm.class || availableClasses[0] || 'Kelas Umum').trim();
+      const cleanNisn = normalizeCode(newStudentForm.nisn || `00${Math.floor(10000000 + Math.random() * 90000000)}`);
+      const cleanUid = normalizeCode(scannedUid);
 
-    const newStudent: Student = {
-      id: `std-${Date.now()}`,
-      name: cleanName,
-      nisn: cleanNisn,
-      class: cleanClass,
-      rfidUid: scannedUid.trim(),
-      gender: newStudentForm.gender
-    };
+      const newStudent: Student = {
+        id: `std-${Date.now()}`,
+        name: cleanName,
+        nisn: cleanNisn,
+        class: cleanClass,
+        rfidUid: cleanUid,
+        gender: newStudentForm.gender
+      };
 
-    AttendanceStorage.addStudent(newStudent);
-    soundEngine.playSuccess();
+      const dupCheck = checkStudentDuplicate(newStudent, AttendanceStorage.getStudents(), AttendanceStorage.getTeachers());
+      if (dupCheck.blocked) {
+        toast.error('Data Siswa Duplikat', dupCheck.blockingMessage || 'Data siswa memiliki kode unik (NISN/RFID) duplikat!');
+        return;
+      }
 
-    setMatchedStudent(newStudent);
-    setMatchedTeacher(null);
-    setScanStatus('recognized');
-    setCreateTargetType(null);
-    onStudentUpdated();
+      AttendanceStorage.addStudent(newStudent);
+      soundEngine.playSuccess();
+
+      setMatchedStudent(newStudent);
+      setMatchedTeacher(null);
+      setScanStatus('recognized');
+      setCreateTargetType(null);
+      onStudentUpdated();
+    });
   };
 
   // Create new teacher with scanned card
   const handleCreateNewTeacherWithCard = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTeacherForm.name || !scannedUid) {
-      alert('Nama guru / pegawai wajib diisi!');
+      toast.warning('Data Belum Lengkap', 'Nama guru / pegawai wajib diisi!');
       return;
     }
 
-    const newTeacher: Teacher = {
-      id: `tch-${Date.now()}`,
-      name: newTeacherForm.name,
-      nip: newTeacherForm.nip || `19${Math.floor(1000000000000000 + Math.random() * 9000000000000000)}`,
-      position: newTeacherForm.position || 'Guru Mata Pelajaran',
-      rfidUid: scannedUid,
-      gender: newTeacherForm.gender,
-      phone: newTeacherForm.phone || ''
-    };
+    void runMifareLocked(() => {
+      const cleanUid = normalizeCode(scannedUid);
+      const cleanNip = normalizeCode(newTeacherForm.nip || `19${Math.floor(1000000000000000 + Math.random() * 9000000000000000)}`);
+      const newTeacher: Teacher = {
+        id: `tch-${Date.now()}`,
+        name: newTeacherForm.name.trim(),
+        nip: cleanNip,
+        position: (newTeacherForm.position || 'Guru Mata Pelajaran').trim(),
+        rfidUid: cleanUid,
+        gender: newTeacherForm.gender,
+        phone: newTeacherForm.phone || ''
+      };
 
-    AttendanceStorage.addTeacher(newTeacher);
-    soundEngine.playSuccess();
+      const dupCheck = checkTeacherDuplicate(newTeacher, AttendanceStorage.getTeachers(), AttendanceStorage.getStudents());
+      if (dupCheck.blocked) {
+        toast.error('Data Guru Duplikat', dupCheck.blockingMessage || 'Data guru memiliki kode unik (NIP/RFID) duplikat!');
+        return;
+      }
 
-    setMatchedTeacher(newTeacher);
-    setMatchedStudent(null);
-    setScanStatus('recognized');
-    setCreateTargetType(null);
-    onStudentUpdated();
+      AttendanceStorage.addTeacher(newTeacher);
+      soundEngine.playSuccess();
+
+      setMatchedTeacher(newTeacher);
+      setMatchedStudent(null);
+      setScanStatus('recognized');
+      setCreateTargetType(null);
+      onStudentUpdated();
+    });
   };
 
   // Filter students for quick assignment dropdown
@@ -728,7 +769,15 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
                 {/* SUB-FORM 3: CREATE NEW STUDENT */}
                 {createTargetType === 'student' && (
-                  <form onSubmit={handleCreateNewStudentWithCard} className="bg-white dark:bg-[#151F32] p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+                  <form
+                    onSubmit={handleCreateNewStudentWithCard}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === 'NumpadEnter') && (e.target as HTMLElement)?.tagName === 'INPUT') {
+                        e.preventDefault();
+                      }
+                    }}
+                    className="bg-white dark:bg-[#151F32] p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3"
+                  >
                     <div className="flex items-center justify-between">
                       <h5 className="text-xs font-bold text-slate-900 dark:text-white">Pendaftaran Siswa Baru dengan RFID [{scannedUid}]:</h5>
                       <button
@@ -799,7 +848,15 @@ export const MifareScannerModal: React.FC<MifareScannerModalProps> = ({
 
                 {/* SUB-FORM 4: CREATE NEW TEACHER */}
                 {createTargetType === 'teacher' && (
-                  <form onSubmit={handleCreateNewTeacherWithCard} className="bg-white dark:bg-[#151F32] p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+                  <form
+                    onSubmit={handleCreateNewTeacherWithCard}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === 'NumpadEnter') && (e.target as HTMLElement)?.tagName === 'INPUT') {
+                        e.preventDefault();
+                      }
+                    }}
+                    className="bg-white dark:bg-[#151F32] p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3"
+                  >
                     <div className="flex items-center justify-between">
                       <h5 className="text-xs font-bold text-slate-900 dark:text-white">Pendaftaran Guru / PTK Baru dengan RFID [{scannedUid}]:</h5>
                       <button

@@ -13,6 +13,10 @@ import { CalendarCheck2, Database, X, ArrowRight, ShieldCheck, WifiOff } from 'l
 import { getTabFromPath, getPathFromTab } from './config/sidebarMenu';
 import { ToastProvider, useToast } from './context/ToastContext';
 import { ToastContainer } from './components/ui/ToastContainer';
+import { ConfirmProvider } from './context/ConfirmContext';
+import { ConfirmDialog } from './components/ui/ConfirmDialog';
+import { useActionLock } from './hooks/useActionLock';
+import { hasOpenOverlays } from './lib/overlayStack';
 
 // Lazy-loaded components to eliminate HTTP 429 and isolate Kiosk initial load
 const Navbar = React.lazy(() => import('./components/Navbar').then(m => ({ default: m.Navbar })));
@@ -20,7 +24,6 @@ const GuruPiketDashboard = React.lazy(() => import('./components/GuruPiketDashbo
 const AdminDashboard = React.lazy(() => import('./components/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const ManualCheckinModal = React.lazy(() => import('./components/ManualCheckinModal').then(m => ({ default: m.ManualCheckinModal })));
 const CardPairingModal = React.lazy(() => import('./components/CardPairingModal').then(m => ({ default: m.CardPairingModal })));
-const LoginModal = React.lazy(() => import('./components/LoginModal').then(m => ({ default: m.LoginModal })));
 const LoginPage = React.lazy(() => import('./components/LoginPage').then(m => ({ default: m.LoginPage })));
 const DayRolloverModal = React.lazy(() => import('./components/DayRolloverModal').then(m => ({ default: m.DayRolloverModal })));
 const OfflineSyncModal = React.lazy(() => import('./components/modals/OfflineSyncManager').then(m => ({ default: m.OfflineSyncModal })));
@@ -35,8 +38,18 @@ function LoadingFallback() {
   );
 }
 
+function startPublicKioskOrParentSync() {
+  if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+    AttendanceStorage.initMobileParentSync();
+  } else {
+    AttendanceStorage.initPublicKioskSync();
+  }
+}
+
 function AppInner() {
   const navigate = useNavigate();
+  const navigateRef = React.useRef(navigate);
+  navigateRef.current = navigate;
   const location = useLocation();
   const { toast } = useToast();
 
@@ -55,8 +68,14 @@ function AppInner() {
   const [isMuted, setIsMuted] = useState<boolean>(false);
 
   const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
+  const isIntentionalLogoutRef = React.useRef<boolean>(false);
 
   const enforceActiveSession = React.useCallback(() => {
+    // Ignore session-displacement checks while an intentional user logout is in progress
+    if (isIntentionalLogoutRef.current) {
+      return;
+    }
+
     if (currentUserRef.current?.role === 'kiosk') {
       return;
     }
@@ -70,10 +89,17 @@ function AppInner() {
         localStorage.removeItem('rfid_app_current_user_id_v1');
         localStorage.removeItem('rfid_current_session_id');
         localStorage.removeItem('rfid_current_user_id');
+        signOut(auth).catch(() => {});
         setCurrentUser(null);
         setCurrentRole('kiosk');
-        if (window.location.pathname !== '/login') {
-          navigate('/login', { replace: true });
+        if (window.location.pathname === '/kiosk' || window.location.pathname === '/') {
+          AttendanceStorage.stopCloudSync();
+          startPublicKioskOrParentSync();
+        } else {
+          AttendanceStorage.stopCloudSync();
+          if (window.location.pathname !== '/login') {
+            navigateRef.current('/login', { replace: true });
+          }
         }
       }
       return;
@@ -81,23 +107,41 @@ function AppInner() {
 
     const validation = AttendanceStorage.validateActiveSession(uid, sid);
     if (!validation.isValid) {
+      const hadActiveUser = Boolean(currentUserRef.current);
       localStorage.removeItem('rfid_app_current_session_id_v1');
       localStorage.removeItem('rfid_app_current_user_id_v1');
       localStorage.removeItem('rfid_current_session_id');
       localStorage.removeItem('rfid_current_user_id');
+      signOut(auth).catch(() => {});
       setCurrentUser(null);
       setCurrentRole('kiosk');
-      toast.warning('Sesi Berakhir', validation.reason || 'Sesi login Anda telah berakhir.');
-      if (window.location.pathname !== '/login') {
-        navigate('/login', { replace: true });
+      if (hadActiveUser) {
+        if (validation.isDeactivated) {
+          toast.error('Akun Dinonaktifkan', validation.reason || 'Akun telah dihapus atau dinonaktifkan oleh Administrator.');
+        } else if (validation.isExpired) {
+          toast.info('Sesi Kedaluwarsa', validation.reason || 'Batas durasi sesi 1 jam telah berakhir. Silakan masuk kembali.');
+        } else if (validation.isDisplaced) {
+          toast.warning('Sesi Diputus', validation.reason || 'Sesi Anda telah berakhir karena akun ini login di perangkat baru atau diputus oleh Admin.');
+        } else {
+          toast.warning('Sesi Berakhir', validation.reason || 'Sesi login Anda telah berakhir.');
+        }
+      }
+      if (window.location.pathname === '/kiosk' || window.location.pathname === '/') {
+        AttendanceStorage.stopCloudSync();
+        startPublicKioskOrParentSync();
+      } else {
+        AttendanceStorage.stopCloudSync();
+        if (window.location.pathname !== '/login') {
+          navigateRef.current('/login', { replace: true });
+        }
       }
     }
-  }, [navigate, toast]);
+  }, [toast]);
 
   const enforceActiveSessionRef = React.useRef(enforceActiveSession);
   enforceActiveSessionRef.current = enforceActiveSession;
 
-  // Firebase Authentication Lifecycle Listener
+  // Firebase Authentication Lifecycle Listener (mounted once; never re-subscribes on route change)
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
@@ -108,10 +152,19 @@ function AppInner() {
         localStorage.removeItem('rfid_current_user_id');
         setCurrentUser(null);
         setCurrentRole('kiosk');
-        setIsAuthReady(true);
-        if (window.location.pathname !== '/login') {
-          navigate('/login', { replace: true });
+
+        const pathname = window.location.pathname;
+        if (pathname === '/' || pathname === '/kiosk') {
+          // Public Kiosk (Desktop) vs Lightweight Mobile Parent Portal (Mobile < 1024px)
+          startPublicKioskOrParentSync();
+          if (pathname === '/') {
+            navigateRef.current('/kiosk', { replace: true });
+          }
+        } else if (pathname !== '/login') {
+          // Protected staff routes require login
+          navigateRef.current('/login', { replace: true });
         }
+        setIsAuthReady(true);
         return;
       }
 
@@ -146,6 +199,40 @@ function AppInner() {
         }
 
         if (profile && profile.isActive !== false && !profile.deletedAt) {
+          // For staff roles, ensure a valid active session exists before entering /dashboard
+          if (profile.role !== 'kiosk') {
+            const storedUid = AttendanceStorage.getCurrentUserId();
+            const storedSid = AttendanceStorage.getCurrentSessionId();
+            const hasMatchingSession = Boolean(storedUid && storedSid && storedUid === profile.id);
+            const sessionCheck = hasMatchingSession
+              ? AttendanceStorage.validateActiveSession(storedUid!, storedSid!)
+              : { isValid: false };
+
+            if (!hasMatchingSession || !sessionCheck.isValid) {
+              // On /login, authenticateUser may be mid-flight writing the new sessionId.
+              // NEVER call signOut(auth) here or it will wipe auth.currentUser during getDoc/updateDoc!
+              if (window.location.pathname === '/login') {
+                setCurrentUser(null);
+                setCurrentRole('kiosk');
+                return;
+              }
+              await signOut(auth);
+              AttendanceStorage.stopCloudSync();
+              localStorage.removeItem('rfid_app_current_session_id_v1');
+              localStorage.removeItem('rfid_app_current_user_id_v1');
+              localStorage.removeItem('rfid_current_session_id');
+              localStorage.removeItem('rfid_current_user_id');
+              setCurrentUser(null);
+              setCurrentRole('kiosk');
+              if (window.location.pathname === '/kiosk' || window.location.pathname === '/') {
+                startPublicKioskOrParentSync();
+              } else {
+                navigateRef.current('/login', { replace: true });
+              }
+              return;
+            }
+          }
+
           const perms = Array.isArray(profile.permissions) && profile.permissions.length > 0
             ? profile.permissions
             : (Array.isArray(profile.allowedFeatures) && profile.allowedFeatures.length > 0
@@ -167,18 +254,20 @@ function AppInner() {
 
           if (profile.role === 'kiosk') {
             if (window.location.pathname !== '/kiosk') {
-              navigate('/kiosk', { replace: true });
+              navigateRef.current('/kiosk', { replace: true });
             }
           } else if (window.location.pathname === '/login') {
-            navigate('/dashboard', { replace: true });
+            navigateRef.current('/dashboard', { replace: true });
           }
         } else {
           await signOut(auth);
           AttendanceStorage.stopCloudSync();
           setCurrentUser(null);
           setCurrentRole('kiosk');
-          if (window.location.pathname !== '/login') {
-            navigate('/login', { replace: true });
+          if (window.location.pathname === '/kiosk' || window.location.pathname === '/') {
+            startPublicKioskOrParentSync();
+          } else if (window.location.pathname !== '/login') {
+            navigateRef.current('/login', { replace: true });
           }
         }
       } catch (err) {
@@ -191,10 +280,9 @@ function AppInner() {
     return () => {
       unsubAuth();
     };
-  }, [navigate]);
+  }, []);
 
   // Modals state
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
   const [isManualCheckinOpen, setIsManualCheckinOpen] = useState<boolean>(false);
   const [isOfflineModalOpen, setIsOfflineModalOpen] = useState<boolean>(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState<boolean>(false);
@@ -221,6 +309,13 @@ function AppInner() {
   }
 
   const isKioskRoute = location.pathname === '/kiosk';
+
+  // Ensure Public Kiosk (Desktop) or Lightweight Parent Sync (Mobile) is active on /kiosk
+  useEffect(() => {
+    if (isAuthReady && isKioskRoute && !currentUser) {
+      startPublicKioskOrParentSync();
+    }
+  }, [isAuthReady, isKioskRoute, currentUser]);
 
   // Auto-dismiss dayRolloverToast in Kiosk mode (8 seconds) or on RFID tap event
   useEffect(() => {
@@ -270,7 +365,13 @@ function AppInner() {
     AttendanceStorage.autoHealAttendanceRecords();
     enforceActiveSessionRef.current();
 
+    let lastFocusCheckAt = 0;
     const handleFocusOrVisibility = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastFocusCheckAt < 1000) return;
+      lastFocusCheckAt = now;
+
       enforceActiveSessionRef.current();
       const res = AttendanceStorage.checkAndProcessDayRollover();
       if (res.rolledOver && res.previousDate) {
@@ -358,6 +459,7 @@ function AppInner() {
     const updateOfflineSync = () => {
       setSyncSummary(AttendanceStorage.getSyncSummary());
       enforceActiveSessionRef.current();
+      AttendanceStorage.ensureCloudSyncHealthy();
     };
     window.addEventListener('online', updateOfflineSync);
     window.addEventListener('offline', updateOfflineSync);
@@ -374,27 +476,56 @@ function AppInner() {
     };
   }, []);
 
-  const [globalRfidBuffer, setGlobalRfidBuffer] = useState<string>('');
-  const globalBufferTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+  const globalRfidBufferRef = React.useRef<string>('');
+  const globalBufferTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Global hardware RFID scanner listener when not in Kiosk mode
+  // Global hardware RFID scanner listener when not in Kiosk or Login mode
   useEffect(() => {
+    if (location.pathname === '/kiosk' || location.pathname === '/login') {
+      globalRfidBufferRef.current = '';
+      return;
+    }
+
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      // Don't capture when explicitly typing in inputs/textareas/selects
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
+      // Ignore when any modal/toast/overlay is open
+      if (
+        hasOpenOverlays() ||
+        isManualCheckinOpen ||
+        isOfflineModalOpen ||
+        isLogoutModalOpen ||
+        isDayRolloverModalOpen ||
+        Boolean(pairingStudent)
+      ) {
         return;
       }
 
-      if (e.key === 'Enter') {
-        if (globalRfidBuffer.trim().length > 0) {
+      // Don't capture when focus is on form fields or interactive controls (buttons/links)
+      const targetEl = e.target as HTMLElement | null;
+      const tagName = targetEl?.tagName;
+      if (
+        tagName &&
+        (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(tagName) ||
+          targetEl?.isContentEditable ||
+          targetEl?.getAttribute('role') === 'button')
+      ) {
+        return;
+      }
+
+      if (e.key === 'Enter' || e.key === 'NumpadEnter') {
+        const uid = globalRfidBufferRef.current.trim();
+        globalRfidBufferRef.current = '';
+        if (globalBufferTimerRef.current) {
+          clearTimeout(globalBufferTimerRef.current);
+          globalBufferTimerRef.current = null;
+        }
+
+        // Require at least 4 alphanumeric characters to avoid accidental stray-key + Enter redirects
+        if (uid.length >= 4 && /^[a-zA-Z0-9]+$/.test(uid)) {
           e.preventDefault();
           e.stopPropagation();
-          const uid = globalRfidBuffer.trim();
-          setGlobalRfidBuffer('');
-          
+
           // Switch to Kiosk Monitor and close modals
           setCurrentRole('kiosk');
-          setIsLoginModalOpen(false);
           setIsManualCheckinOpen(false);
           setPairingStudent(null);
           navigate('/kiosk');
@@ -412,23 +543,34 @@ function AppInner() {
           }, 60);
         }
       } else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        setGlobalRfidBuffer(prev => prev + e.key);
+        globalRfidBufferRef.current += e.key;
 
         if (globalBufferTimerRef.current) clearTimeout(globalBufferTimerRef.current);
         globalBufferTimerRef.current = setTimeout(() => {
-          setGlobalRfidBuffer('');
-        }, 1500);
+          globalRfidBufferRef.current = '';
+        }, 1200);
       }
     };
 
-    if (location.pathname !== '/kiosk') {
-      window.addEventListener('keydown', handleGlobalKeyDown);
-    }
+    window.addEventListener('keydown', handleGlobalKeyDown);
 
     return () => {
       window.removeEventListener('keydown', handleGlobalKeyDown);
+      if (globalBufferTimerRef.current) {
+        clearTimeout(globalBufferTimerRef.current);
+        globalBufferTimerRef.current = null;
+      }
     };
-  }, [location.pathname, globalRfidBuffer, selectedGate, navigate]);
+  }, [
+    location.pathname,
+    selectedGate,
+    navigate,
+    isManualCheckinOpen,
+    isOfflineModalOpen,
+    isLogoutModalOpen,
+    isDayRolloverModalOpen,
+    pairingStudent
+  ]);
 
   const handleRoleChangeRequest = (targetRole: Role) => {
     if (targetRole === 'kiosk') {
@@ -466,7 +608,8 @@ function AppInner() {
   const handleLoginSuccess = (user: AuthUser) => {
     setCurrentUser(user);
     setCurrentRole(user.role);
-    setIsLoginModalOpen(false);
+    AttendanceStorage.initCloudSync(undefined, { uid: user.id, role: user.role });
+    setSyncSummary(AttendanceStorage.getSyncSummary());
     if (user.role === 'kiosk') {
       navigate('/kiosk', { replace: true });
     } else {
@@ -474,16 +617,32 @@ function AppInner() {
     }
   };
 
+  const { runLocked: runLogoutLocked } = useActionLock();
+
   const handleRequestLogout = () => {
     setIsLogoutModalOpen(true);
   };
 
   const handleConfirmLogout = async () => {
-    await AttendanceStorage.logoutCurrentUser();
-    setCurrentUser(null);
-    setCurrentRole('kiosk');
-    setIsLogoutModalOpen(false);
-    navigate('/login', { replace: true });
+    await runLogoutLocked(async () => {
+      isIntentionalLogoutRef.current = true;
+      currentUserRef.current = null;
+      try {
+        await AttendanceStorage.logoutCurrentUser();
+        setCurrentUser(null);
+        setCurrentRole('kiosk');
+        setIsLogoutModalOpen(false);
+        navigate('/login', { replace: true });
+        toast.success('Berhasil Keluar', 'Anda telah keluar dari sesi akun dengan aman.');
+      } catch (err) {
+        console.error('Gagal mengakhiri sesi:', err);
+        toast.error('Gagal Mengakhiri Sesi', 'Terjadi kendala saat keluar dari akun. Silakan coba lagi.');
+      } finally {
+        setTimeout(() => {
+          isIntentionalLogoutRef.current = false;
+        }, 150);
+      }
+    });
   };
 
   if (!isAuthReady) {
@@ -518,7 +677,7 @@ function AppInner() {
       )}
 
       {/* Offline Status Alert Banner */}
-      {(!syncSummary.isOnline || syncSummary.pendingQueueCount > 0) && (!isKioskRoute || syncSummary.pendingQueueCount > 0) && (
+      {location.pathname !== '/login' && (!syncSummary.isOnline || syncSummary.pendingQueueCount > 0) && (!isKioskRoute || syncSummary.pendingQueueCount > 0) && (
         <aside
           aria-label="Status Mode Auto-Save Offline"
           className="bg-amber-950/90 border-b border-amber-500/40 px-3 sm:px-4 py-2 flex items-center justify-between text-xs text-amber-200 z-40 backdrop-blur-xs shrink-0"
@@ -543,13 +702,11 @@ function AppInner() {
         <ErrorBoundary fallbackTitle="Tampilan Mengalami Kendala">
           <Suspense fallback={<LoadingFallback />}>
             <Routes>
-              {/* Root Navigation: Directs to /login if unauthenticated, /kiosk for kiosk role, /dashboard for staff */}
+              {/* Root Navigation: Directs directly to /kiosk if unauthenticated or kiosk role, /dashboard for staff */}
               <Route
                 path="/"
                 element={
-                  !currentUser ? (
-                    <Navigate to="/login" replace />
-                  ) : currentUser.role === 'kiosk' ? (
+                  !currentUser || currentUser.role === 'kiosk' ? (
                     <Navigate to="/kiosk" replace />
                   ) : (
                     <Navigate to="/dashboard" replace />
@@ -568,32 +725,30 @@ function AppInner() {
                 }
               />
 
-              {/* Kiosk RFID Scanner Terminal Route */}
+              {/* Public Kiosk RFID Scanner Terminal & Mobile Parent Monitor Route (No Staff Login Required) */}
               <Route
                 path="/kiosk"
                 element={
-                  !currentUser ? (
-                    <Navigate to="/login" replace />
-                  ) : (
-                    <div key="kiosk" className="h-full w-full overflow-hidden animate-view-fade">
-                      <KioskMonitor
-                        gateLocation={selectedGate}
-                        setGateLocation={setSelectedGate}
-                        schedule={schedule}
-                        isMuted={isMuted}
-                        setIsMuted={setIsMuted}
-                        onOpenLogin={() => navigate('/login')}
-                        currentUser={currentUser}
-                        onOpenDashboard={() => {
-                          if (currentUser.role === 'kiosk') {
-                            toast.info('Terminal Kiosk', 'Akun Kiosk gerbang hanya beroperasi pada layar pemindai.');
-                          } else {
-                            navigate('/dashboard');
-                          }
-                        }}
-                      />
-                    </div>
-                  )
+                  <div key="kiosk" className="h-full w-full overflow-hidden animate-view-fade">
+                    <KioskMonitor
+                      gateLocation={selectedGate}
+                      setGateLocation={setSelectedGate}
+                      schedule={schedule}
+                      isMuted={isMuted}
+                      setIsMuted={setIsMuted}
+                      onOpenLogin={() => navigate('/login')}
+                      currentUser={currentUser}
+                      onOpenDashboard={() => {
+                        if (!currentUser) {
+                          navigate('/login');
+                        } else if (currentUser.role === 'kiosk') {
+                          toast.info('Terminal Kiosk', 'Akun Kiosk gerbang hanya beroperasi pada layar pemindai.');
+                        } else {
+                          navigate('/dashboard');
+                        }
+                      }}
+                    />
+                  </div>
                 }
               />
 
@@ -716,13 +871,6 @@ function AppInner() {
                     <span>Lihat Rincian Arsip</span>
                     <ArrowRight className="w-3 h-3" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setDayRolloverToast(prev => prev ? { ...prev, visible: false } : null)}
-                    className="h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold cursor-pointer transition-colors"
-                  >
-                    Tutup
-                  </button>
                 </div>
               )}
             </div>
@@ -770,13 +918,6 @@ function AppInner() {
             }}
           />
         )}
-
-        {/* Single Login Modal */}
-        <LoginModal
-          isOpen={isLoginModalOpen}
-          onClose={() => setIsLoginModalOpen(false)}
-          onLoginSuccess={handleLoginSuccess}
-        />
 
         {/* Manual Checkin Modal */}
         <ManualCheckinModal
@@ -830,8 +971,11 @@ function AppInner() {
 export default function App() {
   return (
     <ToastProvider>
-      <ToastContainer />
-      <AppInner />
+      <ConfirmProvider>
+        <ToastContainer />
+        <ConfirmDialog />
+        <AppInner />
+      </ConfirmProvider>
     </ToastProvider>
   );
 }

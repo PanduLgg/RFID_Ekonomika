@@ -119,15 +119,129 @@ html:not(.dark) .custom-scrollbar,
   }
 }
 
-/* Global Toast Slide-In & Progress Bar Animations */
-@keyframes toast-slide-in {
+/* Global Centered Notification Modal & Status Icon Animations */
+@keyframes notif-backdrop-in {
   from {
     opacity: 0;
-    transform: translate3d(24px, 0, 0) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes notif-modal-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(8px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.02) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes notif-draw-circle {
+  from {
+    stroke-dashoffset: 166;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes notif-draw-check {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes notif-draw-cross {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes notif-error-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes notif-warning-pop {
+  0% {
+    transform: scale(0.75);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(0.96);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes notif-excl-bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-3px);
+  }
+  65% {
+    transform: translateY(1px);
+  }
+}
+
+@keyframes notif-info-pop {
+  0% {
+    transform: scale(0.6) translateY(4px);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.1) translateY(-1px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes notif-soft-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
   }
 }
 
@@ -140,8 +254,57 @@ html:not(.dark) .custom-scrollbar,
   }
 }
 
-.animate-toast-slide-in {
-  animation: toast-slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.animate-notif-backdrop {
+  animation: notif-backdrop-in 180ms ease-out forwards;
+}
+
+.animate-notif-modal {
+  animation: notif-modal-pop 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: opacity, transform;
+}
+
+.animate-notif-circle {
+  stroke-dasharray: 166;
+  stroke-dashoffset: 166;
+  animation: notif-draw-circle 420ms cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+.animate-notif-check {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: notif-draw-check 280ms cubic-bezier(0.65, 0, 0.45, 1) 260ms forwards;
+}
+
+.animate-notif-cross-1 {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: notif-draw-cross 220ms ease-out 240ms forwards;
+}
+
+.animate-notif-cross-2 {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: notif-draw-cross 220ms ease-out 340ms forwards;
+}
+
+.animate-notif-error-shake {
+  animation: notif-error-shake 380ms ease-in-out 420ms;
+}
+
+.animate-notif-warning-pop {
+  animation: notif-warning-pop 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-notif-excl-bounce {
+  animation: notif-excl-bounce 480ms ease-in-out 360ms;
+}
+
+.animate-notif-info-pop {
+  animation: notif-info-pop 320ms cubic-bezier(0.16, 1, 0.3, 1) 220ms both;
+}
+
+.animate-notif-ring {
+  animation: notif-soft-ring 850ms cubic-bezier(0.16, 1, 0.3, 1) 220ms forwards;
 }
 
 .animate-toast-progress {
@@ -151,10 +314,24 @@ html:not(.dark) .custom-scrollbar,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-toast-slide-in {
+  .animate-notif-backdrop,
+  .animate-notif-modal,
+  .animate-notif-circle,
+  .animate-notif-check,
+  .animate-notif-cross-1,
+  .animate-notif-cross-2,
+  .animate-notif-error-shake,
+  .animate-notif-warning-pop,
+  .animate-notif-excl-bounce,
+  .animate-notif-info-pop,
+  .animate-notif-ring {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .animate-notif-ring {
+    opacity: 0 !important;
   }
 }
 

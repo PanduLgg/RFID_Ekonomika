@@ -3,6 +3,7 @@ import { Teacher, TeacherWorkSummary } from '../types';
 import { AttendanceStorage } from '../lib/storage';
 import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
 import * as XLSX from 'xlsx';
+import { useActionLock } from '../hooks/useActionLock';
 import { 
   Award, 
   Clock, 
@@ -362,6 +363,8 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
     }
   };
 
+  const { isLocked: isExporting, runLocked: runExportLocked } = useActionLock(600);
+
   return (
     <div className="space-y-5 w-full max-w-full overflow-x-hidden">
       
@@ -389,11 +392,12 @@ export const TeacherLeaderboard: React.FC<TeacherLeaderboardProps> = ({ teachers
         <div className="flex items-center gap-2 flex-wrap shrink-0">
           <button
             type="button"
-            onClick={handleExportExcel}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
+            onClick={() => void runExportLocked(handleExportExcel)}
+            disabled={isExporting}
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>Ekspor Excel (.xlsx)</span>
+            <span>{isExporting ? 'Menyiapkan...' : 'Ekspor Excel (.xlsx)'}</span>
           </button>
         </div>
       </div>

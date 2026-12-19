@@ -28,43 +28,74 @@ export interface ToastContextType {
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
-const MAX_TOASTS = 3;
 const DEFAULT_DURATION = 3500;
+const DUPLICATE_BURST_WINDOW_MS = 250;
+const VALID_TOAST_TYPES: ReadonlySet<string> = new Set(['success', 'error', 'warning', 'info']);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timersRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
+  const lastToastMetaRef = useRef<{
+    id: string;
+    timestamp: number;
+    hasRichContent: boolean;
+  } | null>(null);
+
+  const clearAllTimers = useCallback(() => {
+    timersRef.current.forEach((timer) => clearTimeout(timer));
+    timersRef.current.clear();
+  }, []);
 
   // Safe dismiss helper with timer cleanup
-  const dismissToast = useCallback((id: string) => {
-    const existingTimer = timersRef.current.get(id);
-    if (existingTimer) {
-      clearTimeout(existingTimer);
-      timersRef.current.delete(id);
-    }
-    setToasts((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const dismissToast = useCallback(
+    (id: string) => {
+      const existingTimer = timersRef.current.get(id);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        timersRef.current.delete(id);
+      }
+      if (lastToastMetaRef.current?.id === id) {
+        lastToastMetaRef.current = null;
+      }
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    },
+    []
+  );
 
   // Clear all timers on unmount to prevent leaks
   useEffect(() => {
     return () => {
-      timersRef.current.forEach((timer) => clearTimeout(timer));
-      timersRef.current.clear();
+      clearAllTimers();
     };
-  }, []);
+  }, [clearAllTimers]);
 
-  // Base showToast implementation supporting both object and string parameters
+  // Base showToast implementation: single active centered modal with burst deduplication
   const showToast = useCallback(
     (options: ToastOptions | string, message?: string): string => {
-      const id = 'toast_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+      const now = Date.now();
+      const isPlainStringCall = typeof options === 'string';
+      const isSecondArgType = isPlainStringCall && Boolean(message && VALID_TOAST_TYPES.has(message));
+
+      // Guard against duplicate legacy string showToast() firing right after a structured toast.*()
+      const lastMeta = lastToastMetaRef.current;
+      if (
+        isPlainStringCall &&
+        lastMeta &&
+        lastMeta.hasRichContent &&
+        now - lastMeta.timestamp <= DUPLICATE_BURST_WINDOW_MS
+      ) {
+        return lastMeta.id;
+      }
+
+      const id = 'toast_' + now + '_' + Math.random().toString(36).substring(2, 7);
 
       let item: ToastItem;
-      if (typeof options === 'string') {
+      if (isPlainStringCall) {
         item = {
           id,
-          type: 'success',
+          type: isSecondArgType ? (message as ToastType) : 'success',
           title: options,
-          message: message || undefined,
+          message: isSecondArgType ? undefined : message || undefined,
           duration: DEFAULT_DURATION,
         };
       } else {
@@ -77,22 +108,14 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
-      setToasts((prev) => {
-        // Enforce max 3 toasts: remove oldest ones if limit reached
-        if (prev.length >= MAX_TOASTS) {
-          const excess = prev.slice(0, prev.length - MAX_TOASTS + 1);
-          excess.forEach((t) => {
-            const timer = timersRef.current.get(t.id);
-            if (timer) {
-              clearTimeout(timer);
-              timersRef.current.delete(t.id);
-            }
-          });
-          const remaining = prev.slice(prev.length - MAX_TOASTS + 1);
-          return [...remaining, item];
-        }
-        return [...prev, item];
-      });
+      // Enforce single active notification: replace previous modal & clear old timers
+      clearAllTimers();
+      lastToastMetaRef.current = {
+        id,
+        timestamp: now,
+        hasRichContent: !isPlainStringCall && Boolean(item.message),
+      };
+      setToasts([item]);
 
       // Schedule auto-dismiss
       const duration = item.duration ?? DEFAULT_DURATION;
@@ -105,7 +128,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       return id;
     },
-    [dismissToast]
+    [clearAllTimers, dismissToast]
   );
 
   // Ergonomic shortcut helpers

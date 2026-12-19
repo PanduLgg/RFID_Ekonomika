@@ -12,8 +12,11 @@ import {
   doc, 
   collection, 
   setDoc, 
+  getDocs,
   deleteDoc,
   onSnapshot, 
+  query,
+  where,
   isFirebaseConfigured, 
   sanitizeForFirestore,
   resolveCollectionPath,
@@ -417,9 +420,76 @@ export async function consumeEarlyCheckoutTicket(
 }
 
 /**
+ * Helper murni untuk menggabungkan snapshot tiket cloud untuk tanggal tertentu
+ * dengan antrean pending offline tanpa menghasilkan data zombie.
+ */
+export function mergeScopedTicketsWithPending(
+  cloudTickets: EarlyCheckoutTicket[],
+  pendingTickets: PendingEarlyCheckoutTicketItem[],
+  dateWIB: string
+): EarlyCheckoutTicket[] {
+  const scopedCloud = cloudTickets.filter(t => t && t.date === dateWIB);
+  const pendingMap = new Map(pendingTickets.map(p => [p.id, p]));
+
+  const mergedToday = scopedCloud.map(cloudT => {
+    const pend = pendingMap.get(cloudT.id);
+    if (pend) {
+      if (pend.action === 'CANCEL') return { ...cloudT, status: 'cancelled' as const };
+      if (pend.action === 'CONSUME') {
+        return {
+          ...cloudT,
+          status: 'used' as const,
+          usedAt: pend.timestamp,
+          usedGate: pend.usedGate || cloudT.usedGate
+        };
+      }
+      if (pend.action === 'UPSERT' && pend.ticket) return pend.ticket;
+    }
+    return cloudT;
+  });
+
+  const cloudIdSet = new Set(scopedCloud.map(t => t.id));
+  for (const pend of pendingTickets) {
+    if (!cloudIdSet.has(pend.id) && pend.action === 'UPSERT' && pend.ticket && pend.ticket.date === dateWIB) {
+      mergedToday.push(pend.ticket);
+    }
+  }
+
+  return mergedToday.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/**
+ * Helper murni untuk menggabungkan snapshot log cloud untuk bulan tertentu
+ * dengan log bulan lain di cache lokal dan antrean pending offline.
+ */
+export function mergeScopedLogsWithPending(
+  cloudMonthLogs: EarlyCheckoutLog[],
+  localAllLogs: EarlyCheckoutLog[],
+  pendingLogs: EarlyCheckoutLog[],
+  monthKey: string
+): EarlyCheckoutLog[] {
+  const isInTargetMonth = (l: EarlyCheckoutLog) =>
+    l.monthKey === monthKey || (typeof l.date === 'string' && l.date.startsWith(monthKey));
+
+  const otherMonthLocal = localAllLogs.filter(l => l && l.id && !isInTargetMonth(l));
+  const scopedCloud = cloudMonthLogs.filter(l => l && l.id && isInTargetMonth(l));
+  const cloudIdSet = new Set(scopedCloud.map(l => l.id));
+
+  const uncommittedPending = pendingLogs.filter(p => p && p.id && !cloudIdSet.has(p.id));
+  const mergedMap = new Map<string, EarlyCheckoutLog>();
+
+  for (const log of otherMonthLocal) mergedMap.set(log.id, log);
+  for (const log of scopedCloud) mergedMap.set(log.id, log);
+  for (const log of uncommittedPending) mergedMap.set(log.id, log);
+
+  return Array.from(mergedMap.values()).sort(
+    (a, b) => new Date(b.checkoutTimestamp).getTime() - new Date(a.checkoutTimestamp).getTime()
+  );
+}
+
+/**
  * Berlangganan (realtime subscription) ke daftar tiket izin hari ini
- * Sumber kebenaran (Source of Truth) adalah Firestore saat snapshot valid diterima,
- * dengan mempertahankan tiket lokal yang masih dalam antrean pending.
+ * menggunakan bounded query `where('date', '==', dateWIB)` untuk menghemat kuota Firestore Reads.
  */
 export function subscribeTodayEarlyCheckoutTickets(
   dateWIB: string,
@@ -435,8 +505,9 @@ export function subscribeTodayEarlyCheckoutTickets(
 
   try {
     const colRef = collection(db, resolveCollectionPath(EARLY_CHECKOUT_COLLECTION));
+    const todayQuery = query(colRef, where('date', '==', dateWIB));
     const unsubscribe = onSnapshot(
-      colRef,
+      todayQuery,
       (snapshot) => {
         const cloudTickets: EarlyCheckoutTicket[] = [];
         snapshot.forEach((docSnap) => {
@@ -449,30 +520,9 @@ export function subscribeTodayEarlyCheckoutTickets(
         // Anti-zombie data: timpa tiket tanggal ini dengan data cloud yang valid
         const localAll = getAllTicketsFromLocal();
         const nonTodayLocal = localAll.filter(t => t.date !== dateWIB);
-
-        // Gabungkan pending tickets lokal agar tidak tertimpa prematur sebelum di-flush
         const pendingTickets = getPendingEarlyCheckoutTickets();
-        const pendingMap = new Map(pendingTickets.map(p => [p.id, p]));
 
-        const mergedToday = cloudTickets.map(cloudT => {
-          const pend = pendingMap.get(cloudT.id);
-          if (pend) {
-            if (pend.action === 'CANCEL') return { ...cloudT, status: 'cancelled' as const };
-            if (pend.action === 'CONSUME') return { ...cloudT, status: 'used' as const, usedAt: pend.timestamp, usedGate: pend.usedGate || cloudT.usedGate };
-            if (pend.action === 'UPSERT' && pend.ticket) return pend.ticket;
-          }
-          return cloudT;
-        });
-
-        // Tambahkan pending tickets yang belum ada di cloud
-        const cloudIdSet = new Set(cloudTickets.map(t => t.id));
-        for (const pend of pendingTickets) {
-          if (!cloudIdSet.has(pend.id) && pend.action === 'UPSERT' && pend.ticket && pend.ticket.date === dateWIB) {
-            mergedToday.push(pend.ticket);
-          }
-        }
-
-        const sortedTodayCloud = mergedToday.sort((a, b) => b.createdAt - a.createdAt);
+        const sortedTodayCloud = mergeScopedTicketsWithPending(cloudTickets, pendingTickets, dateWIB);
         saveAllTicketsToLocal([...sortedTodayCloud, ...nonTodayLocal]);
 
         callback(sortedTodayCloud);
@@ -702,13 +752,68 @@ export async function deleteEarlyCheckoutLogByAttendanceId(_attendanceRecordId: 
   return false;
 }
 
+const loadedEarlyCheckoutLogMonths = new Set<string>();
+
 /**
- * Berlangganan (realtime subscription) ke koleksi log pulang cepat
- * Menggunakan data Firestore sebagai Source of Truth untuk mematikan zombie data.
+ * Memuat log pulang cepat historis untuk bulan tertentu secara on-demand (`where('monthKey', '==', monthKey)`).
+ * Menggabungkan hasil ke cache lokal tanpa membebani listener real-time.
+ */
+export async function fetchEarlyCheckoutLogsByMonth(
+  monthKey: string,
+  options?: { force?: boolean }
+): Promise<EarlyCheckoutLog[]> {
+  const cleanMonth = (monthKey || '').trim().slice(0, 7);
+  const currentLocal = getAllEarlyCheckoutLogsFromLocal();
+  if (!cleanMonth || !/^\d{4}-\d{2}$/.test(cleanMonth)) {
+    return currentLocal;
+  }
+
+  if (
+    !isFirebaseConfigured ||
+    !db ||
+    (typeof navigator !== 'undefined' && !navigator.onLine) ||
+    (!options?.force && loadedEarlyCheckoutLogMonths.has(cleanMonth))
+  ) {
+    return currentLocal;
+  }
+
+  try {
+    const colRef = collection(db, resolveCollectionPath(EARLY_CHECKOUT_LOGS_COLLECTION));
+    const monthQuery = query(colRef, where('monthKey', '==', cleanMonth));
+    const snapshot = await getDocs(monthQuery);
+    const cloudLogs: EarlyCheckoutLog[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as EarlyCheckoutLog;
+      if (data && data.id) {
+        cloudLogs.push(data);
+      }
+    });
+
+    loadedEarlyCheckoutLogMonths.add(cleanMonth);
+    const merged = mergeScopedLogsWithPending(
+      cloudLogs,
+      getAllEarlyCheckoutLogsFromLocal(),
+      getPendingEarlyCheckoutLogs(),
+      cleanMonth
+    );
+    saveAllEarlyCheckoutLogsToLocal(merged);
+    return merged;
+  } catch (err) {
+    console.warn('[EarlyCheckout] Gagal memuat log bulan historis:', cleanMonth, err);
+    return currentLocal;
+  }
+}
+
+/**
+ * Berlangganan (realtime subscription) ke koleksi log pulang cepat untuk bulan aktif
+ * menggunakan bounded query `where('monthKey', '==', targetMonthKey)` untuk hemat kuota Firestore Reads.
  */
 export function subscribeEarlyCheckoutLogs(
-  callback: (logs: EarlyCheckoutLog[]) => void
+  callback: (logs: EarlyCheckoutLog[]) => void,
+  monthKey?: string
 ): Unsubscribe {
+  const targetMonthKey = (monthKey || getLocalTodayDateString().slice(0, 7)).slice(0, 7);
+
   // Panggil langsung dengan data lokal agar responsif seketika
   const initialLogs = getAllEarlyCheckoutLogsFromLocal();
   callback(initialLogs);
@@ -719,8 +824,9 @@ export function subscribeEarlyCheckoutLogs(
 
   try {
     const colRef = collection(db, resolveCollectionPath(EARLY_CHECKOUT_LOGS_COLLECTION));
+    const monthQuery = query(colRef, where('monthKey', '==', targetMonthKey));
     const unsubscribe = onSnapshot(
-      colRef,
+      monthQuery,
       (snapshot) => {
         const cloudLogs: EarlyCheckoutLog[] = [];
         snapshot.forEach((docSnap) => {
@@ -730,14 +836,12 @@ export function subscribeEarlyCheckoutLogs(
           }
         });
 
-        // Anti-zombie data: Cloud data adalah Source of Truth.
-        // Hanya gabungkan item dari antrean pending yang belum terkirim ke cloud.
-        const pending = getPendingEarlyCheckoutLogs();
-        const cloudIdSet = new Set(cloudLogs.map(l => l.id));
-        const uncommittedPending = pending.filter(p => !cloudIdSet.has(p.id));
-
-        const merged = [...cloudLogs, ...uncommittedPending].sort(
-          (a, b) => new Date(b.checkoutTimestamp).getTime() - new Date(a.checkoutTimestamp).getTime()
+        loadedEarlyCheckoutLogMonths.add(targetMonthKey);
+        const merged = mergeScopedLogsWithPending(
+          cloudLogs,
+          getAllEarlyCheckoutLogsFromLocal(),
+          getPendingEarlyCheckoutLogs(),
+          targetMonthKey
         );
 
         saveAllEarlyCheckoutLogsToLocal(merged);

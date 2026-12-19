@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { SystemUser, Role } from '../types';
 import { AttendanceStorage } from '../lib/storage';
+import { useActionLock, useKeyedActionLock } from '../hooks/useActionLock';
 import { 
   ALL_FEATURE_PERMISSIONS, 
   DEFAULT_ROLE_PERMISSIONS, 
@@ -46,6 +47,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { TablePagination } from './TablePagination';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
 
 interface UserManagementProps {
   showToast?: (msg: string) => void;
@@ -66,6 +68,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     return false;
   };
   const { toast } = useToast();
+  const { confirm } = useConfirm();
   const notify = (msg: string) => {
     if (showToast) {
       showToast(msg);
@@ -93,7 +96,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const [showNewPassword, setShowNewPassword] = useState<boolean>(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
   const [resetError, setResetError] = useState<string>('');
-  const [isSubmittingReset, setIsSubmittingReset] = useState<boolean>(false);
+  const { isLocked: isSubmittingReset, runLocked: runResetLocked } = useActionLock();
+  const { isLocked: isSavingForm, runLocked: runSaveFormLocked } = useActionLock();
+  const { isLocked: isDeletingUser, runLocked: runDeleteUserLocked } = useActionLock(400);
+  const { isKeyLocked: isSessionRevoking, runKeyLocked: runRevokeSessionLocked } = useKeyedActionLock(400);
+  const { isKeyLocked: isStatusToggling, runKeyLocked: runToggleStatusLocked } = useKeyedActionLock(400);
 
   // Form States
   const [formName, setFormName] = useState<string>('');
@@ -117,14 +124,25 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     }
   };
 
-  const handleRevokeSession = (userId: string, sessionId: string, deviceName?: string) => {
-    const res = AttendanceStorage.revokeUserSession(userId, sessionId);
-    if (res.success) {
-      notify(`Sesi perangkat ${deviceName || ''} berhasil diputus.`);
-      reloadData();
-    } else {
-      notify(res.message);
-    }
+  const handleRevokeSession = async (userId: string, sessionId: string, deviceName?: string) => {
+    const confirmed = await confirm({
+      title: 'Putus Sesi Perangkat',
+      message: `Putus sesi dan keluarkan perangkat "${deviceName || 'Perangkat ini'}"?`,
+      description: 'Perangkat tersebut akan langsung dikeluarkan dan harus login kembali untuk mengakses dashboard.',
+      confirmLabel: 'Ya, Putus Sesi',
+      variant: 'warning'
+    });
+    if (!confirmed) return;
+
+    void runRevokeSessionLocked(sessionId, () => {
+      const res = AttendanceStorage.revokeUserSession(userId, sessionId);
+      if (res.success) {
+        notify(`Sesi perangkat ${deviceName || ''} berhasil diputus.`);
+        reloadData();
+      } else {
+        notify(res.message);
+      }
+    });
   };
 
   const getDeviceIcon = (deviceType?: string) => {
@@ -226,29 +244,28 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       return;
     }
 
-    setIsSubmittingReset(true);
-    try {
-      const adminUser = currentUsername || 'admin';
-      const res = await AttendanceStorage.resetUserPasswordWithAdminCheck({
-        targetUserId: resetModalUser.id,
-        adminUsername: adminUser,
-        adminPasswordPlain: adminVerifyPassword.trim(),
-        newPasswordPlain: newPassword.trim()
-      });
+    await runResetLocked(async () => {
+      try {
+        const adminUser = currentUsername || 'admin';
+        const res = await AttendanceStorage.resetUserPasswordWithAdminCheck({
+          targetUserId: resetModalUser.id,
+          adminUsername: adminUser,
+          adminPasswordPlain: adminVerifyPassword.trim(),
+          newPasswordPlain: newPassword.trim()
+        });
 
-      if (res.success) {
-        notify(res.message);
-        setResetModalUser(null);
-        reloadData();
-      } else {
-        setResetError(res.message);
+        if (res.success) {
+          notify(res.message);
+          setResetModalUser(null);
+          reloadData();
+        } else {
+          setResetError(res.message);
+        }
+      } catch (err) {
+        console.error('Reset password error:', err);
+        setResetError('Terjadi kendala saat memperbarui kata sandi.');
       }
-    } catch (err) {
-      console.error('Reset password error:', err);
-      setResetError('Terjadi kendala saat memperbarui kata sandi.');
-    } finally {
-      setIsSubmittingReset(false);
-    }
+    });
   };
 
   // Table Sort State
@@ -442,89 +459,100 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       ? ALL_FEATURE_PERMISSIONS.map(p => p.id)
       : (formAllowedFeatures.length > 0 ? formAllowedFeatures : getDefaultPermissionsForRole(formRole));
 
-    if (!editingUser) {
-      // Create new user
-      if (!formPassword || formPassword.trim().length < 6) {
-        setFormError('Kata sandi minimal harus terdiri dari 6 karakter (syarat autentikasi Firebase).');
-        return;
-      }
-
-      const res = await AttendanceStorage.addSystemUser({
-        username: cleanUsername,
-        plainPassword: formPassword.trim(),
-        name: formName.trim(),
-        role: formRole,
-        permissions: finalAllowedFeatures,
-        allowedFeatures: finalAllowedFeatures,
-        phone: formPhone.trim() || undefined,
-        email: formEmail.trim() || undefined,
-        isActive: formIsActive
-      });
-
-      if (!res.success) {
-        setFormError(res.message);
-        return;
-      }
-
-      notify(`${res.message}`);
-      setIsAddModalOpen(false);
-      reloadData();
-    } else {
-      // Update existing user (preserves document ID, hashes password if provided, removes plaintext password via deleteField)
-      const res = await AttendanceStorage.updateSystemUser({
-        ...editingUser,
-        username: cleanUsername,
-        name: formName.trim(),
-        role: formRole,
-        permissions: finalAllowedFeatures,
-        allowedFeatures: finalAllowedFeatures,
-        phone: formPhone.trim() || undefined,
-        email: formEmail.trim() || undefined,
-        isActive: formIsActive
-      }, formPassword.trim() || undefined);
-
-      if (!res.success) {
-        setFormError(res.message);
-        return;
-      }
-
-      notify(`${res.message}`);
-      setIsAddModalOpen(false);
-      reloadData();
+    if (!editingUser && (!formPassword || formPassword.trim().length < 6)) {
+      setFormError('Kata sandi minimal harus terdiri dari 6 karakter (syarat autentikasi Firebase).');
+      return;
     }
+
+    await runSaveFormLocked(async () => {
+      try {
+        if (!editingUser) {
+          // Create new user
+          const res = await AttendanceStorage.addSystemUser({
+            username: cleanUsername,
+            plainPassword: formPassword.trim(),
+            name: formName.trim(),
+            role: formRole,
+            permissions: finalAllowedFeatures,
+            allowedFeatures: finalAllowedFeatures,
+            phone: formPhone.trim() || undefined,
+            email: formEmail.trim() || undefined,
+            isActive: formIsActive
+          });
+
+          if (!res.success) {
+            setFormError(res.message);
+            return;
+          }
+
+          notify(`${res.message}`);
+          setIsAddModalOpen(false);
+          reloadData();
+        } else {
+          // Update existing user (preserves document ID, hashes password if provided, removes plaintext password via deleteField)
+          const res = await AttendanceStorage.updateSystemUser({
+            ...editingUser,
+            username: cleanUsername,
+            name: formName.trim(),
+            role: formRole,
+            permissions: finalAllowedFeatures,
+            allowedFeatures: finalAllowedFeatures,
+            phone: formPhone.trim() || undefined,
+            email: formEmail.trim() || undefined,
+            isActive: formIsActive
+          }, formPassword.trim() || undefined);
+
+          if (!res.success) {
+            setFormError(res.message);
+            return;
+          }
+
+          notify(`${res.message}`);
+          setIsAddModalOpen(false);
+          reloadData();
+        }
+      } catch (err) {
+        console.error('Save user error:', err);
+        setFormError('Terjadi kendala saat menyimpan akun pengguna.');
+      }
+    });
   };
 
   // Handle Toggle Active Status
   const handleToggleStatus = (user: SystemUser) => {
-    if (!isCurrentUserAdmin && user.role === 'admin') {
-      notify('Hanya Administrator yang berhak mengubah status akun Admin.');
-      return;
-    }
-    const res = AttendanceStorage.toggleUserStatus(user.id, currentUsername);
-    if (!res.success) {
-      notify(`${res.message}`);
-    } else {
-      notify(`${res.message}`);
-      reloadData();
-    }
+    void runToggleStatusLocked(user.id, () => {
+      if (!isCurrentUserAdmin && user.role === 'admin') {
+        notify('Hanya Administrator yang berhak mengubah status akun Admin.');
+        return;
+      }
+      const res = AttendanceStorage.toggleUserStatus(user.id, currentUsername);
+      if (!res.success) {
+        notify(`${res.message}`);
+      } else {
+        notify(`${res.message}`);
+        reloadData();
+      }
+    });
   };
 
   // Handle Confirm Delete User
   const handleConfirmDelete = () => {
-    if (!deleteConfirmUser) return;
-    if (!isCurrentUserAdmin && deleteConfirmUser.role === 'admin') {
-      notify('Hanya Administrator yang berhak menghapus akun Admin.');
+    void runDeleteUserLocked(() => {
+      if (!deleteConfirmUser) return;
+      if (!isCurrentUserAdmin && deleteConfirmUser.role === 'admin') {
+        notify('Hanya Administrator yang berhak menghapus akun Admin.');
+        setDeleteConfirmUser(null);
+        return;
+      }
+      const res = AttendanceStorage.deleteSystemUser(deleteConfirmUser.id, currentUsername);
+      if (!res.success) {
+        notify(`${res.message}`);
+      } else {
+        notify(`${res.message}`);
+        reloadData();
+      }
       setDeleteConfirmUser(null);
-      return;
-    }
-    const res = AttendanceStorage.deleteSystemUser(deleteConfirmUser.id, currentUsername);
-    if (!res.success) {
-      notify(`${res.message}`);
-    } else {
-      notify(`${res.message}`);
-      reloadData();
-    }
-    setDeleteConfirmUser(null);
+    });
   };
 
   // Format date helper
@@ -907,6 +935,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       {/* Status Toggle */}
                       <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
                         <button
+                          type="button"
                           onClick={() => {
                             if (!canManageTarget) {
                               notify('Hanya Administrator yang berhak mengubah status akun Admin.');
@@ -914,7 +943,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                             }
                             handleToggleStatus(user);
                           }}
-                          disabled={Boolean(isCurrent) || !canManageTarget}
+                          disabled={Boolean(isCurrent) || !canManageTarget || isStatusToggling(user.id)}
                           className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition-all ${
                             !canManageTarget
                               ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700'
@@ -951,18 +980,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                         {formatDateTime(user.lastLogin)}
                       </td>
 
-                      {/* Actions: Device Sessions, Edit, Reset Password (Amber Key), Delete */}
+                      {/* Actions: Edit, Reset Password (Amber Key), Delete (Device Sessions accessible via Column 4 badge) */}
                       <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
-                            onClick={() => setSelectedUserForSessions(user)}
-                            className="w-8 h-8 rounded-lg flex items-center justify-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                            title="Kelola Sesi & Deteksi Perangkat"
-                          >
-                            <Monitor className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
+                            type="button"
                             onClick={() => {
                               if (!canManageTarget) {
                                 notify('Hanya Administrator yang berhak mengedit akun Admin.');
@@ -1317,15 +1339,17 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                  disabled={isSavingForm}
+                  className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors cursor-pointer"
+                  disabled={isSavingForm}
+                  className="px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm transition-colors cursor-pointer"
                 >
-                  {editingUser ? 'Simpan Perubahan' : 'Simpan Akun Baru'}
+                  {isSavingForm ? 'Menyimpan...' : editingUser ? 'Simpan Perubahan' : 'Simpan Akun Baru'}
                 </button>
               </div>
             </form>
@@ -1353,16 +1377,20 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             </div>
             <div className="flex items-center justify-center gap-2.5 pt-2">
               <button
+                type="button"
                 onClick={() => setDeleteConfirmUser(null)}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                disabled={isDeletingUser}
+                className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
               >
                 Batal
               </button>
               <button
+                type="button"
                 onClick={handleConfirmDelete}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors cursor-pointer"
+                disabled={isDeletingUser}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg shadow-sm transition-colors cursor-pointer"
               >
-                Ya, Hapus Akun
+                {isDeletingUser ? 'Menghapus...' : 'Ya, Hapus Akun'}
               </button>
             </div>
           </div>
@@ -1471,12 +1499,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                             </div>
 
                             <button
+                              type="button"
                               onClick={() => handleRevokeSession(selectedUserForSessions.id, session.sessionId, session.deviceName)}
-                              className="px-3 py-1.5 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+                              disabled={isSessionRevoking(session.sessionId)}
+                              className="px-3 py-1.5 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-not-allowed text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
                               title="Putus sesi dan keluarkan perangkat ini"
                             >
                               <PowerOff className="w-3.5 h-3.5" />
-                              <span>Kick Sesi</span>
+                              <span>{isSessionRevoking(session.sessionId) ? 'Memutus...' : 'Kick Sesi'}</span>
                             </button>
                           </div>
                         );
@@ -1523,8 +1553,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setResetModalUser(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                disabled={isSubmittingReset}
+                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>

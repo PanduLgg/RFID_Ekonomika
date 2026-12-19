@@ -17,6 +17,8 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { BaseModal } from '../ui/BaseModal';
+import { useActionLock } from '../../hooks/useActionLock';
+import { hasOpenOverlays } from '../../lib/overlayStack';
 
 export interface OfflineSyncManagerProps {
   isOpen?: boolean;
@@ -34,7 +36,7 @@ export const OfflineSyncManager: React.FC<OfflineSyncManagerProps> = ({
   // Shared sync state
   const [summary, setSummary] = useState<OfflineSyncSummary>(() => AttendanceStorage.getSyncSummary());
   const [queue, setQueue] = useState<OfflineSyncQueueItem[]>(() => AttendanceStorage.getPendingSyncQueue());
-  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const { isLocked: isSyncing, runLocked: runSyncLocked } = useActionLock();
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   // Auto prompt state for 'prompt' mode
@@ -72,6 +74,8 @@ export const OfflineSyncManager: React.FC<OfflineSyncManagerProps> = ({
     if (mode !== 'prompt') return;
 
     const checkQueueAndPrompt = () => {
+      // Do not stack auto-prompt on top of an already-open modal (e.g. OfflineSyncModal)
+      if (hasOpenOverlays()) return;
       const isOnline = AttendanceStorage.isNetworkOnline();
       const currentQueue = AttendanceStorage.getPendingSyncQueue();
       if (isOnline && currentQueue.length > 0) {
@@ -81,6 +85,7 @@ export const OfflineSyncManager: React.FC<OfflineSyncManagerProps> = ({
     };
 
     const handlePromptEvent = (event: Event) => {
+      if (hasOpenOverlays()) return;
       const customEvent = event as CustomEvent<{ count: number }>;
       const count = customEvent.detail?.count ?? AttendanceStorage.getPendingSyncQueue().length;
       if (count > 0 && AttendanceStorage.isNetworkOnline()) {
@@ -105,33 +110,32 @@ export const OfflineSyncManager: React.FC<OfflineSyncManagerProps> = ({
 
   // Shared Sync Action
   const handleForceSync = async () => {
-    if (isSyncing) return;
-    setIsSyncing(true);
-    setStatusMessage(null);
+    await runSyncLocked(async () => {
+      setStatusMessage(null);
 
-    try {
-      const res = await AttendanceStorage.processOfflineSyncQueue();
-      refreshData();
-      setStatusMessage(res.message);
-      if (onSyncCompleted && res.syncedCount > 0) {
-        onSyncCompleted();
+      try {
+        const res = await AttendanceStorage.processOfflineSyncQueue();
+        refreshData();
+        setStatusMessage(res.message);
+        if (onSyncCompleted && res.syncedCount > 0) {
+          onSyncCompleted();
+        }
+        if (mode === 'prompt') {
+          setTimeout(() => {
+            setPromptIsOpen(false);
+            setStatusMessage(null);
+          }, 1800);
+        }
+      } catch {
+        setStatusMessage('Gagal menyinkronkan data. Pastikan koneksi internet aktif.');
+      } finally {
+        if (mode === 'manager') {
+          setTimeout(() => {
+            setStatusMessage(null);
+          }, 5000);
+        }
       }
-      if (mode === 'prompt') {
-        setTimeout(() => {
-          setPromptIsOpen(false);
-          setStatusMessage(null);
-        }, 1800);
-      }
-    } catch {
-      setStatusMessage('Gagal menyinkronkan data. Pastikan koneksi internet aktif.');
-    } finally {
-      setIsSyncing(false);
-      if (mode === 'manager') {
-        setTimeout(() => {
-          setStatusMessage(null);
-        }, 5000);
-      }
-    }
+    });
   };
 
   const handleToggleSimulateOffline = () => {
@@ -226,7 +230,7 @@ export const OfflineSyncManager: React.FC<OfflineSyncManagerProps> = ({
   return (
     <BaseModal
       isOpen={isManagerOpen}
-      onClose={onClose || (() => {})}
+      onClose={() => { if (!isSyncing && onClose) onClose(); }}
       size="4xl"
       title="Manajemen Auto-Save & Sinkronisasi Offline"
       subtitle="Pencatatan absensi tetap beroperasi normal tanpa internet. Data otomatis tersimpan di perangkat dan diunggah saat online."
@@ -247,7 +251,8 @@ export const OfflineSyncManager: React.FC<OfflineSyncManagerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="h-10 px-5 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-sm font-medium transition-colors cursor-pointer"
+            disabled={isSyncing}
+            className="h-10 px-5 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-sm font-medium transition-colors cursor-pointer"
           >
             Tutup
           </button>

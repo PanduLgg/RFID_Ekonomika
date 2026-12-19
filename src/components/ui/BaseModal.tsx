@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
+import { pushOverlay, popOverlay, isTopOverlay } from '../../lib/overlayStack';
 
 export interface BaseModalProps {
   isOpen: boolean;
@@ -32,19 +33,27 @@ export const BaseModal: React.FC<BaseModalProps> = ({
   footer,
   children
 }) => {
-  // Handle Escape key press
+  const overlayId = `base-modal-${useId()}`;
+
+  // Handle Escape key press (only if this modal is the topmost overlay)
   useEffect(() => {
     if (!isOpen) return;
+    pushOverlay(overlayId);
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && isTopOverlay(overlayId)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      popOverlay(overlayId);
+    };
+  }, [isOpen, onClose, overlayId]);
 
   // Lock body scroll when modal is open
   useEffect(() => {

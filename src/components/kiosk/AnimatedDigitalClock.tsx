@@ -60,6 +60,7 @@ export interface AnimatedDigitalClockProps {
   sessionLayoutTheme?: any;
   showUnitLabels?: boolean;
   showWibBadge?: boolean;
+  minimalist?: boolean;
 }
 
 export const AnimatedDigitalClock: React.FC<AnimatedDigitalClockProps> = React.memo(({
@@ -69,7 +70,8 @@ export const AnimatedDigitalClock: React.FC<AnimatedDigitalClockProps> = React.m
   accentTheme = 'emerald',
   sessionLayoutTheme,
   showUnitLabels = false,
-  showWibBadge = false
+  showWibBadge = false,
+  minimalist = false
 }) => {
   const { hours, minutes, seconds } = useMemo(() => parseClockParts(timeStr), [timeStr]);
 
@@ -86,11 +88,15 @@ export const AnimatedDigitalClock: React.FC<AnimatedDigitalClockProps> = React.m
   const colonColor = sessionLayoutTheme?.clockColonColor 
     || (isClosed ? 'text-slate-400 font-black' : (accentConfig.colonColor || 'text-emerald-500'));
 
-  const chamberClass = sessionLayoutTheme?.clockChamberClass 
-    || (isClosed ? 'bg-white border-2 border-slate-300 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs' : (accentConfig.chamberClass || 'bg-white border-2 border-emerald-300 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs'));
+  const chamberClass = minimalist
+    ? 'px-0.5 sm:px-1 py-0'
+    : (sessionLayoutTheme?.clockChamberClass 
+      || (isClosed ? 'bg-white border-2 border-slate-300 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs' : (accentConfig.chamberClass || 'bg-white border-2 border-emerald-300 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs')));
 
-  const secChamberClass = sessionLayoutTheme?.clockSecChamberClass 
-    || (isClosed ? 'bg-amber-50/80 border-2 border-amber-400/70 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs' : (accentConfig.secChamberClass || 'bg-emerald-50 border-2 border-emerald-400 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs'));
+  const secChamberClass = minimalist
+    ? 'px-0.5 sm:px-1 py-0'
+    : (sessionLayoutTheme?.clockSecChamberClass 
+      || (isClosed ? 'bg-amber-50/80 border-2 border-amber-400/70 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs' : (accentConfig.secChamberClass || 'bg-emerald-50 border-2 border-emerald-400 rounded-xl px-2.5 sm:px-3.5 py-1 sm:py-2 shadow-xs')));
 
   const unitLabelClass = sessionLayoutTheme?.clockUnitLabelClass || 'text-slate-500 font-bold';
   const wibBadgeClass = sessionLayoutTheme?.clockWibBadgeClass || 'bg-slate-100 text-slate-700 border-slate-200';

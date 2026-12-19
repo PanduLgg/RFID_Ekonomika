@@ -61,6 +61,10 @@ export class ErrorBoundary extends Component<Props, State> {
               <button
                 type="button"
                 onClick={() => {
+                  const confirmed = window.confirm(
+                    'PERINGATAN: Reset Cache akan menghapus seluruh cache lokal termasuk antrean presensi offline yang belum tersinkronisasi ke Cloud. Lanjutkan?'
+                  );
+                  if (!confirmed) return;
                   try {
                     localStorage.clear();
                   } catch {}

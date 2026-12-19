@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Student, GateLocation, AttendanceStatus } from '../types';
 import { AttendanceStorage } from '../lib/storage';
 import { hasPermission } from '../lib/permissions';
+import { useActionLock } from '../hooks/useActionLock';
+import { useToast } from '../context/ToastContext';
 import { Sliders, X, CheckCircle2 } from 'lucide-react';
 
 interface ManualCheckinModalProps {
@@ -15,45 +17,59 @@ export const ManualCheckinModal: React.FC<ManualCheckinModalProps> = ({
   onClose,
   onSuccess
 }) => {
+  const { toast } = useToast();
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [type, setType] = useState<'MASUK' | 'PULANG'>('MASUK');
   const [status, setStatus] = useState<'TEPAT_WAKTU' | 'TERLAMBAT' | 'IZIN' | 'SAKIT' | 'ALPHA'>('TEPAT_WAKTU');
   const [gateLocation, setGateLocation] = useState<GateLocation>('pintu_depan');
   const [notes, setNotes] = useState<string>('Kartu Pelajar Ketinggalan di Rumah');
+  const { isLocked: isSubmitting, runLocked: runSubmitLocked } = useActionLock(400);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedStudentId('');
+      setType('MASUK');
+      setStatus('TEPAT_WAKTU');
+      setGateLocation('pintu_depan');
+      setNotes('Kartu Pelajar Ketinggalan di Rumah');
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const students = AttendanceStorage.getStudents();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const activeUser = AttendanceStorage.getActiveAuthUser();
-    if (!hasPermission(activeUser, 'manual_checkin')) {
-      alert('Akses Ditolak: Anda tidak memiliki izin untuk melakukan pencatatan presensi manual (manual_checkin). Silakan hubungi Administrator.');
-      return;
-    }
+    await runSubmitLocked(() => {
+      const activeUser = AttendanceStorage.getActiveAuthUser();
+      if (!hasPermission(activeUser, 'manual_checkin')) {
+        toast.error('Akses Ditolak', 'Anda tidak memiliki izin untuk melakukan pencatatan presensi manual (manual_checkin). Silakan hubungi Administrator.');
+        return;
+      }
 
-    if (!selectedStudentId) {
-      alert('Pilih siswa terlebih dahulu!');
-      return;
-    }
+      if (!selectedStudentId) {
+        toast.warning('Siswa Belum Dipilih', 'Pilih siswa terlebih dahulu!');
+        return;
+      }
 
-    const res = AttendanceStorage.createManualAttendance(
-      selectedStudentId,
-      type,
-      status,
-      gateLocation,
-      notes
-    );
+      const res = AttendanceStorage.createManualAttendance(
+        selectedStudentId,
+        type,
+        status,
+        gateLocation,
+        notes
+      );
 
-    if (res.success) {
-      alert(res.message);
-      onSuccess();
-      onClose();
-    } else {
-      alert(res.message);
-    }
+      if (res.success) {
+        toast.success('Presensi Manual Tercatat', res.message);
+        onSuccess();
+        onClose();
+      } else {
+        toast.error('Presensi Manual Gagal', res.message);
+      }
+    });
   };
 
   return (
@@ -159,16 +175,18 @@ export const ManualCheckinModal: React.FC<ManualCheckinModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Simpan Presensi</span>
+              <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Presensi'}</span>
             </button>
           </div>
         </form>

@@ -72,6 +72,13 @@ import {
   Unsubscribe
 } from 'firebase/firestore';
 import { createEarlyCheckoutLog, deleteEarlyCheckoutLogByAttendanceId } from '../services/earlyCheckoutService';
+import {
+  buildParentLookupHash,
+  deleteParentStatusForStudent,
+  normalizeBirthDate,
+  rebuildAllParentStatusIndex,
+  upsertParentStatusForStudent
+} from '../services/parentStatusService';
 import { evaluateOperationalState } from '../services/scheduleService';
 import { formatLocalYYYYMMDD } from './dateUtils';
 import { initialSystemUsers, initialSchedule, getInitialAttendanceLogs } from '../data/initialData';
@@ -296,7 +303,11 @@ export const SESSION_MAX_DURATION_MS = 60 * 60 * 1000; // 1 Jam Maksimal (60 men
 export const MAX_ACTIVE_DEVICES_PER_ACCOUNT = 2; // Maksimal 2 perangkat per akun
 
 let isFirestoreInitialized = false;
+let currentSyncMode: 'none' | 'public_kiosk' | 'mobile_parent' | 'staff' = 'none';
 let unsubscribers: Unsubscribe[] = [];
+let activePublicSyncDate: string | null = null;
+let publicRecordsUnsubscriber: Unsubscribe | null = null;
+let lastPublicSyncCallback: ((status: 'connected' | 'offline' | 'synced') => void) | undefined;
 
 export interface DatabaseBackup {
   appVersion: string;
@@ -398,6 +409,7 @@ export class AttendanceStorage {
           merge: true
         }));
         await this.commitBatchOperations(ops);
+        void rebuildAllParentStatusIndex(prepared, this.getAttendanceRecords());
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, 'students/upsertBatch');
         for (const s of prepared) {
@@ -493,6 +505,14 @@ export class AttendanceStorage {
 
   // --- STOP CLOUD SYNC (UNSUBSCRIBE ALL LISTENERS) ---
   static stopCloudSync() {
+    if (publicRecordsUnsubscriber) {
+      try {
+        publicRecordsUnsubscriber();
+      } catch (e) {
+        console.warn('Error unsubscribing public records listener:', e);
+      }
+      publicRecordsUnsubscriber = null;
+    }
     if (unsubscribers && unsubscribers.length > 0) {
       unsubscribers.forEach(unsub => {
         try {
@@ -504,7 +524,306 @@ export class AttendanceStorage {
       unsubscribers = [];
     }
     isFirestoreInitialized = false;
+    currentSyncMode = 'none';
+    activePublicSyncDate = null;
     this.isCloudConnected = false;
+  }
+
+  /**
+   * Memasang listener real-time `attendance_records` khusus untuk 1 tanggal pada mode Kiosk Publik.
+   * Dipisah agar dapat di-rebind otomatis saat pergantian hari (00:00) tanpa refresh browser.
+   */
+  private static attachPublicTodayRecordsListener(
+    todayDateStr: string,
+    onSyncChange?: (status: 'connected' | 'offline' | 'synced') => void
+  ): void {
+    if (!isFirebaseConfigured || !db) return;
+
+    if (publicRecordsUnsubscriber) {
+      try {
+        publicRecordsUnsubscriber();
+      } catch (e) {
+        console.warn('Error detaching previous public records listener:', e);
+      }
+      publicRecordsUnsubscriber = null;
+    }
+
+    activePublicSyncDate = todayDateStr;
+    const recordsCol = query(
+      collection(db, 'attendance_records'),
+      where('dateFormatted', '==', todayDateStr)
+    );
+
+    publicRecordsUnsubscriber = onSnapshot(recordsCol, (snapshot) => {
+      if (!snapshot.metadata.fromCache && this.isCloudConnected === false) {
+        this.isCloudConnected = true;
+        this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: true });
+      }
+      const cloudRecords: AttendanceRecord[] = [];
+      if (!snapshot.empty) {
+        snapshot.forEach(docSnap => {
+          const data = docSnap.data() as AttendanceRecord;
+          if (data && data.id) {
+            cloudRecords.push(data);
+          }
+        });
+      }
+
+      const pendingQueue = this.getPendingSyncQueue();
+      const pendingRecordIds = new Set(
+        pendingQueue.filter(q => q.entity === 'ATTENDANCE_RECORD' && q.action !== 'DELETE').map(q => q.id)
+      );
+      const currentLocal = this.getAttendanceRecords();
+      const pendingLocal = currentLocal.filter(
+        r => r.dateFormatted === todayDateStr && pendingRecordIds.has(r.id)
+      );
+
+      const mergedMap = new Map<string, AttendanceRecord>();
+      cloudRecords.forEach(r => mergedMap.set(r.id, r));
+      pendingLocal.forEach(r => mergedMap.set(r.id, r));
+
+      const finalList = Array.from(mergedMap.values());
+      finalList.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      this.saveAttendanceRecords(finalList);
+    }, (err) => {
+      handleFirestoreError(err, OperationType.GET, 'attendance_records');
+      this.isCloudConnected = false;
+      if (onSyncChange) onSyncChange('offline');
+    });
+  }
+
+  /**
+   * Memperbarui listener tanggal aktif pada Kiosk Publik jika tanggal sudah berganti (midnight rollover).
+   */
+  static rebindPublicKioskDateIfNeeded(newDateStr?: string): boolean {
+    if (typeof window === 'undefined' || !isFirebaseConfigured) return false;
+    if (!isFirestoreInitialized || currentSyncMode !== 'public_kiosk') return false;
+
+    const targetDate = newDateStr || getLocalTodayDateString();
+    if (activePublicSyncDate === targetDate && publicRecordsUnsubscriber) {
+      return false;
+    }
+
+    console.log(`[Public Kiosk Sync] Rebinding attendance_records listener: ${activePublicSyncDate || '-'} -> ${targetDate}`);
+    this.attachPublicTodayRecordsListener(targetDate, lastPublicSyncCallback);
+    return true;
+  }
+
+  /**
+   * Memulihkan listener Kiosk Publik secara otomatis jika koneksi sempat jatuh ke offline/error
+   * atau tanggal telah berganti tanpa refresh browser.
+   */
+  static ensureCloudSyncHealthy(): void {
+    if (typeof window === 'undefined' || !isFirebaseConfigured || !this.isNetworkOnline()) return;
+
+    if (currentSyncMode === 'public_kiosk' && isFirestoreInitialized) {
+      const today = getLocalTodayDateString();
+      if (activePublicSyncDate !== today) {
+        this.rebindPublicKioskDateIfNeeded(today);
+        return;
+      }
+      if (!this.isCloudConnected) {
+        console.log('[Public Kiosk Sync] Recovering disconnected listeners after network restore...');
+        const savedCb = lastPublicSyncCallback;
+        this.stopCloudSync();
+        this.initPublicKioskSync(savedCb);
+      }
+    }
+  }
+
+  /**
+   * Mode Sinkronisasi Ringan untuk Portal Orang Tua di Mobile (`/kiosk` < 1024px):
+   * Hanya mendengarkan `settings/school_schedule` (jadwal hari ini) tanpa mengunduh
+   * daftar seluruh siswa, guru, maupun live feed absensi.
+   */
+  static initMobileParentSync(
+    onSyncChange?: (status: 'connected' | 'offline' | 'synced') => void
+  ) {
+    if (typeof window === 'undefined') return;
+
+    if (!isFirebaseConfigured) {
+      this.isCloudConnected = false;
+      this.checkAndProcessDayRollover();
+      if (onSyncChange) onSyncChange('offline');
+      return;
+    }
+
+    if (isFirestoreInitialized && (currentSyncMode === 'mobile_parent' || currentSyncMode === 'public_kiosk' || currentSyncMode === 'staff')) {
+      return;
+    }
+
+    if (isFirestoreInitialized) {
+      this.stopCloudSync();
+    }
+    isFirestoreInitialized = true;
+    currentSyncMode = 'mobile_parent';
+
+    try {
+      const settingsDoc = doc(db, 'settings', 'school_schedule');
+      const unsubSettings = onSnapshot(settingsDoc, (docSnap) => {
+        const isFromCache = Boolean((docSnap as any)?.metadata?.fromCache);
+        if (!isFromCache && this.isCloudConnected === false) {
+          this.isCloudConnected = true;
+          this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: true });
+        }
+        if (docSnap.exists()) {
+          const rawCloudSchedule = docSnap.data() as Partial<SchoolSchedule>;
+          const normalizedCloudSchedule = this.normalizeSchedule(rawCloudSchedule);
+          safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalizedCloudSchedule));
+          this.broadcastSync('SCHEDULE_UPDATED', normalizedCloudSchedule);
+          if (onSyncChange) onSyncChange('synced');
+        }
+      }, (err) => {
+        handleFirestoreError(err, OperationType.GET, 'settings/school_schedule');
+        this.isCloudConnected = false;
+        if (onSyncChange) onSyncChange('offline');
+      });
+
+      unsubscribers = [unsubSettings];
+      this.isCloudConnected = true;
+      this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: this.isNetworkOnline() });
+      this.checkAndProcessDayRollover();
+      if (onSyncChange) onSyncChange('connected');
+    } catch (err) {
+      console.warn('Mobile Parent Firestore sync fallback:', err);
+      this.isCloudConnected = false;
+      if (onSyncChange) onSyncChange('offline');
+    }
+  }
+
+  /**
+   * Memperbarui 1 dokumen `parent_status/{lookupHash}` berdasarkan record presensi siswa terbaru.
+   */
+  static syncParentStatusForRecord(record: AttendanceRecord): void {
+    if (!record || record.userType === 'TEACHER') return;
+    const students = this.getStudents();
+    const cleanUid = (record.rfidUid || '').trim().toUpperCase();
+    const student = students.find(
+      s =>
+        (record.studentId && s.id === record.studentId) ||
+        (cleanUid && s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid)
+    );
+    if (!student || !student.nisn || !student.birthDate) return;
+    void upsertParentStatusForStudent(student, this.getAttendanceRecords(), {
+      todayDateStr: record.dateFormatted || this.getTodayDate()
+    });
+  }
+
+  // --- INITIALIZE PUBLIC KIOSK CLOUD SYNC (READ-ONLY COLLECTIONS, NO STAFF SESSION REQUIRED) ---
+  static initPublicKioskSync(
+    onSyncChange?: (status: 'connected' | 'offline' | 'synced') => void
+  ) {
+    if (typeof window === 'undefined') return;
+
+    if (!isFirebaseConfigured) {
+      this.isCloudConnected = false;
+      this.checkAndProcessDayRollover();
+      if (onSyncChange) onSyncChange('offline');
+      return;
+    }
+
+    // Jika sudah berjalan dalam mode public_kiosk atau staff, jangan re-subscribe berulang
+    if (isFirestoreInitialized && (currentSyncMode === 'public_kiosk' || currentSyncMode === 'staff')) {
+      if (currentSyncMode === 'public_kiosk') {
+        this.rebindPublicKioskDateIfNeeded();
+      }
+      return;
+    }
+
+    if (isFirestoreInitialized) {
+      this.stopCloudSync();
+    }
+    isFirestoreInitialized = true;
+    currentSyncMode = 'public_kiosk';
+    lastPublicSyncCallback = onSyncChange;
+
+    try {
+      // 1. Subscribe to Students Collection (Read-Only, NO cloud seeding in public mode)
+      const studentsCol = collection(db, 'students');
+      const unsubStudents = onSnapshot(studentsCol, (snapshot) => {
+        if (!snapshot.metadata.fromCache && this.isCloudConnected === false) {
+          this.isCloudConnected = true;
+          this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: true });
+        }
+        if (!snapshot.empty) {
+          const cloudStudents: Student[] = [];
+          snapshot.forEach(docSnap => {
+            const data = docSnap.data() as Student;
+            const studentId = data?.id || docSnap.id;
+            if (data && studentId && data.name) {
+              cloudStudents.push({ ...data, id: studentId });
+            }
+          });
+          safeStorageSet(STORAGE_KEYS.STUDENTS, JSON.stringify(cloudStudents));
+          this.broadcastSync('STUDENTS_UPDATED');
+          this.autoHealAttendanceRecords();
+          if (onSyncChange) onSyncChange('synced');
+        }
+      }, (err) => {
+        handleFirestoreError(err, OperationType.GET, 'students');
+        this.isCloudConnected = false;
+        if (onSyncChange) onSyncChange('offline');
+      });
+
+      // 2. Subscribe to Teachers Collection (Read-Only, NO cloud seeding in public mode)
+      const teachersCol = collection(db, 'teachers');
+      const unsubTeachers = onSnapshot(teachersCol, (snapshot) => {
+        if (!snapshot.empty) {
+          const cloudTeachers: Teacher[] = [];
+          snapshot.forEach(docSnap => {
+            const data = docSnap.data() as Teacher;
+            const teacherId = data?.id || docSnap.id;
+            if (data && teacherId && data.name) {
+              cloudTeachers.push({ ...data, id: teacherId });
+            }
+          });
+          safeStorageSet(STORAGE_KEYS.TEACHERS, JSON.stringify(cloudTeachers));
+          this.broadcastSync('TEACHERS_UPDATED');
+          this.autoHealAttendanceRecords();
+        }
+      }, (err) => {
+        handleFirestoreError(err, OperationType.GET, 'teachers');
+      });
+
+      // 3. Subscribe to School Schedule Settings (Read-Only, NO cloud seeding in public mode)
+      const settingsDoc = doc(db, 'settings', 'school_schedule');
+      const unsubSettings = onSnapshot(settingsDoc, (docSnap) => {
+        const isFromCache = Boolean((docSnap as any)?.metadata?.fromCache);
+        if (!isFromCache && this.isCloudConnected === false) {
+          this.isCloudConnected = true;
+          this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: true });
+        }
+        if (docSnap.exists()) {
+          const rawCloudSchedule = docSnap.data() as Partial<SchoolSchedule>;
+          const normalizedCloudSchedule = this.normalizeSchedule(rawCloudSchedule);
+          safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalizedCloudSchedule));
+          this.broadcastSync('SCHEDULE_UPDATED', normalizedCloudSchedule);
+        }
+      }, (err) => {
+        handleFirestoreError(err, OperationType.GET, 'settings/school_schedule');
+      });
+
+      // 4. Subscribe to Today's Attendance Records Only (Live Feed Kiosk & Parent Monitor)
+      const todayDateStr = getLocalTodayDateString();
+      this.attachPublicTodayRecordsListener(todayDateStr, onSyncChange);
+
+      // NOTE: Deliberately EXCLUDES system_users, late_followups, daily_attendance_recap,
+      // alumni_data, academic_archives, and teacher_monthly_matrix in public kiosk mode.
+      unsubscribers = [
+        unsubStudents,
+        unsubTeachers,
+        unsubSettings
+      ];
+      this.isCloudConnected = true;
+      this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: this.isNetworkOnline() });
+      this.checkAndProcessDayRollover();
+
+      if (onSyncChange) onSyncChange('connected');
+    } catch (err) {
+      console.warn('Public Kiosk Firestore sync fallback:', err);
+      this.isCloudConnected = false;
+      if (onSyncChange) onSyncChange('offline');
+    }
   }
 
   // --- INITIALIZE CLOUD SYNC WITH FIRESTORE (MULTI-DEVICE REAL-TIME PERSISTENCE) ---
@@ -531,6 +850,7 @@ export class AttendanceStorage {
       this.stopCloudSync();
     }
     isFirestoreInitialized = true;
+    currentSyncMode = 'staff';
 
     try {
       // 1. Subscribe to Students Collection
@@ -952,6 +1272,7 @@ export class AttendanceStorage {
         unsubTeacherMatrix
       ];
       this.isCloudConnected = true;
+      this.broadcastSync('NETWORK_STATUS_CHANGED', { isOnline: this.isNetworkOnline() });
 
       // Check day rollover on sync initialization
       this.checkAndProcessDayRollover();
@@ -1478,12 +1799,17 @@ export class AttendanceStorage {
       ...student,
       nis: student.nis ? normalizeCode(student.nis) : undefined,
       nisn: normalizeCode(student.nisn),
+      birthDate: normalizeBirthDate(student.birthDate) || undefined,
       rfidUid: normalizeCode(student.rfidUid)
     };
 
     const updated = [cleanStudent, ...students];
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
     this.broadcastSync('STUDENTS_UPDATED');
+
+    if (cleanStudent.nisn && cleanStudent.birthDate) {
+      void upsertParentStatusForStudent(cleanStudent, this.getAttendanceRecords());
+    }
 
     if (!this.isNetworkOnline()) {
       this.addToSyncQueue({
@@ -1523,16 +1849,32 @@ export class AttendanceStorage {
       throw new Error(dupCheck.blockingMessage || 'Gagal memperbarui siswa: Data memiliki kode unik duplikat!');
     }
 
+    const previousStudent = students.find(s => s.id === student.id);
     const studentWithTimestamp: Student = {
       ...student,
       nis: student.nis ? normalizeCode(student.nis) : undefined,
       nisn: normalizeCode(student.nisn),
+      birthDate: normalizeBirthDate(student.birthDate) || undefined,
       rfidUid: normalizeCode(student.rfidUid),
       updatedAt: new Date().toISOString()
     };
     const updated = students.map(s => s.id === student.id ? studentWithTimestamp : s);
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
     this.broadcastSync('STUDENTS_UPDATED');
+
+    // Sinkronkan indeks parent_status (hapus hash lama jika NISN atau Tanggal Lahir berubah)
+    void (async () => {
+      const prevHash = previousStudent
+        ? await buildParentLookupHash(previousStudent.nisn || '', previousStudent.birthDate || '')
+        : '';
+      if (studentWithTimestamp.nisn && studentWithTimestamp.birthDate) {
+        await upsertParentStatusForStudent(studentWithTimestamp, this.getAttendanceRecords(), {
+          previousHash: prevHash || undefined
+        });
+      } else if (prevHash && previousStudent) {
+        await deleteParentStatusForStudent(previousStudent);
+      }
+    })();
 
     // Cascade update to attendance records (auto-heal typos in existing attendance logs)
     try {
@@ -1594,9 +1936,14 @@ export class AttendanceStorage {
 
   static deleteStudent(studentId: string) {
     const students = this.getStudents();
+    const removedStudent = students.find(s => s.id === studentId);
     const updated = students.filter(s => s.id !== studentId);
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(updated));
     this.broadcastSync('STUDENTS_UPDATED');
+
+    if (removedStudent) {
+      void deleteParentStatusForStudent(removedStudent);
+    }
 
     if (!this.isNetworkOnline()) {
       this.addToSyncQueue({
@@ -2950,26 +3297,36 @@ export class AttendanceStorage {
       delete kioskUser.password;
       delete kioskUser.passwordHash;
 
-      const currentUsers = this.getSystemUsers();
+      const currentUsers = this.getSystemUsers({ includeDeleted: true });
       const updatedList = currentUsers.some(u => u.id === found!.id)
         ? currentUsers.map(u => u.id === found!.id ? kioskUser : u)
         : [...currentUsers, kioskUser];
       safeStorageSet(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
       safeStorageSet(STORAGE_KEYS.CURRENT_SESSION_ID, newSession.sessionId);
       safeStorageSet(STORAGE_KEYS.CURRENT_USER_ID, found.id);
-      this.broadcastSync('USERS_UPDATED');
 
-      if (isFirebaseConfigured && this.isNetworkOnline()) {
-        updateDoc(doc(db, 'system_users', found.id), {
-          lastLogin: now,
-          updatedAt: now,
-          activeSessions: [newSession],
-          password: deleteField(),
-          passwordHash: deleteField()
-        }).catch(err => {
-          handleFirestoreError(err, OperationType.UPDATE, `system_users/${found!.id}`);
-        });
+      const canReachFirebase = isFirebaseConfigured && (typeof navigator === 'undefined' || navigator.onLine) && !this.getSimulateOffline();
+      if (canReachFirebase) {
+        try {
+          await updateDoc(doc(db, 'system_users', found.id), {
+            lastLogin: now,
+            updatedAt: now,
+            activeSessions: [newSession],
+            password: deleteField(),
+            passwordHash: deleteField()
+          });
+          this.isCloudConnected = true;
+        } catch (err: any) {
+          if (err?.code === 'not-found') {
+            await setDoc(doc(db, 'system_users', found.id), sanitizeForFirestore(kioskUser), { merge: true }).catch(() => {});
+            this.isCloudConnected = true;
+          } else {
+            handleFirestoreError(err, OperationType.UPDATE, `system_users/${found!.id}`);
+          }
+        }
       }
+
+      this.broadcastSync('USERS_UPDATED');
 
       return {
         success: true,
@@ -3016,7 +3373,7 @@ export class AttendanceStorage {
     delete updatedUser.password;
     delete updatedUser.passwordHash;
 
-    const currentUsers = this.getSystemUsers();
+    const currentUsers = this.getSystemUsers({ includeDeleted: true });
     const updatedList = currentUsers.some(u => u.id === found!.id)
       ? currentUsers.map(u => u.id === found!.id ? updatedUser : u)
       : [...currentUsers, updatedUser];
@@ -3024,19 +3381,29 @@ export class AttendanceStorage {
     safeStorageSet(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
     safeStorageSet(STORAGE_KEYS.CURRENT_SESSION_ID, newSession.sessionId);
     safeStorageSet(STORAGE_KEYS.CURRENT_USER_ID, found.id);
-    this.broadcastSync('USERS_UPDATED');
 
-    if (isFirebaseConfigured && this.isNetworkOnline()) {
-      updateDoc(doc(db, 'system_users', found.id), {
-        lastLogin: now,
-        updatedAt: now,
-        activeSessions: updatedSessions,
-        password: deleteField(),
-        passwordHash: deleteField()
-      }).catch(err => {
-        handleFirestoreError(err, OperationType.UPDATE, `system_users/${found!.id}`);
-      });
+    const canReachFirebase = isFirebaseConfigured && (typeof navigator === 'undefined' || navigator.onLine) && !this.getSimulateOffline();
+    if (canReachFirebase) {
+      try {
+        await updateDoc(doc(db, 'system_users', found.id), {
+          lastLogin: now,
+          updatedAt: now,
+          activeSessions: updatedSessions,
+          password: deleteField(),
+          passwordHash: deleteField()
+        });
+        this.isCloudConnected = true;
+      } catch (err: any) {
+        if (err?.code === 'not-found') {
+          await setDoc(doc(db, 'system_users', found.id), sanitizeForFirestore(updatedUser), { merge: true }).catch(() => {});
+          this.isCloudConnected = true;
+        } else {
+          handleFirestoreError(err, OperationType.UPDATE, `system_users/${found!.id}`);
+        }
+      }
     }
+
+    this.broadcastSync('USERS_UPDATED');
 
     return {
       success: true,
@@ -3087,17 +3454,18 @@ export class AttendanceStorage {
     user?: SystemUser;
     isDisplaced?: boolean;
     isExpired?: boolean;
+    isDeactivated?: boolean;
     reason?: string;
   } {
     const users = this.getSystemUsers();
     const user = users.find(u => u.id === userId);
 
     if (!user) {
-      return { isValid: false, reason: 'Pengguna tidak ditemukan dalam sistem.' };
+      return { isValid: false, isDeactivated: true, reason: 'Pengguna tidak ditemukan dalam sistem.' };
     }
 
     if (!user.isActive || user.deletedAt) {
-      return { isValid: false, reason: 'Akun telah dihapus atau dinonaktifkan oleh Administrator.' };
+      return { isValid: false, isDeactivated: true, reason: 'Akun telah dihapus atau dinonaktifkan oleh Administrator.' };
     }
 
     // Role kiosk memiliki sesi permanen tanpa rotasi/kedaluwarsa sesi
@@ -3165,10 +3533,8 @@ export class AttendanceStorage {
     const uid = userId || this.getCurrentUserId();
     const sid = sessionId || this.getCurrentSessionId();
 
-    if (uid && sid) {
-      this.revokeUserSession(uid, sid);
-    }
-
+    // Clear local session markers FIRST before revoking the session in storage/Firestore
+    // so same-tab USERS_UPDATED sync listeners never misclassify voluntary logout as a forced displacement.
     if (typeof window !== 'undefined') {
       localStorage.removeItem(STORAGE_KEYS.CURRENT_SESSION_ID);
       localStorage.removeItem(STORAGE_KEYS.CURRENT_USER_ID);
@@ -3178,6 +3544,10 @@ export class AttendanceStorage {
 
     this.stopCloudSync();
 
+    if (uid && sid) {
+      this.revokeUserSession(uid, sid, { silentBroadcast: true });
+    }
+
     try {
       await signOut(auth);
     } catch (e) {
@@ -3185,7 +3555,11 @@ export class AttendanceStorage {
     }
   }
 
-  static revokeUserSession(userId: string, sessionId: string): { success: boolean; message: string } {
+  static revokeUserSession(
+    userId: string,
+    sessionId: string,
+    options?: { silentBroadcast?: boolean }
+  ): { success: boolean; message: string } {
     const users = this.getSystemUsers();
     const user = users.find(u => u.id === userId);
     if (!user) return { success: false, message: 'User tidak ditemukan.' };
@@ -3199,7 +3573,9 @@ export class AttendanceStorage {
 
     const updatedList = users.map(u => u.id === userId ? updatedUser : u);
     localStorage.setItem(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
-    this.broadcastSync('USERS_UPDATED');
+    if (!options?.silentBroadcast) {
+      this.broadcastSync('USERS_UPDATED');
+    }
 
     setDoc(doc(db, 'system_users', userId), sanitizeForFirestore(updatedUser)).catch(err => {
       handleFirestoreError(err, OperationType.UPDATE, `system_users/${userId}`);
@@ -3639,6 +4015,8 @@ export class AttendanceStorage {
       
       // Update active date marker to today first to prevent duplicate trigger
       safeStorageSet(STORAGE_KEYS.LAST_ACTIVE_DATE, today);
+      // Otomatis pindahkan listener attendance_records Kiosk Publik ke tanggal hari baru tanpa refresh
+      this.rebindPublicKioskDateIfNeeded(today);
 
       // Jika offline dan Firebase aktif, lewati simpan cloud agar tidak menimpa rekap cloud lengkap
       if (isFirebaseConfigured && !this.isNetworkOnline()) {
@@ -3801,8 +4179,8 @@ export class AttendanceStorage {
       totalRecordsCount: dateRecords.length
     };
 
-    // 2. Anti-timpa guard pada Cloud Firestore
-    if (isFirebaseConfigured && this.isNetworkOnline()) {
+    // 2. Anti-timpa guard pada Cloud Firestore (hanya untuk sesi staff terautentikasi)
+    if (isFirebaseConfigured && this.isNetworkOnline() && auth.currentUser) {
       try {
         const recapDocRef = doc(db, 'daily_attendance_recap', recap.id);
         const existingSnap = await getDoc(recapDocRef);
@@ -4138,6 +4516,7 @@ export class AttendanceStorage {
             isOfflineCreated: true
           });
         });
+        this.syncParentStatusForRecord(newRecord);
       }
 
       const todayTeacherEntries = records.filter(r => r.dateFormatted === todayStr && r.type === 'MASUK' && (r.userType === 'TEACHER' || !!r.teacherId));
@@ -4362,6 +4741,7 @@ export class AttendanceStorage {
           isOfflineCreated: true
         });
       });
+      this.syncParentStatusForRecord(newRecord);
     }
 
     const todayStudentEntries = records.filter(r => r.dateFormatted === todayStr && r.type === 'MASUK' && (r.userType === 'STUDENT' || (!r.userType && r.studentId)));
@@ -4514,6 +4894,7 @@ export class AttendanceStorage {
           isOfflineCreated: true
         });
       });
+      this.syncParentStatusForRecord(newRecord);
     }
 
     // Catat secara otomatis ke koleksi early_checkout_logs untuk analitik & rekap
@@ -4641,6 +5022,7 @@ export class AttendanceStorage {
           isOfflineCreated: true
         });
       });
+      this.syncParentStatusForRecord(newRecord);
     }
 
     return {
@@ -5000,9 +5382,10 @@ export class AttendanceStorage {
       ...schedule,
       ...fields
     };
-    this.saveSchedule(updatedSchedule);
+    safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(updatedSchedule));
+    this.broadcastSync('SCHEDULE_UPDATED', updatedSchedule);
 
-    if (isFirebaseConfigured && this.isNetworkOnline()) {
+    if (isFirebaseConfigured && this.isNetworkOnline() && auth.currentUser) {
       try {
         await updateDoc(doc(db, 'settings', 'school_schedule'), {
           manualScannerLock: fields.manualScannerLock ?? schedule.manualScannerLock ?? false,

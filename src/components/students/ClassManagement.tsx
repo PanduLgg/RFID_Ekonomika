@@ -18,7 +18,10 @@ import { hasPermission } from '../../lib/permissions';
 import { TablePagination } from '../TablePagination';
 import { BaseModal } from '../ui/BaseModal';
 import { StatusBadge } from '../ui/StatusBadge';
+import { useActionLock } from '../../hooks/useActionLock';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 
 export interface ClassManagementProps {
   currentUser?: { username: string; role: Role; name: string; permissions?: string[]; allowedFeatures?: string[] } | null;
@@ -35,6 +38,8 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
   onOpenAcademicRollover,
   showToast
 }) => {
+  const { toast } = useToast();
+  const { confirm } = useConfirm();
   const [schedule] = useState<SchoolSchedule>(() => scheduleProp || AttendanceStorage.getSchedule());
   const [classes, setClasses] = useState<string[]>(() => AttendanceStorage.getClasses());
   const [students, setStudents] = useState<Student[]>(() => AttendanceStorage.getStudents());
@@ -197,61 +202,74 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
     }
   };
 
+  const { isLocked: isMutatingClass, runLocked: runClassLocked } = useActionLock(400);
+
   // Add Class Handlers
   const handleAddSingleClass = (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = singleClassName.trim();
-    if (!clean) {
-      alert('Nama kelas tidak boleh kosong!');
-      return;
-    }
+    void runClassLocked(() => {
+      const clean = singleClassName.trim();
+      if (!clean) {
+        toast.warning('Nama Kelas Kosong', 'Nama kelas tidak boleh kosong!');
+        return;
+      }
 
-    const res = AttendanceStorage.addClass(clean);
-    if (!res.success) {
-      alert(res.message);
-      return;
-    }
+      const res = AttendanceStorage.addClass(clean);
+      if (!res.success) {
+        toast.error('Gagal Menambah Kelas', res.message);
+        return;
+      }
 
-    setSingleClassName('');
-    setIsAddClassModalOpen(false);
-    refreshData();
-    showToast?.(res.message);
+      setSingleClassName('');
+      setIsAddClassModalOpen(false);
+      refreshData();
+      showToast?.(res.message);
+    });
   };
 
   const handleAddBatchClasses = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!batchClassInput.trim()) {
-      alert('Masukkan setidaknya satu nama kelas!');
-      return;
-    }
+    void runClassLocked(() => {
+      if (!batchClassInput.trim()) {
+        toast.warning('Daftar Kelas Kosong', 'Masukkan setidaknya satu nama kelas!');
+        return;
+      }
 
-    const names = batchClassInput
-      .split(/[\n,]+/)
-      .map(s => s.trim())
-      .filter(Boolean);
+      const names = batchClassInput
+        .split(/[\n,]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
 
-    const res = AttendanceStorage.addClasses(names);
-    if (!res.success) {
-      alert(res.message);
-      return;
-    }
+      const res = AttendanceStorage.addClasses(names);
+      if (!res.success) {
+        toast.error('Gagal Menambah Kelas', res.message);
+        return;
+      }
 
-    setBatchClassInput('');
-    setIsAddClassModalOpen(false);
-    refreshData();
-    showToast?.(res.message);
+      setBatchClassInput('');
+      setIsAddClassModalOpen(false);
+      refreshData();
+      showToast?.(res.message);
+    });
   };
 
   // Delete Class Handlers
-  const handleSingleDeleteClass = (className: string) => {
+  const handleSingleDeleteClass = async (className: string) => {
     const clean = className.trim();
     const studentCount = classStudentCounts[clean] || 0;
-    let confirmMsg = `Apakah Anda yakin ingin menghapus kelas "${clean}"?`;
-    if (studentCount > 0) {
-      confirmMsg += `\n\nPeringatan: Terdapat ${studentCount} siswa yang saat ini terdaftar di kelas ini.`;
-    }
 
-    if (window.confirm(confirmMsg)) {
+    const confirmed = await confirm({
+      title: 'Hapus Data Kelas',
+      message: `Apakah Anda yakin ingin menghapus kelas "${clean}"?`,
+      description:
+        studentCount > 0
+          ? `Peringatan: Terdapat ${studentCount} siswa yang saat ini terdaftar di kelas ini.`
+          : undefined,
+      confirmLabel: 'Ya, Hapus',
+      variant: 'danger'
+    });
+
+    if (confirmed) {
       const res = AttendanceStorage.deleteClass(clean);
       setClasses(res.classes);
       setSelectedClassNames(prev => prev.filter(c => c.trim().toLowerCase() !== clean.toLowerCase()));
@@ -262,33 +280,35 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
 
   const handleConfirmBulkDeleteClasses = () => {
     if (selectedClassNames.length === 0) return;
+    void runClassLocked(() => {
+      const res = AttendanceStorage.bulkDeleteClasses(selectedClassNames, {
+        deleteStudents: deleteClassWithStudents
+      });
 
-    const res = AttendanceStorage.bulkDeleteClasses(selectedClassNames, {
-      deleteStudents: deleteClassWithStudents
+      setClasses(res.classes);
+      setSelectedClassNames([]);
+      setIsBulkDeleteClassModalOpen(false);
+      setDeleteClassWithStudents(false);
+      refreshData();
+      showToast?.(res.message);
     });
-
-    setClasses(res.classes);
-    setSelectedClassNames([]);
-    setIsBulkDeleteClassModalOpen(false);
-    setDeleteClassWithStudents(false);
-    refreshData();
-    showToast?.(res.message);
   };
 
   // Rename Class Handler
   const handleSaveRenameClass = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingClassModal || !editingClassModal.newName.trim()) return;
+    void runClassLocked(() => {
+      const res = AttendanceStorage.updateClass(editingClassModal.oldName, editingClassModal.newName);
+      if (!res.success) {
+        toast.error('Gagal Mengubah Nama Kelas', res.message);
+        return;
+      }
 
-    const res = AttendanceStorage.updateClass(editingClassModal.oldName, editingClassModal.newName);
-    if (!res.success) {
-      alert(res.message);
-      return;
-    }
-
-    setEditingClassModal(null);
-    refreshData();
-    showToast?.(res.message);
+      setEditingClassModal(null);
+      refreshData();
+      showToast?.(res.message);
+    });
   };
 
   return (
@@ -330,26 +350,14 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
           <button
             type="button"
             onClick={() => {
-              setAddClassMode('batch');
-              setIsAddClassModalOpen(true);
-            }}
-            className="h-10 px-3.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-medium text-sm rounded-lg transition-colors cursor-pointer flex items-center gap-2 shadow-sm"
-            title="Tambah Banyak Kelas Sekaligus"
-          >
-            <Layers className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-            <span>Tambah Massal</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
               setAddClassMode('single');
               setIsAddClassModalOpen(true);
             }}
             className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors cursor-pointer flex items-center gap-2"
+            title="Tambah 1 Kelas atau Massal"
           >
             <Plus className="w-4 h-4" />
-            <span>Tambah 1 Kelas</span>
+            <span>Tambah Kelas</span>
           </button>
         </div>
       </div>
@@ -439,35 +447,24 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
               <option value="OTHER">Lainnya / Format Khusus</option>
             </select>
           </div>
+        </div>
 
-          {/* Select All / Deselect Action */}
-          <div className="flex items-center justify-between px-3.5 h-10 bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-lg">
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={filteredAndSortedClasses.length > 0 && selectedClassNames.length === filteredAndSortedClasses.length}
-                onChange={(e) => handleSelectAllClasses(e.target.checked)}
-                className="ui-checkbox cursor-pointer"
-              />
-              <span>Pilih Semua ({filteredAndSortedClasses.length})</span>
-            </label>
+        {/* Indikator Data Ditemukan */}
+        <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-3">
+            <span>
+              Ditemukan <strong className="text-slate-800 dark:text-slate-200 font-mono tabular-nums">{filteredAndSortedClasses.length}</strong> dari total <span className="font-mono tabular-nums">{classes.length}</span> kelas
+            </span>
             {selectedClassNames.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSelectedClassNames([])}
                 className="text-[11px] text-rose-600 dark:text-rose-400 hover:underline font-semibold cursor-pointer"
               >
-                Batal ({selectedClassNames.length})
+                Batal Pilihan ({selectedClassNames.length})
               </button>
             )}
           </div>
-        </div>
-
-        {/* Indikator Data Ditemukan */}
-        <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-          <span>
-            Ditemukan <strong className="text-slate-800 dark:text-slate-200 font-mono tabular-nums">{filteredAndSortedClasses.length}</strong> dari total <span className="font-mono tabular-nums">{classes.length}</span> kelas
-          </span>
           <span className="text-[11px] text-slate-400 dark:text-slate-500 hidden sm:inline">
             Klik judul kolom di tabel untuk mengurutkan data
           </span>

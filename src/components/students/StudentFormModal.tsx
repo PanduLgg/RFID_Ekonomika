@@ -11,10 +11,12 @@ import {
 import { Student, Teacher } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import { checkStudentDuplicate, DuplicateValidationResult, normalizeCode } from '../../lib/duplicateValidator';
+import { normalizeBirthDate } from '../../services/parentStatusService';
 import { processAndCompressImage } from '../../lib/imageUtils';
 import { UserAvatar } from '../UserAvatar';
 import { BaseModal } from '../ui/BaseModal';
 import { useToast } from '../../context/ToastContext';
+import { useActionLock } from '../../hooks/useActionLock';
 
 export interface StudentFormModalProps {
   isOpen: boolean;
@@ -46,6 +48,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     name: string;
     nisn: string;
     nis: string;
+    birthDate: string;
     class: string;
     rfidUid: string;
     gender: 'L' | 'P';
@@ -54,6 +57,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     name: '',
     nisn: '',
     nis: '',
+    birthDate: '',
     class: defaultClass,
     rfidUid: '',
     gender: 'L',
@@ -69,6 +73,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         name: editingStudent.name || '',
         nisn: editingStudent.nisn || '',
         nis: editingStudent.nis || '',
+        birthDate: normalizeBirthDate(editingStudent.birthDate),
         class: editingStudent.class || defaultClass,
         rfidUid: editingStudent.rfidUid || '',
         gender: editingStudent.gender || 'L',
@@ -79,6 +84,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
         name: '',
         nisn: `00${Math.floor(10000000 + Math.random() * 90000000)}`,
         nis: '',
+        birthDate: '',
         class: defaultClass,
         rfidUid: `000${Math.floor(10000000 + Math.random() * 90000000)}`,
         gender: 'L',
@@ -105,6 +111,8 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     );
   }, [isOpen, studentForm, students, teachers, editingStudent]);
 
+  const { isLocked: isSaving, runLocked: runSaveLocked } = useActionLock(400);
+
   const executeSave = (
     cleanName: string,
     cleanClass: string,
@@ -112,47 +120,56 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     cleanNis: string,
     cleanRfid: string
   ) => {
-    try {
-      if (editingStudent) {
-        const updated: Student = {
-          ...editingStudent,
-          name: cleanName,
-          class: cleanClass,
-          nisn: cleanNisn,
-          nis: cleanNis || undefined,
-          rfidUid: cleanRfid,
-          gender: studentForm.gender,
-          avatarUrl: studentForm.avatarUrl || undefined,
-          updatedAt: new Date().toISOString()
-        };
-        AttendanceStorage.updateStudent(updated);
-        toast.success('Data Siswa Diperbarui', `${updated.name} berhasil disimpan ke cloud.`);
-        showToast?.(`Data siswa "${updated.name}" berhasil diperbarui!`);
-        onSaveSuccess?.(updated, true);
-      } else {
-        const newStudent: Student = {
-          id: `std-${Date.now()}`,
-          name: cleanName,
-          class: cleanClass,
-          nisn: cleanNisn,
-          nis: cleanNis || undefined,
-          rfidUid: cleanRfid,
-          gender: studentForm.gender || 'L',
-          avatarUrl: studentForm.avatarUrl || undefined,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        AttendanceStorage.addStudent(newStudent);
-        toast.success('Siswa Baru Ditambahkan', `${newStudent.name} berhasil didaftarkan.`);
-        showToast?.(`Siswa baru "${newStudent.name}" berhasil ditambahkan!`);
-        onSaveSuccess?.(newStudent, false);
-      }
+    void runSaveLocked(() => {
+      try {
+        // Auto-register class if new (only when actually saving, not before soft-warning confirmation)
+        if (cleanClass && !classes.some(c => c.trim().toLowerCase() === cleanClass.toLowerCase())) {
+          AttendanceStorage.addClass(cleanClass);
+        }
 
-      setSoftWarningModal(null);
-      onClose();
-    } catch (err: any) {
-      toast.error('Gagal Menyimpan', err.message || 'Gagal menyimpan data siswa!');
-    }
+        const cleanBirthDate = normalizeBirthDate(studentForm.birthDate);
+
+        if (editingStudent) {
+          const updated: Student = {
+            ...editingStudent,
+            name: cleanName,
+            class: cleanClass,
+            nisn: cleanNisn,
+            nis: cleanNis || undefined,
+            birthDate: cleanBirthDate || undefined,
+            rfidUid: cleanRfid,
+            gender: studentForm.gender,
+            avatarUrl: studentForm.avatarUrl || undefined,
+            updatedAt: new Date().toISOString()
+          };
+          AttendanceStorage.updateStudent(updated);
+          toast.success('Data Siswa Diperbarui', `${updated.name} berhasil disimpan ke cloud.`);
+          onSaveSuccess?.(updated, true);
+        } else {
+          const newStudent: Student = {
+            id: `std-${Date.now()}`,
+            name: cleanName,
+            class: cleanClass,
+            nisn: cleanNisn,
+            nis: cleanNis || undefined,
+            birthDate: cleanBirthDate || undefined,
+            rfidUid: cleanRfid,
+            gender: studentForm.gender || 'L',
+            avatarUrl: studentForm.avatarUrl || undefined,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          };
+          AttendanceStorage.addStudent(newStudent);
+          toast.success('Siswa Baru Ditambahkan', `${newStudent.name} berhasil didaftarkan.`);
+          onSaveSuccess?.(newStudent, false);
+        }
+
+        setSoftWarningModal(null);
+        onClose();
+      } catch (err: any) {
+        toast.error('Gagal Menyimpan', err.message || 'Gagal menyimpan data siswa!');
+      }
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -164,18 +181,13 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
     const cleanRfid = normalizeCode(studentForm.rfidUid);
 
     if (!cleanName || !cleanRfid) {
-      alert('Nama dan RFID UID wajib diisi!');
+      toast.warning('Data Belum Lengkap', 'Nama dan RFID UID wajib diisi!');
       return;
     }
 
     if (studentValidation.blocked) {
-      alert(studentValidation.blockingMessage || 'Data memiliki kode unik duplikat!');
+      toast.error('Data Duplikat', studentValidation.blockingMessage || 'Data memiliki kode unik duplikat!');
       return;
-    }
-
-    // Auto-register class if new
-    if (cleanClass && !classes.some(c => c.trim().toLowerCase() === cleanClass.toLowerCase())) {
-      AttendanceStorage.addClass(cleanClass);
     }
 
     // Soft warning if name matches another student
@@ -301,8 +313,8 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
             </div>
           </div>
 
-          {/* Gender & RFID Tag UID */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Gender, Tanggal Lahir & RFID Tag UID */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Jenis Kelamin
@@ -319,12 +331,29 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Tanggal Lahir <span className="text-[10px] font-normal text-slate-400">(Portal Ortu)</span>
+              </label>
+              <input
+                type="date"
+                value={studentForm.birthDate}
+                onChange={(e) => setStudentForm({ ...studentForm, birthDate: e.target.value })}
+                className="ui-input w-full bg-slate-50 dark:bg-[#0B1120] border border-slate-300 dark:border-slate-700 rounded-lg px-3 h-10 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 RFID Tag UID *
               </label>
               <input
                 type="text"
                 value={studentForm.rfidUid}
                 onChange={(e) => setStudentForm({ ...studentForm, rfidUid: normalizeCode(e.target.value) })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'NumpadEnter') {
+                    e.preventDefault();
+                  }
+                }}
                 className={`ui-input w-full bg-slate-50 dark:bg-[#0B1120] border rounded-lg px-3.5 h-10 text-xs font-mono font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
                   studentValidation.fieldErrors.rfidUid 
                     ? 'border-rose-500 text-rose-600 dark:text-rose-400 focus:border-rose-500' 
@@ -388,7 +417,6 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
                             const compressedBase64 = await processAndCompressImage(file, 256, 256, 0.82);
                             setStudentForm(prev => ({ ...prev, avatarUrl: compressedBase64 }));
                             toast.success('Foto Siswa Diunggah', 'Foto siswa berhasil dikompresi & siap disimpan.');
-                            showToast?.('Foto siswa berhasil diunggah & siap disimpan ke database!');
                           } catch (err: any) {
                             toast.error('Gagal Memproses Foto', err.message || 'Gagal memproses file foto');
                           }
@@ -437,14 +465,14 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
             
             <button
               type="submit"
-              disabled={studentValidation.blocked}
+              disabled={studentValidation.blocked || isSaving}
               className={`h-10 px-5 rounded-lg text-xs font-medium transition-colors shadow-sm cursor-pointer ${
-                studentValidation.blocked 
+                studentValidation.blocked || isSaving
                   ? 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 border border-slate-300 dark:border-slate-700' 
                   : 'bg-blue-600 hover:bg-blue-700 text-white'
               }`}
             >
-              Simpan Siswa
+              {isSaving ? 'Menyimpan...' : 'Simpan Siswa'}
             </button>
           </div>
         </form>
@@ -471,9 +499,10 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
               <button
                 type="button"
                 onClick={softWarningModal.onConfirm}
-                className="h-10 px-5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-medium shadow-sm cursor-pointer transition-colors"
+                disabled={isSaving}
+                className="h-10 px-5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-xs font-medium shadow-sm cursor-pointer transition-colors"
               >
-                Tetap Simpan
+                {isSaving ? 'Menyimpan...' : 'Tetap Simpan'}
               </button>
             </div>
           }

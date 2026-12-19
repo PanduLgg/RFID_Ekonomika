@@ -1,6 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { SchoolSchedule, Student } from '../types';
 import { AttendanceStorage } from '../lib/storage';
+import { useActionLock } from '../hooks/useActionLock';
+import { useToast } from '../context/ToastContext';
 import { 
   GraduationCap, 
   ArrowRight, 
@@ -34,6 +36,7 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
   onNavigateToStudents,
   onNavigateToAlumni
 }) => {
+  const { toast } = useToast();
   const currentAcademicYear = currentSchedule.academicYear || '2026/2027';
 
   // Calculate default next academic year (e.g. 2026/2027 -> 2027/2028)
@@ -54,13 +57,26 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
   const [nextAcademicYearInput, setNextAcademicYearInput] = useState<string>(defaultNextYear);
   const [customNotes, setCustomNotes] = useState<string>('');
   const [confirmCheckbox, setConfirmCheckbox] = useState<boolean>(false);
-  const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const { isLocked: isProcessing, runLocked: runRolloverLocked } = useActionLock();
   const [rolloverResult, setRolloverResult] = useState<{
     promotedCount: number;
     graduatedCount: number;
     archivedCount: number;
     message: string;
   } | null>(null);
+
+  // Reset wizard state whenever modal opens/closes so Step 3 & confirmCheckbox never leak across sessions
+  useEffect(() => {
+    if (isOpen) {
+      setStep(1);
+      setNextAcademicYearInput(defaultNextYear);
+      setCustomNotes('');
+      setConfirmCheckbox(false);
+      setRolloverResult(null);
+      setPreviewFilter('ALL');
+      setPreviewSearch('');
+    }
+  }, [isOpen, defaultNextYear]);
 
   // Preview filtering
   const [previewFilter, setPreviewFilter] = useState<'ALL' | 'PROMOTED_XI' | 'PROMOTED_XII' | 'GRADUATED'>('ALL');
@@ -98,7 +114,7 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
     e.preventDefault();
     const clean = nextAcademicYearInput.trim();
     if (!clean) {
-      alert('Tahun ajaran baru wajib diisi!');
+      toast.warning('Tahun Ajaran Kosong', 'Tahun ajaran baru wajib diisi!');
       return;
     }
     setStep(2);
@@ -106,35 +122,34 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
 
   const handleExecuteRollover = async () => {
     if (!confirmCheckbox) {
-      alert('Harap centang konfirmasi persetujuan terlebih dahulu!');
+      toast.warning('Konfirmasi Diperlukan', 'Harap centang konfirmasi persetujuan terlebih dahulu!');
       return;
     }
 
-    setIsProcessing(true);
-    try {
-      const res = await AttendanceStorage.executeAcademicYearRollover({
-        nextAcademicYear: nextAcademicYearInput.trim(),
-        adminName: adminName || 'Super Administrator',
-        notes: customNotes.trim() || undefined
-      });
-
-      setIsProcessing(false);
-      if (res.success) {
-        setRolloverResult({
-          promotedCount: res.promotedCount,
-          graduatedCount: res.graduatedCount,
-          archivedCount: res.archivedCount,
-          message: res.message
+    await runRolloverLocked(async () => {
+      try {
+        const res = await AttendanceStorage.executeAcademicYearRollover({
+          nextAcademicYear: nextAcademicYearInput.trim(),
+          adminName: adminName || 'Super Administrator',
+          notes: customNotes.trim() || undefined
         });
-        setStep(4);
-        onRolloverSuccess(res.message);
-      } else {
-        alert(res.message);
+
+        if (res.success) {
+          setRolloverResult({
+            promotedCount: res.promotedCount,
+            graduatedCount: res.graduatedCount,
+            archivedCount: res.archivedCount,
+            message: res.message
+          });
+          setStep(4);
+          onRolloverSuccess(res.message);
+        } else {
+          toast.error('Gagal Rollover Tahun Ajaran', res.message);
+        }
+      } catch (err: any) {
+        toast.error('Gagal Mengeksekusi', `Terjadi kesalahan: ${err.message || 'Gagal mengeksekusi'}`);
       }
-    } catch (err: any) {
-      setIsProcessing(false);
-      alert(`Terjadi kesalahan: ${err.message || 'Gagal mengeksekusi'}`);
-    }
+    });
   };
 
   return (

@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Student, AttendanceRecord, SchoolSchedule } from '../types';
 import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
 import { exportMonthlyMatrixToExcel, executePrintHtml } from '../lib/exportUtils';
+import { useActionLock } from '../hooks/useActionLock';
 import { 
   FileSpreadsheet, 
   Printer, 
@@ -205,6 +206,8 @@ export const StudentMonthlyMatrixReport: React.FC<StudentMonthlyMatrixReportProp
     }, 800);
   };
 
+  const { isLocked: isExporting, runLocked: runExportLocked } = useActionLock(600);
+
   return (
     <div className="space-y-5 w-full max-w-full overflow-x-hidden">
       
@@ -227,12 +230,13 @@ export const StudentMonthlyMatrixReport: React.FC<StudentMonthlyMatrixReportProp
         <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
-            onClick={handleExportExcel}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
+            onClick={() => void runExportLocked(handleExportExcel)}
+            disabled={isExporting}
+            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
             title="Unduh Rekap Matriks Bulanan Format Excel"
           >
             <FileSpreadsheet className="w-4 h-4 shrink-0" />
-            <span className="truncate">Download Excel (.xlsx)</span>
+            <span className="truncate">{isExporting ? 'Menyiapkan...' : 'Download Excel (.xlsx)'}</span>
           </button>
           <button
             type="button"
@@ -745,15 +749,6 @@ export const StudentMonthlyMatrixReport: React.FC<StudentMonthlyMatrixReportProp
                   className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   Tutup
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePrintDocument}
-                  disabled={isPrinting}
-                  className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Cetak Dokumen Sekarang</span>
                 </button>
               </div>
             </div>

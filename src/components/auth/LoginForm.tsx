@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AuthUser } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
+import { useActionLock } from '../../hooks/useActionLock';
 import { User, KeyRound, ShieldCheck, Eye, EyeOff, AlertCircle, Smartphone } from 'lucide-react';
 
 export interface LoginFormProps {
@@ -20,7 +21,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const { isLocked: isLoading, runLocked: runLoginLocked } = useActionLock();
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
   const [lockoutRemaining, setLockoutRemaining] = useState<number>(0);
 
@@ -45,43 +46,41 @@ export const LoginForm: React.FC<LoginFormProps> = ({
     e.preventDefault();
     if (lockoutRemaining > 0) return;
 
-    setErrorMessage('');
-    setIsLoading(true);
+    await runLoginLocked(async () => {
+      setErrorMessage('');
 
-    try {
-      const authResult = await AttendanceStorage.authenticateUser(username, password);
+      try {
+        const authResult = await AttendanceStorage.authenticateUser(username, password);
 
-      if (authResult.success && authResult.user) {
-        AttendanceStorage.recordUserLogin(authResult.user.id);
-        setFailedAttempts(0);
-        setLockoutRemaining(0);
-        const userObj: AuthUser = {
-          id: authResult.user.id,
-          username: authResult.user.username,
-          role: authResult.user.role,
-          name: authResult.user.name,
-          permissions: authResult.user.permissions,
-          allowedFeatures: authResult.user.allowedFeatures || authResult.user.permissions
-        };
-        onLoginSuccess(userObj);
-      } else {
-        const nextFailed = failedAttempts + 1;
-        setFailedAttempts(nextFailed);
-        if (nextFailed >= 5) {
-          setLockoutRemaining(30);
-          setErrorMessage('Terlalu banyak percobaan login gagal (5 kali). Tombol login dikunci sementara selama 30 detik.');
+        if (authResult.success && authResult.user) {
+          setFailedAttempts(0);
+          setLockoutRemaining(0);
+          const userObj: AuthUser = {
+            id: authResult.user.id,
+            username: authResult.user.username,
+            role: authResult.user.role,
+            name: authResult.user.name,
+            permissions: authResult.user.permissions,
+            allowedFeatures: authResult.user.allowedFeatures || authResult.user.permissions
+          };
+          onLoginSuccess(userObj);
         } else {
-          setErrorMessage(
-            `${authResult.message || 'Nama pengguna atau kata sandi tidak valid. Periksa kembali kredensial Anda.'} (Percobaan gagal ${nextFailed}/5)`
-          );
+          const nextFailed = failedAttempts + 1;
+          setFailedAttempts(nextFailed);
+          if (nextFailed >= 5) {
+            setLockoutRemaining(30);
+            setErrorMessage('Terlalu banyak percobaan login gagal (5 kali). Tombol login dikunci sementara selama 30 detik.');
+          } else {
+            setErrorMessage(
+              `${authResult.message || 'Nama pengguna atau kata sandi tidak valid. Periksa kembali kredensial Anda.'} (Percobaan gagal ${nextFailed}/5)`
+            );
+          }
         }
+      } catch (err) {
+        console.error('Login error:', err);
+        setErrorMessage('Terjadi kendala saat memproses autentikasi. Silakan coba kembali.');
       }
-    } catch (err) {
-      console.error('Login error:', err);
-      setErrorMessage('Terjadi kendala saat memproses autentikasi. Silakan coba kembali.');
-    } finally {
-      setIsLoading(false);
-    }
+    });
   };
 
   return (

@@ -59,6 +59,7 @@ export interface StudentColumnMapping {
   name: number;
   nis: number;
   nisn: number;
+  birthDate: number;
   class: number;
   rfid: number;
   gender: number;
@@ -74,6 +75,7 @@ export const detectStudentColumnMapping = (headerRow: (string | number)[]): Stud
     name: -1,
     nis: -1,
     nisn: -1,
+    birthDate: -1,
     class: -1,
     rfid: -1,
     gender: -1,
@@ -90,6 +92,8 @@ export const detectStudentColumnMapping = (headerRow: (string | number)[]): Stud
       mapping.nisn = idx;
     } else if (c === 'nis' || c.includes('induk')) {
       mapping.nis = idx;
+    } else if (c.includes('lahir') || c.includes('birthdate') || c === 'dob' || c === 'ttl' || c.includes('tgllahir')) {
+      mapping.birthDate = idx;
     } else if (c.includes('kelas') || c.includes('rombel') || c.includes('class') || c.includes('tingkat')) {
       mapping.class = idx;
     } else if (c.includes('rfid') || c.includes('uid') || c.includes('kartu') || c.includes('mifare') || c.includes('card')) {

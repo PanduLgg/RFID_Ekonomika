@@ -78,6 +78,7 @@ export interface Student {
   name: string;
   nis?: string; // Nomor Induk Siswa lokal sekolah (e.g. "26270115")
   nisn: string; // Nomor Induk Siswa Nasional
+  birthDate?: string; // Tanggal Lahir Siswa format YYYY-MM-DD (untuk verifikasi Portal Orang Tua)
   class: string; // e.g., "X MIPA 1", "XI IPS 2", "XII MIPA 1"
   rfidUid: string; // e.g., "0008451293", "A34F221C"
   gender?: 'L' | 'P';
@@ -305,6 +306,74 @@ export interface SchoolSchedule {
   kioskRemoteNote?: string; // Pesan opsional yang tampil di layar kunci Kiosk saat ditutup remote
   kioskRemoteUpdatedAt?: string; // ISO timestamp terakhir kali status buka/tutup Kiosk diubah
   kioskRemoteUpdatedBy?: string; // Nama akun Admin/petugas yang mengubah status
+}
+
+export type KioskRemoteMode = 'auto' | 'close' | 'override';
+
+export interface KioskRemoteCommandState {
+  id: string; // 'active'
+  commandId: string;
+  mode: KioskRemoteMode;
+  manualScannerLock: boolean;
+  manualGateOverride: boolean;
+  isKioskLocked?: boolean;
+  remoteNote?: string;
+  updatedAt: string; // ISO string
+  updatedBy: string;
+}
+
+export interface KioskHeartbeat {
+  deviceId: string;
+  deviceLabel: string;
+  gateLocation: GateLocation;
+  lastSeenAt: number; // epoch ms
+  lastSeenIso: string;
+  lastAppliedCommandId?: string;
+  effectivePhase: 'locked' | 'pre_entry' | 'masuk' | 'terlambat' | 'pulang';
+  isKioskClosed: boolean;
+  isKioskLocked: boolean;
+  manualScannerLock: boolean;
+  manualGateOverride: boolean;
+  localUnlockOverride: boolean;
+  isOnline: boolean;
+}
+
+export interface ParentDailyHistoryItem {
+  date: string; // YYYY-MM-DD
+  entryTime?: string;
+  entryStatus?: string;
+  lateMinutes?: number;
+  exitTime?: string;
+  exitStatus?: string;
+}
+
+export interface ParentAttendanceStatusDoc {
+  lookupHash: string;
+  studentId: string;
+  studentName: string;
+  studentClass: string;
+  nisnMasked: string;
+  todayDate: string; // YYYY-MM-DD
+  entryTime: string;
+  entryStatus: string; // 'TEPAT_WAKTU' | 'TERLAMBAT' | 'SAKIT' | 'IZIN' | 'ALPHA' | 'BELUM_MASUK'
+  entryGate: string;
+  entryLateMinutes: number;
+  exitTime: string;
+  exitStatus: string; // 'PULANG' | 'PULANG_CEPAT' | 'BELUM_PULANG'
+  exitGate: string;
+  isEarlyCheckout: boolean;
+  earlyCheckoutReason: string;
+  earlyCheckoutApprovedBy: string;
+  recentHistory: ParentDailyHistoryItem[];
+  updatedAt: string; // ISO string
+}
+
+export interface SavedParentChild {
+  lookupHash: string;
+  studentName: string;
+  studentClass: string;
+  nisnMasked: string;
+  savedAt: string;
 }
 
 export type LateFollowUpStatus = 

@@ -1570,6 +1570,7 @@ export const exportStudentsToExcel = (
     'NIS': s.nis || '-',
     'Nama Lengkap Siswa': s.name,
     'NISN': s.nisn || '-',
+    'Tanggal Lahir': s.birthDate || '-',
     'Kelas': s.class || '-',
     'RFID UID MIFARE': s.rfidUid || '-',
     'Jenis Kelamin': s.gender === 'P' ? 'Perempuan' : 'Laki-laki',
@@ -1585,6 +1586,7 @@ export const exportStudentsToExcel = (
     { wch: 14 }, // NIS
     { wch: 32 }, // Nama
     { wch: 16 }, // NISN
+    { wch: 15 }, // Tanggal Lahir
     { wch: 18 }, // Kelas
     { wch: 22 }, // RFID UID
     { wch: 16 }, // Jenis Kelamin
@@ -1592,16 +1594,18 @@ export const exportStudentsToExcel = (
     { wch: 20 }  // Status Kartu
   ];
 
-  // Set string cell type to preserve leading zeros in NIS, NISN, RFID, Phone
+  // Set string cell type to preserve leading zeros in NIS, NISN, BirthDate, RFID, Phone
   rows.forEach((_, idx) => {
     const rowNum = idx + 2; // header is row 1
     const nisCell = XLSX.utils.encode_cell({ r: rowNum - 1, c: 1 });
     if (worksheet[nisCell]) worksheet[nisCell].t = 's';
     const nisnCell = XLSX.utils.encode_cell({ r: rowNum - 1, c: 3 });
     if (worksheet[nisnCell]) worksheet[nisnCell].t = 's';
-    const rfidCell = XLSX.utils.encode_cell({ r: rowNum - 1, c: 5 });
+    const dobCell = XLSX.utils.encode_cell({ r: rowNum - 1, c: 4 });
+    if (worksheet[dobCell]) worksheet[dobCell].t = 's';
+    const rfidCell = XLSX.utils.encode_cell({ r: rowNum - 1, c: 6 });
     if (worksheet[rfidCell]) worksheet[rfidCell].t = 's';
-    const phoneCell = XLSX.utils.encode_cell({ r: rowNum - 1, c: 7 });
+    const phoneCell = XLSX.utils.encode_cell({ r: rowNum - 1, c: 8 });
     if (worksheet[phoneCell]) worksheet[phoneCell].t = 's';
   });
 
@@ -1622,6 +1626,7 @@ export const exportStudentsToCSV = (
     'NIS',
     'Nama Lengkap Siswa',
     'NISN',
+    'Tanggal Lahir',
     'Kelas',
     'RFID UID MIFARE',
     'Jenis Kelamin',
@@ -1633,6 +1638,7 @@ export const exportStudentsToCSV = (
     `"${s.nis || '-'}"`,
     `"${(s.name || '').replace(/"/g, '""')}"`,
     `"${s.nisn || '-'}"`,
+    `"${s.birthDate || '-'}"`,
     `"${s.class || '-'}"`,
     `"${s.rfidUid || '-'}"`,
     `"${s.gender || 'L'}"`,
@@ -1844,12 +1850,13 @@ export const downloadStudentExcelTemplate = (customClasses?: string[]) => {
   const cls2 = masterClasses[1] || masterClasses[0] || 'X MIPA 2';
   const cls3 = masterClasses[2] || masterClasses[0] || 'XI IPS 1';
 
-  // Sheet 1: Template Data Siswa (Clean separate columns with NIS)
+  // Sheet 1: Template Data Siswa (Clean separate columns with NIS & Tanggal Lahir)
   const headers = [
     'No',
     'NIS',
     'Nama Siswa',
     'NISN',
+    'Tanggal Lahir',
     'Kelas',
     'RFID UID MIFARE',
     'Jenis Kelamin (L/P)',
@@ -1857,11 +1864,11 @@ export const downloadStudentExcelTemplate = (customClasses?: string[]) => {
   ];
 
   const sampleRows: (string | number)[][] = [
-    [1, '26270115', 'Aisyah Asyifa Ramadhani', '0068492011', cls1, '0008451293', 'P', '081234567890'],
-    [2, '26270116', 'Artisha Nugrahany', '0072849102', cls1, 'A34F221C', 'P', '081298765432'],
-    [3, '26270117', 'Anita', '0061928475', cls2, '0009988771', 'P', '085611223344'],
-    [4, '26270118', 'Bilqis Azkiyah', '0073849120', cls2, '', 'P', '087788990011'],
-    [5, '26270119', 'Fajar Hidayat', '0065432198', cls3, '', 'L', '082155667788']
+    [1, '26270115', 'Aisyah Asyifa Ramadhani', '0068492011', '2009-05-14', cls1, '0008451293', 'P', '081234567890'],
+    [2, '26270116', 'Artisha Nugrahany', '0072849102', '2009-08-22', cls1, 'A34F221C', 'P', '081298765432'],
+    [3, '26270117', 'Anita', '0061928475', '2009-03-10', cls2, '0009988771', 'P', '085611223344'],
+    [4, '26270118', 'Bilqis Azkiyah', '0073849120', '2009-11-05', cls2, '', 'P', '087788990011'],
+    [5, '26270119', 'Fajar Hidayat', '0065432198', '2008-12-19', cls3, '', 'L', '082155667788']
   ];
 
   const worksheetData = [headers, ...sampleRows];
@@ -1873,13 +1880,14 @@ export const downloadStudentExcelTemplate = (customClasses?: string[]) => {
     { wch: 14 }, // NIS
     { wch: 28 }, // Nama Siswa
     { wch: 18 }, // NISN
+    { wch: 16 }, // Tanggal Lahir
     { wch: 18 }, // Kelas
     { wch: 22 }, // RFID UID MIFARE
     { wch: 20 }, // Jenis Kelamin
     { wch: 22 }  // No WhatsApp Ortu
   ];
 
-  // Set explicit text type for NIS, NISN, RFID, Phone to ensure Excel doesn't strip leading zeros
+  // Set explicit text type for NIS, NISN, BirthDate, RFID, Phone to ensure Excel doesn't strip leading zeros
   sampleRows.forEach((_, rowIdx) => {
     const rIdx = rowIdx + 2; // 1-based, row 1 is header
     const nisCell = XLSX.utils.encode_cell({ r: rIdx - 1, c: 1 });
@@ -1887,11 +1895,14 @@ export const downloadStudentExcelTemplate = (customClasses?: string[]) => {
 
     const nisnCell = XLSX.utils.encode_cell({ r: rIdx - 1, c: 3 });
     if (worksheet[nisnCell]) worksheet[nisnCell].t = 's';
+
+    const dobCell = XLSX.utils.encode_cell({ r: rIdx - 1, c: 4 });
+    if (worksheet[dobCell]) worksheet[dobCell].t = 's';
     
-    const rfidCell = XLSX.utils.encode_cell({ r: rIdx - 1, c: 5 });
+    const rfidCell = XLSX.utils.encode_cell({ r: rIdx - 1, c: 6 });
     if (worksheet[rfidCell]) worksheet[rfidCell].t = 's';
 
-    const phoneCell = XLSX.utils.encode_cell({ r: rIdx - 1, c: 7 });
+    const phoneCell = XLSX.utils.encode_cell({ r: rIdx - 1, c: 8 });
     if (worksheet[phoneCell]) worksheet[phoneCell].t = 's';
   });
 
@@ -1902,10 +1913,11 @@ export const downloadStudentExcelTemplate = (customClasses?: string[]) => {
     [2, 'NIS', 'Nomor Induk Siswa lokal sekolah (e.g. 26270115). Wajib diisi dalam format teks.'],
     [3, 'Nama Siswa', 'Wajib diisi dengan nama lengkap siswa.'],
     [4, 'NISN', 'Nomor Induk Siswa Nasional (10 digit angka). Diisi dalam format teks agar angka 0 di depan tidak terhapus.'],
-    [5, 'Kelas', 'Wajib diisi sesuai nama rombel / kelas di sistem.'],
-    [6, 'RFID UID MIFARE', 'Opsional. Kode UID kartu RFID siswa. Kosongkan jika kartu belum tersedia.'],
-    [7, 'Jenis Kelamin (L/P)', 'Isi dengan huruf L untuk Laki-laki atau P untuk Perempuan.'],
-    [8, 'No WhatsApp Ortu', 'Opsional. Nomor WhatsApp orang tua / wali untuk notifikasi presensi.']
+    [5, 'Tanggal Lahir', 'Format YYYY-MM-DD (mis. 2009-05-14) atau DD/MM/YYYY (14/05/2009). Digunakan untuk verifikasi Portal Orang Tua.'],
+    [6, 'Kelas', 'Wajib diisi sesuai nama rombel / kelas di sistem.'],
+    [7, 'RFID UID MIFARE', 'Opsional. Kode UID kartu RFID siswa. Kosongkan jika kartu belum tersedia.'],
+    [8, 'Jenis Kelamin (L/P)', 'Isi dengan huruf L untuk Laki-laki atau P untuk Perempuan.'],
+    [9, 'No WhatsApp Ortu', 'Opsional. Nomor WhatsApp orang tua / wali untuk notifikasi presensi.']
   ];
 
   const guideSheetData: (string | number)[][] = [
@@ -1945,13 +1957,13 @@ export const downloadStudentCsvTemplate = (customClasses?: string[]) => {
   const cls2 = masterClasses[1] || masterClasses[0] || 'X MIPA 2';
   const cls3 = masterClasses[2] || masterClasses[0] || 'XI IPS 1';
 
-  const headers = ['No', 'NIS', 'Nama Siswa', 'NISN', 'Kelas', 'RFID UID MIFARE', 'Jenis Kelamin', 'No WhatsApp Ortu'];
+  const headers = ['No', 'NIS', 'Nama Siswa', 'NISN', 'Tanggal Lahir', 'Kelas', 'RFID UID MIFARE', 'Jenis Kelamin', 'No WhatsApp Ortu'];
   const sampleRows = [
-    ['1', '26270115', 'Aisyah Asyifa Ramadhani', '0068492011', cls1, '0008451293', 'P', '081234567890'],
-    ['2', '26270116', 'Artisha Nugrahany', '0072849102', cls1, 'A34F221C', 'P', '081298765432'],
-    ['3', '26270117', 'Anita', '0061928475', cls2, '0009988771', 'P', '085611223344'],
-    ['4', '26270118', 'Bilqis Azkiyah', '0073849120', cls2, '', 'P', '087788990011'],
-    ['5', '26270119', 'Fajar Hidayat', '0065432198', cls3, '', 'L', '082155667788']
+    ['1', '26270115', 'Aisyah Asyifa Ramadhani', '0068492011', '2009-05-14', cls1, '0008451293', 'P', '081234567890'],
+    ['2', '26270116', 'Artisha Nugrahany', '0072849102', '2009-08-22', cls1, 'A34F221C', 'P', '081298765432'],
+    ['3', '26270117', 'Anita', '0061928475', '2009-03-10', cls2, '0009988771', 'P', '085611223344'],
+    ['4', '26270118', 'Bilqis Azkiyah', '0073849120', '2009-11-05', cls2, '', 'P', '087788990011'],
+    ['5', '26270119', 'Fajar Hidayat', '0065432198', '2008-12-19', cls3, '', 'L', '082155667788']
   ];
 
   // Prepend UTF-8 BOM (\uFEFF) and use semicolon delimiter for perfect Excel compatibility

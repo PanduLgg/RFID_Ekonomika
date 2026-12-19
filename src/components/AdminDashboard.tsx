@@ -16,17 +16,16 @@ import {
   isTeacherAttendance
 } from '../lib/storage';
 import { hasPermission, TAB_PERMISSION_MAP } from '../lib/permissions';
-import { Sidebar } from './Sidebar';
+import { DashboardShell } from './DashboardShell';
 import { ErrorBoundary } from './ErrorBoundary';
 import { subscribeTodayEarlyCheckoutTickets } from '../services/earlyCheckoutService';
 import { EarlyCheckoutTicket } from '../types';
 import { useToast } from '../context/ToastContext';
+import { useActionLock } from '../hooks/useActionLock';
 
 // Modals (Lazy-loaded)
 const DayRolloverModal = React.lazy(() => import('./DayRolloverModal').then(m => ({ default: m.DayRolloverModal })));
-const OfflineSyncModal = React.lazy(() => import('./modals/OfflineSyncManager').then(m => ({ default: m.OfflineSyncModal })));
 const AcademicRolloverModal = React.lazy(() => import('./AcademicRolloverModal').then(m => ({ default: m.AcademicRolloverModal })));
-const EarlyCheckoutModal = React.lazy(() => import('./modals/EarlyCheckoutModal').then(m => ({ default: m.EarlyCheckoutModal })));
 
 // Tab Components (Lazy-loaded to eliminate upfront request flood and avoid 429)
 const OverviewTab = React.lazy(() => import('./reports/OverviewTab').then(m => ({ default: m.OverviewTab })));
@@ -60,15 +59,9 @@ function AdminTabFallback() {
 
 import { getTabFromPath, getPathFromTab, SIDEBAR_MENU_ITEMS } from '../config/sidebarMenu';
 import {
-  Menu,
-  Monitor,
-  ArrowUpRight,
-  ShieldAlert,
   Clock,
   Trophy,
-  AlertTriangle,
-  CheckCircle2,
-  Ticket
+  AlertTriangle
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -150,12 +143,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, [attendanceRecords, teachers]);
 
   // Modal & Notification State
-  const [isOfflineModalOpen, setIsOfflineModalOpen] = useState<boolean>(false);
   const [offlinePendingCount, setOfflinePendingCount] = useState<number>(() =>
     AttendanceStorage.getPendingSyncQueue().length
   );
   const [isAcademicRolloverModalOpen, setIsAcademicRolloverModalOpen] = useState<boolean>(false);
-  const [isTicketModalOpen, setIsTicketModalOpen] = useState<boolean>(false);
   const [todayTickets, setTodayTickets] = useState<EarlyCheckoutTicket[]>([]);
   const todayDateStr = AttendanceStorage.getTodayDate();
 
@@ -320,18 +311,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
 
 
+  const { runLocked: runArchiveTodayLocked } = useActionLock();
+
   // Manual Archive Today Action
   const handleManualArchiveToday = async () => {
-    const today = AttendanceStorage.getTodayDate();
-    const res = await AttendanceStorage.triggerManualArchiveAndReset(today);
-    refreshAllData();
-    setActiveRecapData({
-      previousDate: today,
-      newDate: AttendanceStorage.getTodayDate(),
-      recap: res.recap
+    await runArchiveTodayLocked(async () => {
+      const today = AttendanceStorage.getTodayDate();
+      const res = await AttendanceStorage.triggerManualArchiveAndReset(today);
+      refreshAllData();
+      setActiveRecapData({
+        previousDate: today,
+        newDate: AttendanceStorage.getTodayDate(),
+        recap: res.recap
+      });
+      setIsArchiveRecapModalOpen(true);
+      showToast(`${res.message}`);
     });
-    setIsArchiveRecapModalOpen(true);
-    showToast(`${res.message}`);
   };
 
   const currentTabMeta = useMemo(() => {
@@ -373,139 +368,53 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, [attendanceRecords, students]);
 
   return (
-    <div
-      className={`h-screen w-full max-w-full flex relative overflow-hidden transition-colors ${
-        theme === 'light' ? 'theme-light bg-slate-100 text-slate-900' : 'theme-dark dark bg-[#0B1120] text-slate-100'
-      }`}
-    >
-      {/* Centralized Sidebar Panel */}
-      <Sidebar
-        activeTab={activeTab}
-        onTabChange={(tabId, path) => {
-          setActiveTab(tabId as AdminTab);
-          const targetPath = path || getPathFromTab(tabId);
-          if (targetPath) navigate(targetPath);
-        }}
-        currentUser={currentUser}
-        schoolName={schedule.schoolName}
-        isSidebarOpen={isSidebarOpen}
-        setIsSidebarOpen={setIsSidebarOpen}
-        isSidebarPinned={isSidebarPinned}
-        setIsSidebarPinned={setIsSidebarPinned}
+    <>
+      <DashboardShell
         theme={theme}
         toggleTheme={toggleTheme}
         isFullscreen={isFullscreen}
         toggleFullscreen={toggleFullscreen}
+        pageTitle={currentTabMeta.title}
+        schoolName={schedule.schoolName || 'SMK Ekonomika'}
+        academicYear={schedule.academicYear || '2026/2027'}
+        roleBadge={currentUser?.role === 'kesiswaan' ? 'Kesiswaan' : 'Super Admin'}
+        currentUser={currentUser}
+        syncSummary={syncSummary}
+        onOpenOfflineModal={onOpenOfflineModal}
         onOpenKioskMode={onOpenKioskMode}
-        onOpenManualCheckin={onOpenManualCheckin}
-        onOpenEarlyCheckoutModal={() => setIsTicketModalOpen(true)}
-        activeTicketCount={activeTicketCount}
-        onOpenAcademicRollover={() => setIsAcademicRolloverModalOpen(true)}
-        onLogout={onLogout}
-      />
-
-      {/* Main Viewport Container */}
-      <div
-        className={`flex-1 min-w-0 flex flex-col h-screen overflow-y-auto ${
-          theme === 'light' ? 'bg-slate-100' : 'bg-[#0B1120]'
-        }`}
+        onToggleSidebar={toggleSidebarOpen}
+        hasAccess={hasPermission(currentUser, TAB_PERMISSION_MAP[activeTab])}
+        onFallbackPermittedRoute={() => {
+          const permittedItem = SIDEBAR_MENU_ITEMS.find(
+            (item) => !item.requiredPermission || hasPermission(currentUser, item.requiredPermission)
+          );
+          if (permittedItem) {
+            setActiveTab(permittedItem.id as AdminTab);
+            navigate(permittedItem.path);
+          }
+        }}
+        contentKey={activeTab}
+        sidebarProps={{
+          activeTab,
+          onTabChange: (tabId, path) => {
+            setActiveTab(tabId as AdminTab);
+            const targetPath = path || getPathFromTab(tabId);
+            if (targetPath) navigate(targetPath);
+          },
+          currentUser,
+          schoolName: schedule.schoolName,
+          isSidebarOpen,
+          setIsSidebarOpen,
+          isSidebarPinned,
+          setIsSidebarPinned,
+          onOpenKioskMode,
+          onOpenManualCheckin,
+          activeTicketCount,
+          onOpenAcademicRollover: () => setIsAcademicRolloverModalOpen(true),
+          onLogout
+        }}
       >
-        {/* Top Header Bar */}
-        <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={toggleSidebarOpen}
-              title={isSidebarOpen && isSidebarPinned ? 'Collapse Menu Samping' : 'Buka Menu Samping'}
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center gap-2.5 min-w-0">
-              <h1 className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate max-w-[190px] sm:max-w-none">
-                {currentTabMeta.title}
-              </h1>
-              <div className="hidden md:inline-flex items-center gap-2 shrink-0">
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  {schedule.schoolName || 'SMK Ekonomika'}
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                  TA {schedule.academicYear || '2026/2027'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            {onOpenKioskMode && (
-              <button
-                type="button"
-                onClick={onOpenKioskMode}
-                className="hidden md:flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-                title="Buka Layar Kiosk RFID Tap"
-              >
-                <Monitor className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Layar Kiosk</span>
-                <ArrowUpRight className="w-3 h-3 text-slate-400" />
-              </button>
-            )}
-
-            <div
-              onClick={() => {
-                if (onOpenOfflineModal) onOpenOfflineModal();
-                else setIsOfflineModalOpen(true);
-              }}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border cursor-pointer transition-colors ${
-                syncSummary.isOnline && syncSummary.pendingQueueCount === 0
-                  ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/25'
-                  : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/25'
-              }`}
-              title="Pusat Sinkronisasi Database"
-            >
-              <span className={`w-2 h-2 rounded-full ${syncSummary.isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-              <span className="hidden sm:inline font-medium">
-                {syncSummary.isOnline ? 'Cloud Synced' : 'Offline'}
-              </span>
-            </div>
-          </div>
-        </header>
-
-        {/* Content Body Router */}
-        <div key={activeTab} className="p-4 sm:p-6 space-y-5 max-w-[1600px] mx-auto w-full flex-1 animate-view-fade">
-          {!hasPermission(currentUser, TAB_PERMISSION_MAP[activeTab]) ? (
-            <div className="ui-card p-8 sm:p-12 flex flex-col items-center justify-center text-center shadow-lg my-8 border-rose-500/30">
-              <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-500 mb-4">
-                <ShieldAlert className="w-8 h-8" />
-              </div>
-              <span className="px-2.5 py-1 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] font-mono font-bold rounded uppercase tracking-wider mb-2">
-                Akses Ditolak (403 Forbidden)
-              </span>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Hak Akses Modul Dibatasi</h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mb-6 leading-relaxed">
-                Akun Anda (<strong className="text-slate-700 dark:text-slate-200">@{currentUser?.username || 'user'}</strong>)
-                tidak memiliki izin untuk membuka modul{' '}
-                <strong className="text-blue-600 dark:text-blue-400">{currentTabMeta.title}</strong>. Silakan hubungi
-                Administrator untuk meminta hak akses fitur ini.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  const permittedItem = SIDEBAR_MENU_ITEMS.find(
-                    (item) => !item.requiredPermission || hasPermission(currentUser, item.requiredPermission)
-                  );
-                  if (permittedItem) {
-                    setActiveTab(permittedItem.id as AdminTab);
-                    navigate(permittedItem.path);
-                  }
-                }}
-                className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors cursor-pointer"
-              >
-                Beralih ke Menu yang Diizinkan
-              </button>
-            </div>
-          ) : (
-            <Suspense fallback={<AdminTabFallback />}>
+        <Suspense fallback={<AdminTabFallback />}>
               {/* TAB 1: OVERVIEW */}
               {activeTab === 'overview' && (
                 <OverviewTab
@@ -827,6 +736,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   }}
                   showToast={showToast}
                   onRefreshData={refreshAllData}
+                  onNavigateToSchedule={() => {
+                    setActiveTab('schedule');
+                    navigate(getPathFromTab('schedule') || '/pengaturan');
+                  }}
                 />
               )}
 
@@ -838,7 +751,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   classes={classes}
                   attendanceRecords={attendanceRecords}
                   onRefreshData={refreshAllData}
-                  onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
+                  onOpenOfflineModal={onOpenOfflineModal}
                   offlinePendingCount={offlinePendingCount}
                   showToast={showToast}
                 />
@@ -892,10 +805,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <TeacherLeaderboard teachers={teachers} onNavigateTab={(tab) => setActiveTab(tab as any)} />
                 </ErrorBoundary>
               )}
-            </Suspense>
-          )}
-        </div>
-      </div>
+        </Suspense>
+      </DashboardShell>
 
       {/* Global Modals */}
       <Suspense fallback={null}>
@@ -911,13 +822,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           />
         )}
 
-        {/* Offline Auto-Save & Resilience Modal */}
-        <OfflineSyncModal
-          isOpen={isOfflineModalOpen}
-          onClose={() => setIsOfflineModalOpen(false)}
-          onSyncCompleted={refreshAllData}
-        />
-
         {/* Academic Year Rollover & Promotion Wizard Modal */}
         <AcademicRolloverModal
           isOpen={isAcademicRolloverModalOpen}
@@ -931,18 +835,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onNavigateToStudents={() => setActiveTab('students')}
           onNavigateToAlumni={() => setActiveTab('alumni_archive')}
         />
-
-        {/* Early Checkout Modal */}
-        <EarlyCheckoutModal
-          isOpen={isTicketModalOpen}
-          onClose={() => setIsTicketModalOpen(false)}
-          currentUser={currentUser}
-          onSuccess={(msg) => {
-            showToast(msg);
-            refreshAllData();
-          }}
-        />
       </Suspense>
-    </div>
+    </>
   );
 };

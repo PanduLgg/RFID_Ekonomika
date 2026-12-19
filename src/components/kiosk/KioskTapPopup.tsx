@@ -1,26 +1,30 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { AttendanceAttemptResult, GateLocation } from '../../types';
-import { SchoolLogo } from '../SchoolLogo';
 import {
   AlertTriangle,
   Lock,
-  XCircle,
+  X,
   WifiOff,
   UserCheck,
-  CheckCircle2,
   Clock,
   ShieldCheck,
-  Ticket
+  Ticket,
+  LogOut,
+  MapPin,
+  GraduationCap,
+  Briefcase,
+  CreditCard,
+  IdCard
 } from 'lucide-react';
 import { PendingEarlyAuth } from './useRfidScanner';
 
-export type PopupResultType = 
-  | 'hadir' 
-  | 'pulang' 
-  | 'terlambat' 
-  | 'ditolak' 
-  | 'cooldown' 
+export type PopupResultType =
+  | 'hadir'
+  | 'pulang'
+  | 'terlambat'
+  | 'ditolak'
+  | 'cooldown'
   | 'pulang_awal'
   | 'pending_early_auth'
   | 'early_approved'
@@ -28,117 +32,237 @@ export type PopupResultType =
 
 export interface PopupResultThemeConfig {
   cardBorderClass: string;
+  ghostVeilClass: string;
+  topBarClass: string;
+  headerBgClass: string;
+  leftBayClass: string;
+  iconBoxClass: string;
+  bannerBgClass: string;
+  pedestalRingClass: string;
+  classDotClass: string;
   photoFrameClass: string;
   avatarPlaceholderBgClass: string;
   statusBadgeClass: string;
+  tileAccentBarClass: string;
+  tileIconBoxClass: string;
   progressTrackClass: string;
   progressFillClass: string;
   edgeGlowClass: string;
+  ringStrokeHex: string;
+  ringTrackHex: string;
 }
 
+/**
+ * V5 Split-Zone Architectural Porcelain Palette (100% Locked Light Surface).
+ * Zero `dark:*` classes (immune to Dashboard Dark Mode) & zero blur pass (60fps GPU).
+ */
 export const POPUP_RESULT_THEME: Record<PopupResultType, PopupResultThemeConfig> = {
   hadir: {
-    cardBorderClass: 'border-2 border-emerald-500 ring-4 ring-emerald-500/20 shadow-[0_0_55px_rgba(16,185,129,0.35)]',
-    photoFrameClass: 'border-2 border-emerald-500 shadow-[0_0_24px_rgba(16,185,129,0.28)]',
-    avatarPlaceholderBgClass: 'bg-emerald-50/70',
-    statusBadgeClass: 'bg-emerald-600 text-white border border-emerald-700',
+    cardBorderClass: 'border-2 border-emerald-300 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)]',
+    ghostVeilClass: 'bg-gradient-to-br from-emerald-400/40 via-emerald-100/70 to-white/95',
+    topBarClass: 'bg-gradient-to-r from-emerald-600 via-emerald-400 to-teal-500',
+    headerBgClass: 'border-emerald-200/90 bg-emerald-50/85',
+    leftBayClass: 'from-emerald-50/80 via-slate-50 to-slate-100/85',
+    iconBoxClass: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white',
+    bannerBgClass: 'bg-emerald-600 text-white',
+    pedestalRingClass: 'ring-emerald-500/15',
+    classDotClass: 'bg-emerald-500',
+    photoFrameClass: 'border border-slate-200/70',
+    avatarPlaceholderBgClass: 'bg-gradient-to-b from-emerald-50 to-teal-50/70',
+    statusBadgeClass: 'bg-emerald-600 text-white',
+    tileAccentBarClass: 'bg-emerald-500',
+    tileIconBoxClass: 'bg-emerald-50 text-emerald-600 border-emerald-200/80',
     progressTrackClass: 'bg-emerald-100',
-    progressFillClass: 'bg-gradient-to-r from-emerald-600 to-teal-500',
-    edgeGlowClass: 'border-emerald-500 shadow-[inset_0_0_80px_rgba(16,185,129,0.30)]',
+    progressFillClass: 'bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-500',
+    edgeGlowClass: 'border-emerald-500',
+    ringStrokeHex: '#10b981',
+    ringTrackHex: '#d1fae5',
   },
   pulang: {
-    cardBorderClass: 'border-2 border-blue-500 ring-4 ring-blue-500/20 shadow-[0_0_55px_rgba(37,99,235,0.38)]',
-    photoFrameClass: 'border-2 border-blue-500 shadow-[0_0_24px_rgba(59,130,246,0.30)]',
-    avatarPlaceholderBgClass: 'bg-blue-50/70',
-    statusBadgeClass: 'bg-blue-600 text-white border border-blue-700',
+    cardBorderClass: 'border-2 border-blue-300 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)]',
+    ghostVeilClass: 'bg-gradient-to-br from-blue-400/40 via-blue-100/70 to-white/95',
+    topBarClass: 'bg-gradient-to-r from-blue-600 via-sky-400 to-indigo-600',
+    headerBgClass: 'border-blue-200/90 bg-blue-50/85',
+    leftBayClass: 'from-blue-50/80 via-slate-50 to-slate-100/85',
+    iconBoxClass: 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white',
+    bannerBgClass: 'bg-blue-600 text-white',
+    pedestalRingClass: 'ring-blue-500/15',
+    classDotClass: 'bg-blue-600',
+    photoFrameClass: 'border border-slate-200/70',
+    avatarPlaceholderBgClass: 'bg-gradient-to-b from-blue-50 to-sky-50/70',
+    statusBadgeClass: 'bg-blue-600 text-white',
+    tileAccentBarClass: 'bg-blue-600',
+    tileIconBoxClass: 'bg-blue-50 text-blue-600 border-blue-200/80',
     progressTrackClass: 'bg-blue-100',
-    progressFillClass: 'bg-gradient-to-r from-blue-600 to-sky-500',
-    edgeGlowClass: 'border-blue-500 shadow-[inset_0_0_80px_rgba(37,99,235,0.30)]',
+    progressFillClass: 'bg-gradient-to-r from-blue-600 via-sky-500 to-indigo-600',
+    edgeGlowClass: 'border-blue-500',
+    ringStrokeHex: '#2563eb',
+    ringTrackHex: '#dbeafe',
   },
   terlambat: {
-    cardBorderClass: 'border-2 border-amber-500 ring-4 ring-amber-500/20 shadow-[0_0_55px_rgba(245,158,11,0.34)]',
-    photoFrameClass: 'border-2 border-amber-500 shadow-[0_0_24px_rgba(245,158,11,0.28)]',
-    avatarPlaceholderBgClass: 'bg-amber-50/70',
-    statusBadgeClass: 'bg-amber-600 text-white border border-amber-700',
+    cardBorderClass: 'border-2 border-amber-300 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)]',
+    ghostVeilClass: 'bg-gradient-to-br from-amber-400/40 via-amber-100/70 to-white/95',
+    topBarClass: 'bg-gradient-to-r from-amber-500 via-orange-400 to-amber-600',
+    headerBgClass: 'border-amber-200/90 bg-amber-50/85',
+    leftBayClass: 'from-amber-50/80 via-slate-50 to-slate-100/85',
+    iconBoxClass: 'bg-gradient-to-br from-amber-500 to-orange-600 text-white',
+    bannerBgClass: 'bg-amber-500 text-slate-950',
+    pedestalRingClass: 'ring-amber-500/20',
+    classDotClass: 'bg-amber-500',
+    photoFrameClass: 'border border-slate-200/70',
+    avatarPlaceholderBgClass: 'bg-gradient-to-b from-amber-50 to-orange-50/70',
+    statusBadgeClass: 'bg-amber-500 text-slate-950',
+    tileAccentBarClass: 'bg-amber-500',
+    tileIconBoxClass: 'bg-amber-50 text-amber-700 border-amber-200/80',
     progressTrackClass: 'bg-amber-100',
-    progressFillClass: 'bg-gradient-to-r from-amber-500 to-orange-500',
-    edgeGlowClass: 'border-amber-500 shadow-[inset_0_0_80px_rgba(245,158,11,0.30)]',
+    progressFillClass: 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600',
+    edgeGlowClass: 'border-amber-500',
+    ringStrokeHex: '#f59e0b',
+    ringTrackHex: '#fef3c7',
   },
   ditolak: {
-    cardBorderClass: 'border-2 border-rose-500 ring-4 ring-rose-500/20 shadow-[0_0_55px_rgba(244,63,94,0.38)]',
-    photoFrameClass: 'border-2 border-rose-500 bg-rose-50 text-rose-600 shadow-[0_0_24px_rgba(244,63,94,0.28)]',
-    avatarPlaceholderBgClass: 'bg-rose-50/80',
-    statusBadgeClass: 'bg-rose-600 text-white border border-rose-700',
+    cardBorderClass: 'border-2 border-rose-300 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)]',
+    ghostVeilClass: 'bg-gradient-to-br from-rose-400/40 via-rose-100/70 to-white/95',
+    topBarClass: 'bg-gradient-to-r from-rose-600 via-rose-500 to-red-600',
+    headerBgClass: 'border-rose-200/90 bg-rose-50/85',
+    leftBayClass: 'from-rose-50/80 via-slate-50 to-slate-100/85',
+    iconBoxClass: 'bg-gradient-to-br from-rose-600 to-red-600 text-white',
+    bannerBgClass: 'bg-rose-600 text-white',
+    pedestalRingClass: 'ring-rose-500/20',
+    classDotClass: 'bg-rose-600',
+    photoFrameClass: 'border border-rose-200/70 bg-rose-50 text-rose-600',
+    avatarPlaceholderBgClass: 'bg-gradient-to-b from-rose-50 to-red-50/70',
+    statusBadgeClass: 'bg-rose-600 text-white',
+    tileAccentBarClass: 'bg-rose-600',
+    tileIconBoxClass: 'bg-rose-50 text-rose-600 border-rose-200/80',
     progressTrackClass: 'bg-rose-100',
-    progressFillClass: 'bg-gradient-to-r from-rose-600 to-red-500',
-    edgeGlowClass: 'border-rose-500 shadow-[inset_0_0_80px_rgba(244,63,94,0.30)]',
+    progressFillClass: 'bg-gradient-to-r from-rose-600 via-rose-500 to-red-600',
+    edgeGlowClass: 'border-rose-500',
+    ringStrokeHex: '#e11d48',
+    ringTrackHex: '#ffe4e6',
   },
   cooldown: {
-    cardBorderClass: 'border-2 border-violet-500 ring-4 ring-violet-500/20 shadow-[0_0_55px_rgba(139,92,246,0.35)]',
-    photoFrameClass: 'border-2 border-violet-500 shadow-[0_0_24px_rgba(139,92,246,0.28)]',
-    avatarPlaceholderBgClass: 'bg-violet-50/70',
-    statusBadgeClass: 'bg-violet-600 text-white border border-violet-700',
+    cardBorderClass: 'border-2 border-violet-300 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)]',
+    ghostVeilClass: 'bg-gradient-to-br from-violet-400/40 via-violet-100/70 to-white/95',
+    topBarClass: 'bg-gradient-to-r from-violet-600 via-purple-500 to-violet-600',
+    headerBgClass: 'border-violet-200/90 bg-violet-50/85',
+    leftBayClass: 'from-violet-50/80 via-slate-50 to-slate-100/85',
+    iconBoxClass: 'bg-gradient-to-br from-violet-600 to-purple-600 text-white',
+    bannerBgClass: 'bg-violet-600 text-white',
+    pedestalRingClass: 'ring-violet-500/15',
+    classDotClass: 'bg-violet-600',
+    photoFrameClass: 'border border-slate-200/70',
+    avatarPlaceholderBgClass: 'bg-gradient-to-b from-violet-50 to-purple-50/70',
+    statusBadgeClass: 'bg-violet-600 text-white',
+    tileAccentBarClass: 'bg-violet-600',
+    tileIconBoxClass: 'bg-violet-50 text-violet-600 border-violet-200/80',
     progressTrackClass: 'bg-violet-100',
     progressFillClass: 'bg-gradient-to-r from-violet-600 to-purple-500',
-    edgeGlowClass: 'border-violet-500 shadow-[inset_0_0_80px_rgba(139,92,246,0.30)]',
+    edgeGlowClass: 'border-violet-500',
+    ringStrokeHex: '#7c3aed',
+    ringTrackHex: '#ede9fe',
   },
   pulang_awal: {
-    cardBorderClass: 'border-2 border-cyan-500 ring-4 ring-cyan-500/20 shadow-[0_0_55px_rgba(6,182,212,0.35)]',
-    photoFrameClass: 'border-2 border-cyan-500 shadow-[0_0_24px_rgba(6,182,212,0.28)]',
-    avatarPlaceholderBgClass: 'bg-cyan-50/70',
-    statusBadgeClass: 'bg-cyan-600 text-white border border-cyan-700',
+    cardBorderClass: 'border-2 border-cyan-300 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)]',
+    ghostVeilClass: 'bg-gradient-to-br from-cyan-400/40 via-cyan-100/70 to-white/95',
+    topBarClass: 'bg-gradient-to-r from-cyan-600 via-sky-400 to-cyan-600',
+    headerBgClass: 'border-cyan-200/90 bg-cyan-50/85',
+    leftBayClass: 'from-cyan-50/80 via-slate-50 to-slate-100/85',
+    iconBoxClass: 'bg-gradient-to-br from-cyan-600 to-sky-600 text-white',
+    bannerBgClass: 'bg-cyan-600 text-white',
+    pedestalRingClass: 'ring-cyan-500/15',
+    classDotClass: 'bg-cyan-600',
+    photoFrameClass: 'border border-slate-200/70',
+    avatarPlaceholderBgClass: 'bg-gradient-to-b from-cyan-50 to-sky-50/70',
+    statusBadgeClass: 'bg-cyan-600 text-white',
+    tileAccentBarClass: 'bg-cyan-600',
+    tileIconBoxClass: 'bg-cyan-50 text-cyan-600 border-cyan-200/80',
     progressTrackClass: 'bg-cyan-100',
     progressFillClass: 'bg-gradient-to-r from-cyan-600 to-sky-500',
-    edgeGlowClass: 'border-cyan-500 shadow-[inset_0_0_80px_rgba(6,182,212,0.30)]',
+    edgeGlowClass: 'border-cyan-500',
+    ringStrokeHex: '#0891b2',
+    ringTrackHex: '#cffafe',
   },
   pending_early_auth: {
-    cardBorderClass: 'border-2 border-amber-500 ring-4 ring-amber-500/30 shadow-[0_0_65px_rgba(245,158,11,0.45)]',
-    photoFrameClass: 'border-2 border-amber-500 shadow-[0_0_28px_rgba(245,158,11,0.35)] ring-2 ring-amber-400/40',
-    avatarPlaceholderBgClass: 'bg-amber-50/90',
-    statusBadgeClass: 'bg-amber-600 text-white border border-amber-700 shadow-sm',
-    progressTrackClass: 'bg-amber-100 border border-amber-300',
-    progressFillClass: 'bg-gradient-to-r from-amber-500 to-amber-600',
-    edgeGlowClass: 'border-amber-500 shadow-[inset_0_0_90px_rgba(245,158,11,0.35)]',
+    cardBorderClass: 'border-2 border-amber-400 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.24)]',
+    ghostVeilClass: 'bg-gradient-to-br from-amber-400/40 via-amber-100/70 to-white/95',
+    topBarClass: 'bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500',
+    headerBgClass: 'border-amber-300 bg-amber-50/90',
+    leftBayClass: 'from-amber-50/85 via-slate-50 to-slate-100/85',
+    iconBoxClass: 'bg-gradient-to-br from-amber-500 to-orange-600 text-white',
+    bannerBgClass: 'bg-amber-600 text-white',
+    pedestalRingClass: 'ring-amber-500/25',
+    classDotClass: 'bg-amber-500',
+    photoFrameClass: 'border border-amber-200/70',
+    avatarPlaceholderBgClass: 'bg-gradient-to-b from-amber-50 to-orange-50/70',
+    statusBadgeClass: 'bg-amber-600 text-white',
+    tileAccentBarClass: 'bg-amber-500',
+    tileIconBoxClass: 'bg-amber-50 text-amber-700 border-amber-200/80',
+    progressTrackClass: 'bg-amber-100',
+    progressFillClass: 'bg-gradient-to-r from-amber-500 to-orange-500',
+    edgeGlowClass: 'border-amber-500',
+    ringStrokeHex: '#d97706',
+    ringTrackHex: '#fef3c7',
   },
   early_approved: {
-    cardBorderClass: 'border-2 border-emerald-500 ring-4 ring-emerald-500/25 shadow-[0_0_60px_rgba(16,185,129,0.40)]',
-    photoFrameClass: 'border-2 border-emerald-500 shadow-[0_0_25px_rgba(16,185,129,0.30)]',
-    avatarPlaceholderBgClass: 'bg-emerald-50/70',
-    statusBadgeClass: 'bg-emerald-600 text-white border border-emerald-700 shadow-sm',
+    cardBorderClass: 'border-2 border-emerald-300 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)]',
+    ghostVeilClass: 'bg-gradient-to-br from-emerald-400/40 via-emerald-100/70 to-white/95',
+    topBarClass: 'bg-gradient-to-r from-emerald-600 via-emerald-400 to-teal-500',
+    headerBgClass: 'border-emerald-200/90 bg-emerald-50/85',
+    leftBayClass: 'from-emerald-50/80 via-slate-50 to-slate-100/85',
+    iconBoxClass: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white',
+    bannerBgClass: 'bg-emerald-600 text-white',
+    pedestalRingClass: 'ring-emerald-500/20',
+    classDotClass: 'bg-emerald-500',
+    photoFrameClass: 'border border-slate-200/70',
+    avatarPlaceholderBgClass: 'bg-gradient-to-b from-emerald-50 to-teal-50/70',
+    statusBadgeClass: 'bg-emerald-600 text-white',
+    tileAccentBarClass: 'bg-emerald-500',
+    tileIconBoxClass: 'bg-emerald-50 text-emerald-600 border-emerald-200/80',
     progressTrackClass: 'bg-emerald-100',
-    progressFillClass: 'bg-gradient-to-r from-emerald-600 to-teal-500',
-    edgeGlowClass: 'border-emerald-500 shadow-[inset_0_0_80px_rgba(16,185,129,0.30)]',
+    progressFillClass: 'bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-500',
+    edgeGlowClass: 'border-emerald-500',
+    ringStrokeHex: '#10b981',
+    ringTrackHex: '#d1fae5',
   },
   early_auth_timeout: {
-    cardBorderClass: 'border-2 border-slate-400 ring-4 ring-slate-400/20 shadow-[0_0_55px_rgba(100,116,139,0.30)]',
-    photoFrameClass: 'border-2 border-slate-400 bg-slate-50 text-slate-700 shadow-[0_0_20px_rgba(100,116,139,0.25)]',
+    cardBorderClass: 'border-2 border-slate-300 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.18)]',
+    ghostVeilClass: 'bg-gradient-to-br from-slate-400/35 via-slate-100/70 to-white/95',
+    topBarClass: 'bg-gradient-to-r from-slate-600 via-slate-500 to-slate-700',
+    headerBgClass: 'border-slate-200 bg-slate-100/90',
+    leftBayClass: 'from-slate-100/85 via-slate-50 to-slate-100',
+    iconBoxClass: 'bg-gradient-to-br from-slate-600 to-slate-800 text-white',
+    bannerBgClass: 'bg-slate-700 text-white',
+    pedestalRingClass: 'ring-slate-400/20',
+    classDotClass: 'bg-slate-500',
+    photoFrameClass: 'border border-slate-200 bg-slate-50 text-slate-700',
     avatarPlaceholderBgClass: 'bg-slate-100',
-    statusBadgeClass: 'bg-slate-700 text-white border border-slate-800 shadow-sm',
+    statusBadgeClass: 'bg-slate-700 text-white',
+    tileAccentBarClass: 'bg-slate-600',
+    tileIconBoxClass: 'bg-slate-100 text-slate-600 border-slate-200',
     progressTrackClass: 'bg-slate-200',
     progressFillClass: 'bg-gradient-to-r from-slate-600 to-slate-500',
-    edgeGlowClass: 'border-slate-400 shadow-[inset_0_0_80px_rgba(100,116,139,0.25)]',
+    edgeGlowClass: 'border-slate-400',
+    ringStrokeHex: '#64748b',
+    ringTrackHex: '#e2e8f0',
   }
 };
 
 export const getPopupResultType = (overlay: any): PopupResultType => {
   if (!overlay) return 'ditolak';
 
-  // 1. Pending Early Auth Dual-Tap (30s Countdown)
   if (overlay.reason === 'PENDING_EARLY_AUTH') {
     return 'pending_early_auth';
   }
 
-  // 2. Early Checkout Approved (Pre-Approval or Dual-Tap)
   if (overlay.reason === 'EARLY_APPROVED' || (overlay.isEarlyCheckout && overlay.success)) {
     return 'early_approved';
   }
 
-  // 3. Early Auth Timeout
   if (overlay.reason === 'EARLY_AUTH_TIMEOUT') {
     return 'early_auth_timeout';
   }
 
-  // 4. Pulang Awal / Early Checkout Legacy
   if (
     overlay.status === 'PULANG_AWAL' ||
     overlay.type === 'PULANG_AWAL' ||
@@ -148,7 +272,6 @@ export const getPopupResultType = (overlay: any): PopupResultType => {
     return 'pulang_awal';
   }
 
-  // 5. Cooldown / Already Checked / Warning
   if (
     !overlay.success && (
       overlay.reason === 'COOLDOWN_ACTIVE' ||
@@ -160,22 +283,18 @@ export const getPopupResultType = (overlay: any): PopupResultType => {
     return 'cooldown';
   }
 
-  // 6. Rejection / Unregistered / Outside hours / Errors
   if (!overlay.success) {
     return 'ditolak';
   }
 
-  // 7. Pulang (Student & Teacher)
   if (overlay.record?.type === 'PULANG' || overlay.type === 'PULANG') {
     return 'pulang';
   }
 
-  // 8. Terlambat
   if (overlay.status === 'TERLAMBAT') {
     return 'terlambat';
   }
 
-  // 9. Hadir Tepat Waktu (Default Success)
   return 'hadir';
 };
 
@@ -200,476 +319,584 @@ export interface KioskTapPopupProps {
   onCancelPendingEarlyAuth?: () => void;
   onClose: () => void;
   customLogoUrl?: string;
+  schoolName?: string;
+  entryTimeRange?: string;
 }
 
+const EXPAND_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const OPACITY_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const SHRINK_EASE: [number, number, number, number] = [0.36, 0, 0.18, 1];
+const RADIAL_CIRCUMFERENCE = 106.82; // 2 * PI * 17
+
 /**
- * Kiosk Tap Popup Component
- * Presents enlarged result card with photo 3:4, masked IDs, status badge,
- * and 100% keyboardless Dual-Tap / Ticket Early Checkout presentation.
+ * KioskTapPopup — V5 Layout (Model 3 Unified Radial Close Ring + Layout B Dense Metadata Capsule)
+ * - Preserves V3 Small-Box Ghost Morph animation 100% untouched
+ * - Model 3 Top-Right Unified Radial Close Ring: colored SVG ring depletes around ✕ (zero '3s' numeric text)
+ * - Enlarged proportional Role & Class badges (`h-11`, icon + `KELAS • ...` / `JABATAN • ...`)
+ * - Layout B Compact Dense Segmented `NISN & RFID` Capsule (`w-fit`) neatly below the 2 Primary Bento Cards
  */
 export const KioskTapPopup: React.FC<KioskTapPopupProps> = ({
   activeOverlay,
   gateLocation = 'pintu_depan',
   pendingEarlyAuth,
   onCancelPendingEarlyAuth,
-  onClose,
-  customLogoUrl
+  onClose
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const resultType = getPopupResultType(activeOverlay);
   const popupTheme = POPUP_RESULT_THEME[resultType];
-  const gateTitle = gateLocation === 'pintu_depan' ? 'PINTU DEPAN' : 'PINTU BELAKANG';
-  const infoBoxClass = "bg-slate-50 border border-slate-300 p-3.5 sm:p-4 rounded-xl transition-all cursor-default shadow-xs";
+  const gateTitle = gateLocation === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang';
 
   const isPendingAuth = resultType === 'pending_early_auth';
   const isEarlyApproved = resultType === 'early_approved';
   const remainingSeconds = pendingEarlyAuth?.remainingSeconds ?? 30;
+  const isTeacher = Boolean(activeOverlay.teacher || activeOverlay.userType === 'TEACHER');
+  const isExitRecord =
+    activeOverlay.record?.type === 'PULANG' ||
+    activeOverlay.type === 'PULANG' ||
+    isEarlyApproved ||
+    isPendingAuth;
 
-  const handleClose = () => {
+  const autoCloseDurationSec = isEarlyApproved
+    ? 4
+    : activeOverlay.reason === 'UNREGISTERED_CARD' ||
+        activeOverlay.reason === 'COOLDOWN_ACTIVE' ||
+        activeOverlay.reason === 'EARLY_AUTH_TIMEOUT'
+      ? 2.5
+      : 3;
+
+  const tapContentKey = `${activeOverlay.teacher?.id || activeOverlay.student?.id || activeOverlay.rfidUid || 'tap'}-${activeOverlay.scanTime}-${resultType}`;
+
+  const lateMinutes = activeOverlay.record?.lateMinutes;
+  const workDurationMinutes = activeOverlay.workDurationMinutes || activeOverlay.record?.workDurationMinutes;
+
+  const { title, pillText } = (() => {
+    if (isPendingAuth) return { title: 'IZIN PULANG CEPAT', pillText: 'MENUNGGU GURU PIKET' };
+    if (isEarlyApproved) return { title: 'IZIN PULANG CEPAT', pillText: 'DISETUJUI' };
+    if (activeOverlay.reason === 'EARLY_AUTH_TIMEOUT') return { title: 'OTORISASI HABIS', pillText: 'BATAL' };
+    if (activeOverlay.success) {
+      if (isTeacher && isExitRecord && workDurationMinutes) {
+        const hrs = Math.floor(workDurationMinutes / 60);
+        const mins = workDurationMinutes % 60;
+        const durText = hrs > 0 ? `${hrs} JAM ${mins} MENIT` : `${mins} MENIT`;
+        return { title: 'PRESENSI PULANG', pillText: durText };
+      }
+      if (activeOverlay.status === 'TERLAMBAT') {
+        const lateText = typeof lateMinutes === 'number' && lateMinutes > 0 ? `TERLAMBAT +${lateMinutes}M` : 'TERLAMBAT';
+        return { title: 'PRESENSI MASUK', pillText: lateText };
+      }
+      if (isExitRecord) {
+        return { title: 'PRESENSI PULANG', pillText: 'DITERIMA' };
+      }
+      return { title: 'PRESENSI MASUK', pillText: 'TEPAT WAKTU' };
+    }
+    if (activeOverlay.reason === 'BEFORE_ENTRY_OPEN') return { title: 'BELUM DIBUKA', pillText: 'PRA-MASUK' };
+    if (activeOverlay.reason === 'KIOSK_CLOSED' || activeOverlay.reason === 'OUTSIDE_HOURS') {
+      return { title: 'KIOSK TERKUNCI', pillText: 'TUTUP' };
+    }
+    if (activeOverlay.reason === 'UNREGISTERED_CARD') return { title: 'PRESENSI DITOLAK', pillText: 'BELUM TERDAFTAR' };
+    if (activeOverlay.reason === 'COOLDOWN_ACTIVE') return { title: 'JEDA PEMINDAIAN', pillText: 'COOLDOWN' };
+    if (activeOverlay.reason === 'ALREADY_CHECKED_IN') return { title: 'SUDAH ABSEN MASUK', pillText: 'TERCATAT' };
+    if (activeOverlay.reason === 'ALREADY_CHECKED_OUT') return { title: 'SUDAH ABSEN PULANG', pillText: 'TERCATAT' };
+    if (activeOverlay.reason === 'ALREADY_COMPLETED_TODAY') return { title: 'PRESENSI LENGKAP', pillText: 'SELESAI' };
+    if (activeOverlay.reason === 'NO_CHECKIN_FOUND') return { title: 'BELUM ABSEN MASUK', pillText: 'DITOLAK' };
+    return { title: 'PRESENSI DITOLAK', pillText: 'DITOLAK' };
+  })();
+
+  const displayName = activeOverlay.teacher
+    ? activeOverlay.teacher.name
+    : activeOverlay.student?.name ||
+      (activeOverlay.reason === 'UNREGISTERED_CARD'
+        ? 'Kartu Belum Terdaftar'
+        : activeOverlay.reason === 'OUTSIDE_HOURS' || activeOverlay.reason === 'KIOSK_CLOSED'
+        ? 'Kiosk Terkunci'
+        : activeOverlay.reason === 'BEFORE_ENTRY_OPEN'
+        ? 'Sesi Masuk Belum Dibuka'
+        : activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
+        ? 'Presensi Hari Ini Lengkap'
+        : activeOverlay.reason === 'NO_CHECKIN_FOUND'
+        ? 'Data Absen Masuk Belum Ada'
+        : 'Presensi Ditolak');
+
+  const roleBadgeLabel = isTeacher
+    ? 'GURU'
+    : activeOverlay.reason === 'UNREGISTERED_CARD'
+    ? 'KARTU ASING'
+    : activeOverlay.reason === 'OUTSIDE_HOURS' || activeOverlay.reason === 'KIOSK_CLOSED'
+    ? 'KIOSK TERKUNCI'
+    : 'SISWA';
+
+  const classPrefixLabel = isTeacher
+    ? 'JABATAN'
+    : activeOverlay.student?.class
+    ? 'KELAS'
+    : 'STATUS';
+
+  const subtitleLabel = isTeacher
+    ? (activeOverlay.teacher?.position || 'Tenaga Pendidik')
+    : activeOverlay.student?.class ||
+      (activeOverlay.reason === 'UNREGISTERED_CARD' ? 'BELUM TERDAFTAR' : '');
+
+  const timeLabel = isPendingAuth
+    ? 'WAKTU TAP'
+    : !activeOverlay.success
+    ? 'WAKTU PINDAI'
+    : isExitRecord
+    ? 'WAKTU PULANG'
+    : 'WAKTU MASUK';
+
+  const formattedTime = activeOverlay.record?.timeFormatted
+    ? `${activeOverlay.record.timeFormatted} WIB`
+    : activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`;
+
+  const avatarUrl = activeOverlay.teacher?.avatarUrl || activeOverlay.student?.avatarUrl;
+
+  const primaryIdLabel = activeOverlay.student?.nisn
+    ? 'NISN'
+    : activeOverlay.teacher?.nip
+    ? 'NIP'
+    : 'STATUS';
+
+  const primaryIdValue = activeOverlay.student?.nisn
+    ? maskSensitiveId(activeOverlay.student.nisn)
+    : activeOverlay.teacher?.nip
+    ? maskSensitiveId(activeOverlay.teacher.nip)
+    : activeOverlay.reason === 'UNREGISTERED_CARD'
+    ? 'UNREGISTERED'
+    : '-';
+
+  const maskedRfidValue = maskSensitiveId(
+    activeOverlay.student?.rfidUid || activeOverlay.teacher?.rfidUid || activeOverlay.rfidUid
+  );
+
+  const headerIcon = (() => {
+    if (isPendingAuth) return <UserCheck className="w-5 h-5" />;
+    if (!activeOverlay.success) return <AlertTriangle className="w-5 h-5" />;
+    if (activeOverlay.status === 'TERLAMBAT') return <Clock className="w-5 h-5" />;
+    if (isExitRecord) return <LogOut className="w-5 h-5" />;
+    return <ShieldCheck className="w-5 h-5" />;
+  })();
+
+  const handleClose = (e?: React.MouseEvent<HTMLButtonElement>) => {
+    e?.currentTarget.blur();
     if (isPendingAuth && onCancelPendingEarlyAuth) {
       onCancelPendingEarlyAuth();
+      return;
     }
     onClose();
   };
 
+  // Pending 30s radial ring offset calculation
+  const pendingRingOffset = RADIAL_CIRCUMFERENCE * (1 - Math.max(0, Math.min(1, remainingSeconds / 30)));
+
   return (
     <motion.div
-      key={`inline-result-${activeOverlay.teacher?.id || activeOverlay.student?.id || activeOverlay.rfidUid}-${activeOverlay.scanTime}-${resultType}`}
-      initial={{ opacity: 0, scale: 0.95, y: 14 }}
+      key="kiosk-fullstage-popup-shell"
+      initial={
+        prefersReducedMotion
+          ? { opacity: 0 }
+          : { opacity: 0.38, scaleX: 0.26, scaleY: 0.3, borderRadius: 44 }
+      }
       animate={{
         opacity: 1,
-        scale: 1,
-        y: 0
+        scaleX: 1,
+        scaleY: 1,
+        borderRadius: 16,
+        transition: {
+          opacity: { duration: 0.32, ease: OPACITY_EASE },
+          scaleX: { duration: 0.48, ease: EXPAND_EASE },
+          scaleY: { duration: 0.48, ease: EXPAND_EASE },
+          borderRadius: { duration: 0.48, ease: EXPAND_EASE }
+        }
       }}
-      exit={{ opacity: 0, scale: 0.96, y: -10 }}
-      transition={{
-        opacity: { duration: 0.2 },
-        scale: { type: "spring", stiffness: 300, damping: 30 },
-        y: { type: "spring", stiffness: 300, damping: 30 }
-      }}
-      className={`w-full h-full p-4 sm:p-5 lg:p-6 rounded-2xl text-center flex flex-col items-center justify-between relative overflow-y-auto transition-all bg-white text-slate-900 ${popupTheme.cardBorderClass}`}
-    >
-      {/* Official School Header - Centered with Logo */}
-      <div className="w-full relative flex flex-col items-center justify-center pb-3 border-b border-slate-200/80 mb-2">
-        {/* Manual Close Button */}
-        <button
-          type="button"
-          onClick={handleClose}
-          className="absolute right-0 top-0 p-2 text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-all border border-slate-300 cursor-pointer z-10 shadow-xs"
-          title="Tutup Hasil Tap"
-        >
-          <XCircle className="w-5 h-5" />
-        </button>
-
-        <div className="flex items-center justify-center py-1">
-          <SchoolLogo size="lg" variant="full" customUrl={customLogoUrl} />
-        </div>
-      </div>
-
-      {/* SPECIAL PROMINENT CALLOUT BANNER FOR DUAL-TAP AUTHORIZATION */}
-      {isPendingAuth && (
-        <div className="w-full max-w-4xl mx-auto mb-3 px-4 py-3 bg-amber-50 border-2 border-amber-500 rounded-xl text-center shadow-sm flex items-center justify-center gap-3">
-          <UserCheck className="w-6 h-6 text-amber-600 shrink-0 animate-bounce" />
-          <div className="text-left">
-            <span className="text-sm sm:text-base font-extrabold text-amber-900 block uppercase tracking-tight">
-              TEMPELKAN KARTU RFID GURU PIKET UNTUK MENGIZINKAN
-            </span>
-            <span className="text-xs text-amber-800/90 font-medium block">
-              Siswa tap sebelum jam pulang normal. Dekatkan kartu RFID Guru Piket di pemindai yang sama.
-            </span>
-          </div>
-          <div className="ml-auto px-3 py-1.5 bg-amber-600 text-white font-mono font-bold text-sm rounded-lg shrink-0 shadow-xs">
-            {remainingSeconds}s
-          </div>
-        </div>
-      )}
-
-      {/* SPECIAL CALLOUT BANNER FOR APPROVED EARLY CHECKOUT */}
-      {isEarlyApproved && (
-        <div className="w-full max-w-4xl mx-auto mb-3 px-4 py-2.5 bg-emerald-50 border-2 border-emerald-500 rounded-xl text-center shadow-sm flex items-center justify-center gap-3">
-          <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-          <div className="text-left flex-1 min-w-0">
-            <span className="text-sm sm:text-base font-extrabold text-emerald-900 block uppercase tracking-tight">
-              IZIN PULANG CEPAT TELAH DISETUJUI
-            </span>
-            <span className="text-xs text-emerald-800 font-medium truncate block">
-              {activeOverlay.earlyCheckoutMethod === 'pre_approval_ticket' ? (
-                <>
-                  <Ticket className="w-3.5 h-3.5 inline mr-1 text-emerald-600" />
-                  Disetujui via Tiket Pre-Approval oleh <strong>{activeOverlay.approvedBy || 'Guru Piket'}</strong>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="w-3.5 h-3.5 inline mr-1 text-emerald-600" />
-                  Disetujui Langsung via Dual-Tap Kartu Guru: <strong>{activeOverlay.approvedBy || activeOverlay.teacher?.name || 'Guru Piket'}</strong>
-                </>
-              )}
-            </span>
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-col lg:flex-row items-center justify-center gap-6 sm:gap-8 lg:gap-10 w-full max-w-5xl mx-auto my-auto py-2">
-        {/* Avatar / Photo 3:4 */}
-        <motion.div
-          whileHover={{ scale: 1.03 }}
-          transition={{ type: "spring", stiffness: 300, damping: 25 }}
-          className="relative shrink-0 cursor-default"
-        >
-          {activeOverlay.reason === 'UNREGISTERED_CARD' ? (
-            <div className={`w-52 sm:w-60 md:w-64 lg:w-72 aspect-[3/4] shrink-0 rounded-xl flex flex-col items-center justify-center p-4 text-center ${popupTheme.photoFrameClass}`}>
-              <AlertTriangle className="w-14 h-14 text-rose-700 mb-3 drop-shadow-sm" />
-              <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-rose-900">KARTU BELUM TERDAFTAR</span>
-              <span className="text-xs sm:text-sm font-mono text-rose-800 mt-1 font-bold">UID: {maskSensitiveId(activeOverlay.rfidUid)}</span>
-            </div>
-          ) : activeOverlay.reason === 'OUTSIDE_HOURS' || activeOverlay.reason === 'KIOSK_CLOSED' ? (
-            <div className={`w-52 sm:w-60 md:w-64 lg:w-72 aspect-[3/4] shrink-0 rounded-xl flex flex-col items-center justify-center p-4 text-center ${popupTheme.photoFrameClass}`}>
-              <Lock className="w-14 h-14 text-amber-700 mb-3 drop-shadow-sm" />
-              <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-900">MESIN TERKUNCI</span>
-              <span className="text-xs sm:text-sm font-mono text-amber-800 mt-1 font-bold">Kiosk Ditutup</span>
-            </div>
-          ) : activeOverlay.reason === 'BEFORE_ENTRY_OPEN' ? (
-            <div className={`w-52 sm:w-60 md:w-64 lg:w-72 aspect-[3/4] shrink-0 rounded-xl flex flex-col items-center justify-center p-4 text-center ${popupTheme.photoFrameClass}`}>
-              <Clock className="w-14 h-14 text-amber-700 mb-3 drop-shadow-sm" />
-              <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-900">BELUM DIBUKA</span>
-              <span className="text-xs sm:text-sm font-mono text-amber-800 mt-1 font-bold">Pra-Masuk Siswa</span>
-            </div>
-          ) : activeOverlay.reason === 'EARLY_AUTH_TIMEOUT' ? (
-            <div className={`w-52 sm:w-60 md:w-64 lg:w-72 aspect-[3/4] shrink-0 rounded-xl flex flex-col items-center justify-center p-4 text-center ${popupTheme.photoFrameClass}`}>
-              <Clock className="w-14 h-14 text-slate-600 mb-3 drop-shadow-sm" />
-              <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-800">WAKTU HABIS</span>
-              <span className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">Otorisasi Guru Batal</span>
-            </div>
-          ) : (
-            <div className={`relative w-52 sm:w-60 md:w-64 lg:w-72 aspect-[3/4] shrink-0 rounded-xl overflow-hidden bg-slate-50 transition-all flex items-center justify-center ${popupTheme.photoFrameClass}`}>
-              {activeOverlay.teacher?.avatarUrl || activeOverlay.student?.avatarUrl ? (
-                <img
-                  src={activeOverlay.teacher?.avatarUrl || activeOverlay.student?.avatarUrl}
-                  alt={activeOverlay.teacher?.name || activeOverlay.student?.name || "Kartu RFID"}
-                  className="w-full h-full object-cover object-top"
-                />
-              ) : (
-                <div className={`w-full h-full flex flex-col items-center justify-center text-slate-900 ${popupTheme.avatarPlaceholderBgClass}`}>
-                  <span className="text-3xl sm:text-4xl font-black text-slate-900 font-mono tracking-wider">
-                    {(activeOverlay.teacher?.name || activeOverlay.student?.name || 'ID').slice(0, 2).toUpperCase()}
-                  </span>
-                  <span className="text-xs text-slate-600 mt-2 uppercase tracking-widest font-mono font-bold">
-                    {activeOverlay.teacher ? 'GURU / TENAGA PENDIDIK' : 'SISWA'}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-        </motion.div>
-
-        {/* Details Info */}
-        <div className="text-left space-y-3 sm:space-y-4 flex-1 min-w-0 w-full">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            {/* Role Badge */}
-            <span className={`inline-block px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider shadow-xs ${
-              activeOverlay.teacher || activeOverlay.userType === 'TEACHER'
-                ? 'bg-slate-900 text-white'
-                : activeOverlay.reason === 'UNREGISTERED_CARD'
-                ? 'bg-rose-900 text-white'
-                : activeOverlay.reason === 'OUTSIDE_HOURS'
-                ? 'bg-amber-900 text-white'
-                : 'bg-slate-900 text-white'
-            }`}>
-              {activeOverlay.teacher || activeOverlay.userType === 'TEACHER' 
-                ? 'GURU / TENAGA PENDIDIK' 
-                : activeOverlay.reason === 'UNREGISTERED_CARD'
-                ? 'KARTU TIDAK DIKENALI'
-                : activeOverlay.reason === 'OUTSIDE_HOURS'
-                ? 'SISTEM TERKUNCI'
-                : 'SISWA'}
-            </span>
-
-            {/* Status Badge */}
-            <span className={`inline-block px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider shadow-xs ${popupTheme.statusBadgeClass}`}>
-              {isPendingAuth
-                ? 'IZIN PULANG CEPAT - MENUNGGU GURU'
-                : isEarlyApproved
-                ? 'IZIN PULANG CEPAT DISETUJUI'
-                : activeOverlay.reason === 'EARLY_AUTH_TIMEOUT'
-                ? 'WAKTU OTORISASI HABIS'
-                : activeOverlay.success
-                ? activeOverlay.userType === 'TEACHER' || activeOverlay.teacher
-                  ? activeOverlay.record?.type === 'PULANG' || activeOverlay.type === 'PULANG'
-                    ? 'ABSENSI PULANG DITERIMA'
-                    : 'HADIR MASUK (PRESENSI DITERIMA)'
-                  : activeOverlay.status === 'TERLAMBAT'
-                  ? 'PRESENSI DITERIMA (TERLAMBAT)'
-                  : activeOverlay.record?.type === 'PULANG'
-                  ? 'ABSENSI PULANG DITERIMA'
-                  : 'PRESENSI DITERIMA (TEPAT WAKTU)'
-                : activeOverlay.reason === 'BEFORE_ENTRY_OPEN'
-                ? 'SESI MASUK BELUM DIBUKA'
-                : activeOverlay.reason === 'KIOSK_CLOSED' || activeOverlay.reason === 'OUTSIDE_HOURS'
-                ? 'MESIN KIOSK TERKUNCI'
-                : activeOverlay.reason === 'UNREGISTERED_CARD'
-                ? 'PRESENSI DITOLAK: KARTU BELUM TERDAFTAR'
-                : activeOverlay.reason === 'COOLDOWN_ACTIVE'
-                ? 'PRESENSI DITOLAK: JEDA COOLDOWN AKTIF'
-                : activeOverlay.reason === 'ALREADY_CHECKED_IN'
-                ? 'PRESENSI DITOLAK: SUDAH ABSEN MASUK'
-                : activeOverlay.reason === 'ALREADY_CHECKED_OUT'
-                ? 'PRESENSI DITOLAK: SUDAH ABSEN PULANG'
-                : activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
-                ? 'PRESENSI HARI INI SUDAH LENGKAP'
-                : activeOverlay.reason === 'NO_CHECKIN_FOUND'
-                ? 'BELUM ABSEN MASUK PAGI'
-                : 'PRESENSI DITOLAK'}
-            </span>
-
-            {/* Gate Badge */}
-            <span className="px-3 py-1.5 bg-slate-100 text-slate-800 rounded-lg text-xs font-bold border border-slate-300 shadow-2xs">
-              {gateTitle}
-            </span>
-          </div>
-
-          {/* Full Name */}
-          <div className="space-y-1.5">
-            <h3 className="text-[1.25rem] sm:text-[1.375rem] font-semibold text-slate-950 leading-snug tracking-tight break-words whitespace-normal">
-              {activeOverlay.teacher 
-                ? activeOverlay.teacher.name
-                : activeOverlay.student?.name || 
-                (activeOverlay.reason === 'UNREGISTERED_CARD' 
-                  ? 'Kartu RFID Belum Terdaftar' 
-                  : activeOverlay.reason === 'OUTSIDE_HOURS' || activeOverlay.reason === 'KIOSK_CLOSED'
-                  ? 'Mesin Terkunci' 
-                  : activeOverlay.reason === 'BEFORE_ENTRY_OPEN'
-                  ? 'Sesi Masuk Belum Dibuka'
-                  : activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
-                  ? 'Presensi Hari Ini Sudah Lengkap'
-                  : activeOverlay.reason === 'NO_CHECKIN_FOUND'
-                  ? 'Data Absen Masuk Belum Ada'
-                  : 'Presensi Ditolak')}
-            </h3>
-
-            {/* Reason description */}
-            <p className="text-slate-700 text-xs sm:text-sm font-medium leading-relaxed break-words whitespace-normal max-w-2xl">
-              {isPendingAuth
-                ? `Siswa terdaftar melakukan tap sebelum sesi kepulangan dibuka. Untuk mengizinkan siswa meninggalkan lingkungan sekolah lebih awal, Guru Piket wajib menempelkan kartu RFID pada pembaca kartu yang sama dalam ${remainingSeconds} detik.`
-                : isEarlyApproved
-                ? `Izin kepulangan awal berhasil diverifikasi dan dicatat ke sistem. Siswa diizinkan meninggalkan sekolah.`
-                : activeOverlay.reason === 'EARLY_AUTH_TIMEOUT'
-                ? `Batas waktu otorisasi 30 detik telah berakhir tanpa adanya pemindaian kartu Guru Piket. Silakan hubungi petugas Guru Piket secara langsung.`
-                : activeOverlay.reason === 'UNREGISTERED_CARD'
-                ? `Kartu RFID dengan nomor UID [${maskSensitiveId(activeOverlay.rfidUid)}] belum terdaftar dalam sistem sekolah. Silakan daftarkan kartu ini melalui menu Master Siswa atau Master Guru.`
-                : activeOverlay.reason === 'BEFORE_ENTRY_OPEN'
-                ? (activeOverlay.message || 'Sesi absen masuk siswa belum dibuka.')
-                : activeOverlay.reason === 'KIOSK_CLOSED'
-                ? (activeOverlay.message || 'Mesin Kiosk sedang ditutup.')
-                : activeOverlay.reason === 'ALREADY_COMPLETED_TODAY'
-                ? (activeOverlay.message || 'Presensi Anda hari ini sudah lengkap (Sudah Absen Masuk & Pulang). Silakan tap kartu kembali pada hari kerja berikutnya.')
-                : activeOverlay.reason === 'NO_CHECKIN_FOUND'
-                ? (activeOverlay.message || 'Data Absen Masuk Pagi Tidak Ditemukan. Silakan Lapor Guru Piket.')
-                : activeOverlay.reason === 'COOLDOWN_ACTIVE'
-                ? `Kartu baru saja dipindai. Mohon tunggu beberapa detik sebelum memindai ulang untuk mencegah pencatatan ganda.`
-                : activeOverlay.reason === 'OUTSIDE_HOURS'
-                ? 'Mesin Terkunci. Silakan Pindai Kartu pada Jam Operasional'
-                : activeOverlay.message}
-            </p>
-          </div>
-
-          {/* Offline Save Alert */}
-          {activeOverlay.isOfflineSaved && (
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold shadow-2xs">
-              <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
-              <span>Penyimpanan Otomatis Luring Aktif: Presensi tersimpan aman di penyimpanan lokal dan akan otomatis diunggah ke basis data saat daring.</span>
-            </div>
-          )}
-
-          {/* 2-Column Info Grid */}
-          {(() => {
-            if (activeOverlay.teacher || activeOverlay.userType === 'TEACHER') {
-              return (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 pt-1 text-xs">
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">JABATAN / MATA PELAJARAN</span>
-                    <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
-                      {activeOverlay.teacher?.position || '-'}
-                    </strong>
-                  </motion.div>
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">NIP / NUPTK</span>
-                    <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
-                      {activeOverlay.teacher?.nip || '-'}
-                    </strong>
-                  </motion.div>
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">NOMOR KARTU RFID</span>
-                    <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1">
-                      {maskSensitiveId(activeOverlay.teacher?.rfidUid || activeOverlay.rfidUid)}
-                    </strong>
-                  </motion.div>
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">JENIS KELAMIN</span>
-                    <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
-                      {activeOverlay.teacher?.gender === 'P' ? 'Perempuan (P)' : activeOverlay.teacher?.gender === 'L' ? 'Laki-laki (L)' : '-'}
-                    </strong>
-                  </motion.div>
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
-                    <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
-                      {activeOverlay.record?.gateName || gateTitle}
-                    </strong>
-                  </motion.div>
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
-                    <strong className="text-slate-900 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
-                      {activeOverlay.record?.timeFormatted 
-                        ? `${activeOverlay.record.timeFormatted} WIB` 
-                        : activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
-                    </strong>
-                  </motion.div>
-
-                  {(activeOverlay.workDurationMinutes || activeOverlay.record?.workDurationMinutes) ? (
-                    <motion.div whileHover={{ scale: 1.02 }} className={`${infoBoxClass} col-span-1 sm:col-span-2`}>
-                      <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">DURASI KERJA HARI INI</span>
-                      <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
-                        {Math.floor(((activeOverlay.workDurationMinutes || activeOverlay.record?.workDurationMinutes) ?? 0) / 60)} Jam {((activeOverlay.workDurationMinutes || activeOverlay.record?.workDurationMinutes) ?? 0) % 60} Menit
-                      </strong>
-                    </motion.div>
-                  ) : null}
-                </div>
-              );
+      exit={
+        prefersReducedMotion
+          ? { opacity: 0, transition: { duration: 0.16 } }
+          : {
+              opacity: 0,
+              scaleX: 0.28,
+              scaleY: 0.32,
+              borderRadius: 42,
+              transition: {
+                opacity: { duration: 0.33, ease: 'easeOut' },
+                scaleX: { duration: 0.38, ease: SHRINK_EASE },
+                scaleY: { duration: 0.38, ease: SHRINK_EASE },
+                borderRadius: { duration: 0.38, ease: SHRINK_EASE }
+              }
             }
+      }
+      style={{
+        transformOrigin: 'center center',
+        contain: 'layout paint',
+        willChange: 'transform, opacity'
+      }}
+      className={`relative w-full h-full max-h-full overflow-hidden flex flex-col justify-between bg-[#f8fafc] text-slate-900 select-none ${popupTheme.cardBorderClass}`}
+    >
+      {/* GHOST SILHOUETTE VEIL (V3 Animation Untouched) */}
+      {!prefersReducedMotion && (
+        <motion.div
+          aria-hidden="true"
+          initial={{ opacity: 0.85 }}
+          animate={{ opacity: 0, transition: { duration: 0.48, ease: EXPAND_EASE } }}
+          exit={{ opacity: 0.65, transition: { duration: 0.22, ease: 'easeIn' } }}
+          className={`absolute inset-0 z-20 pointer-events-none ${popupTheme.ghostVeilClass}`}
+        />
+      )}
 
-            if (activeOverlay.student) {
-              return (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 pt-1 text-xs">
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">KELAS</span>
-                    <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
-                      {activeOverlay.student.class || '-'}
-                    </strong>
-                  </motion.div>
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">NISN</span>
-                    <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1 tabular-nums">
-                      {maskSensitiveId(activeOverlay.student.nisn)}
-                    </strong>
-                  </motion.div>
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">NOMOR KARTU RFID</span>
-                    <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1">
-                      {maskSensitiveId(activeOverlay.student.rfidUid || activeOverlay.rfidUid)}
-                    </strong>
-                  </motion.div>
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">STATUS IZIN / WAKTU</span>
-                    <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
-                      {isPendingAuth 
-                        ? `Menunggu (${remainingSeconds} dtk)` 
-                        : isEarlyApproved 
-                        ? 'Izin Pulang Resmi' 
-                        : (activeOverlay.student.gender === 'P' ? 'Perempuan (P)' : activeOverlay.student.gender === 'L' ? 'Laki-laki (L)' : '-')}
-                    </strong>
-                  </motion.div>
+      {/* 1. TOP 6px SEMANTIC CROWN */}
+      <div className={`relative z-10 h-1.5 w-full shrink-0 ${popupTheme.topBarClass}`} />
 
-                  {/* Early checkout specific info: Method & Approved By */}
-                  {isEarlyApproved && (
-                    <>
-                      <motion.div whileHover={{ scale: 1.02 }} className={`${infoBoxClass} bg-emerald-50/60 border-emerald-300`}>
-                        <span className="text-emerald-700 text-xs font-bold block uppercase tracking-wider">METODE VERIFIKASI</span>
-                        <strong className="text-emerald-950 text-sm sm:text-base font-bold break-words block mt-1">
-                          {activeOverlay.earlyCheckoutMethod === 'pre_approval_ticket' ? 'Tiket Disetujui HP/Web' : 'Dual-Tap Kartu Guru Piket'}
-                        </strong>
-                      </motion.div>
-                      <motion.div whileHover={{ scale: 1.02 }} className={`${infoBoxClass} bg-emerald-50/60 border-emerald-300`}>
-                        <span className="text-emerald-700 text-xs font-bold block uppercase tracking-wider">DISETUJUI OLEH</span>
-                        <strong className="text-emerald-950 text-sm sm:text-base font-bold break-words block mt-1">
-                          {activeOverlay.approvedBy || (activeOverlay as any).teacher?.name || 'Petugas Guru Piket'}
-                        </strong>
-                      </motion.div>
-                    </>
+      {/* DELAYED INNER CONTENT MATERIALIZATION (V3 Animation Untouched) */}
+      <motion.div
+        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 10 }}
+        animate={{
+          opacity: 1,
+          scale: 1,
+          y: 0,
+          transition: prefersReducedMotion
+            ? { duration: 0.16 }
+            : {
+                opacity: { duration: 0.3, delay: 0.135, ease: OPACITY_EASE },
+                scale: { duration: 0.3, delay: 0.135, ease: EXPAND_EASE },
+                y: { duration: 0.3, delay: 0.135, ease: EXPAND_EASE }
+              }
+        }}
+        exit={
+          prefersReducedMotion
+            ? { opacity: 0, transition: { duration: 0.12 } }
+            : {
+                opacity: 0,
+                scale: 0.96,
+                transition: { duration: 0.145, ease: 'easeOut' }
+              }
+        }
+        style={{ willChange: 'transform, opacity' }}
+        className="relative z-10 flex-1 min-h-0 flex flex-col justify-between"
+      >
+        {/* 2. PROPORTIONAL TINTED HEADER BAR + MODEL 3 UNIFIED RADIAL CLOSE RING */}
+        <div className={`w-full px-6 sm:px-8 lg:px-10 py-3.5 sm:py-4 border-b flex items-center justify-between gap-4 shrink-0 ${popupTheme.headerBgClass}`}>
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shadow-xs shrink-0 ${popupTheme.iconBoxClass}`}>
+              {headerIcon}
+            </div>
+            <span className="text-lg sm:text-xl lg:text-2xl font-black uppercase tracking-wide text-slate-900 truncate">
+              {title}
+            </span>
+            <span className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-wider shadow-2xs shrink-0 ${popupTheme.statusBadgeClass}`}>
+              <span className="w-2 h-2 rounded-full bg-current opacity-90 shrink-0" />
+              <span>{pillText}</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            {activeOverlay.isOfflineSaved && (
+              <span className="hidden sm:inline-flex items-center gap-1.5 h-9 sm:h-10 px-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-900">
+                <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>OFFLINE</span>
+              </span>
+            )}
+
+            {/* MODEL 3: UNIFIED COLORED RADIAL CIRCLE WRAPPING CLOSE (✕) BUTTON (ZERO '3s' TEXT) */}
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={handleClose}
+              className="relative w-11 h-11 rounded-full bg-white hover:bg-slate-50 shadow-2xs flex items-center justify-center transition-colors cursor-pointer group shrink-0"
+              title="Tutup"
+              aria-label="Tutup"
+            >
+              <svg viewBox="0 0 40 40" className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
+                <circle
+                  cx="20"
+                  cy="20"
+                  r="17"
+                  fill="none"
+                  stroke={popupTheme.ringTrackHex}
+                  strokeWidth="3.2"
+                />
+                {isPendingAuth ? (
+                  <circle
+                    cx="20"
+                    cy="20"
+                    r="17"
+                    fill="none"
+                    stroke={popupTheme.ringStrokeHex}
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                    strokeDasharray={RADIAL_CIRCUMFERENCE}
+                    strokeDashoffset={pendingRingOffset}
+                    transform="rotate(-90 20 20)"
+                    style={{ transition: 'stroke-dashoffset 1s linear' }}
+                  />
+                ) : (
+                  <circle
+                    key={`radial-close-${tapContentKey}`}
+                    cx="20"
+                    cy="20"
+                    r="17"
+                    fill="none"
+                    stroke={popupTheme.ringStrokeHex}
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                    strokeDasharray={RADIAL_CIRCUMFERENCE}
+                    strokeDashoffset={0}
+                    transform="rotate(-90 20 20)"
+                    style={{
+                      animation: `kioskRadialDeplete ${autoCloseDurationSec}s linear forwards`
+                    }}
+                  />
+                )}
+              </svg>
+              <X className="relative z-10 w-4 h-4 sm:w-5 sm:h-5 text-slate-600 group-hover:text-slate-950 transition-colors" />
+            </button>
+          </div>
+        </div>
+
+        {/* 3. SPLIT-STAGE ARCHITECTURAL BODY (35% Portrait Bay : 65% Balanced Dense Data Zone) */}
+        <div className="flex-1 min-h-0 w-full flex overflow-hidden">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={tapContentKey}
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -14 }}
+              transition={{ duration: 0.18, ease: EXPAND_EASE }}
+              className="flex-1 min-h-0 w-full grid grid-cols-1 md:grid-cols-[35%_65%] overflow-y-auto md:overflow-hidden"
+            >
+              {/* LEFT ZONE (35%): TINTED ARCHITECTURAL PORTRAIT SHOWCASE BAY */}
+              <div className={`relative border-b md:border-b-0 md:border-r border-slate-200/90 bg-gradient-to-b ${popupTheme.leftBayClass} flex items-center justify-center p-5 sm:p-7 lg:p-9 overflow-hidden`}>
+                <div className="absolute inset-0 pointer-events-none kiosk-luxury-dots opacity-85" />
+
+                <div className={`relative z-10 bg-white p-3 sm:p-3.5 lg:p-4 rounded-2xl border border-slate-200/95 shadow-[0_20px_44px_-12px_rgba(15,23,42,0.20)] ring-4 ${popupTheme.pedestalRingClass} w-48 sm:w-56 lg:w-64 xl:w-[296px] 2xl:w-[330px]`}>
+                  {activeOverlay.reason === 'UNREGISTERED_CARD' ? (
+                    <div className="w-full aspect-[3/4] rounded-xl bg-rose-50 border border-rose-200/70 flex flex-col items-center justify-center p-5 text-center">
+                      <div className="w-16 h-16 rounded-2xl bg-white border border-rose-200 shadow-xs flex items-center justify-center mb-3">
+                        <AlertTriangle className="w-8 h-8 text-rose-600" />
+                      </div>
+                      <span className="text-sm font-mono font-bold text-rose-700 tabular-nums">
+                        {maskedRfidValue}
+                      </span>
+                    </div>
+                  ) : activeOverlay.reason === 'OUTSIDE_HOURS' || activeOverlay.reason === 'KIOSK_CLOSED' ? (
+                    <div className="w-full aspect-[3/4] rounded-xl bg-amber-50 border border-amber-200/70 flex flex-col items-center justify-center p-5 text-center">
+                      <div className="w-16 h-16 rounded-2xl bg-white border border-amber-200 shadow-xs flex items-center justify-center">
+                        <Lock className="w-8 h-8 text-amber-700" />
+                      </div>
+                    </div>
+                  ) : activeOverlay.reason === 'BEFORE_ENTRY_OPEN' || activeOverlay.reason === 'EARLY_AUTH_TIMEOUT' ? (
+                    <div className="w-full aspect-[3/4] rounded-xl bg-slate-100 border border-slate-200 flex flex-col items-center justify-center p-5 text-center">
+                      <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 shadow-xs flex items-center justify-center">
+                        <Clock className="w-8 h-8 text-slate-600" />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={`w-full aspect-[3/4] rounded-xl overflow-hidden bg-slate-100 flex items-center justify-center ${popupTheme.photoFrameClass}`}>
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt={displayName}
+                          loading="eager"
+                          decoding="sync"
+                          className="w-full h-full object-cover object-top"
+                        />
+                      ) : (
+                        <div className={`w-full h-full flex items-center justify-center ${popupTheme.avatarPlaceholderBgClass}`}>
+                          <span className="text-5xl sm:text-6xl font-black font-mono tracking-wider text-slate-800">
+                            {(activeOverlay.teacher?.name || activeOverlay.student?.name || 'ID').slice(0, 2).toUpperCase()}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* RIGHT ZONE (65%): PROPORTIONAL BADGES + MONUMENTAL NAME + 2 BENTO + LAYOUT B COMPACT CAPSULE */}
+              <div className="bg-[#f8fafc] px-6 sm:px-10 lg:px-14 xl:px-16 py-6 sm:py-8 flex flex-col justify-center overflow-y-auto">
+                <div className="w-full max-w-4xl flex flex-col justify-center gap-5 lg:gap-6 my-auto">
+
+                  {/* Concise Dual-Tap Notice */}
+                  {isPendingAuth && (
+                    <div className="w-full px-4 py-3 rounded-2xl bg-amber-50 border border-amber-400 flex items-center justify-between gap-3">
+                      <span className="text-xs sm:text-sm font-bold text-amber-950">
+                        Tempelkan <strong>Kartu RFID Guru Piket</strong> pada pemindai yang sama untuk menyetujui izin pulang cepat.
+                      </span>
+                      <span className="px-3 py-1 rounded-lg bg-amber-600 text-white font-mono font-black text-xs sm:text-sm tabular-nums shrink-0">
+                        {remainingSeconds}s
+                      </span>
+                    </div>
                   )}
 
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
-                    <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
-                      {activeOverlay.record?.gateName || gateTitle}
-                    </strong>
-                  </motion.div>
-                  <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                    <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">WAKTU KELUAR</span>
-                    <strong className="text-slate-900 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
-                      {activeOverlay.record?.timeFormatted 
-                        ? `${activeOverlay.record.timeFormatted} WIB` 
-                        : activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
-                    </strong>
-                  </motion.div>
+                  {/* Concise Early Checkout Approved Notice */}
+                  {isEarlyApproved && (
+                    <div className="w-full px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center gap-2.5 text-left">
+                      {activeOverlay.earlyCheckoutMethod === 'pre_approval_ticket' ? (
+                        <Ticket className="w-4 h-4 text-emerald-700 shrink-0" />
+                      ) : (
+                        <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                      )}
+                      <span className="text-xs sm:text-sm text-emerald-900 font-bold truncate">
+                        Disetujui oleh {activeOverlay.approvedBy || activeOverlay.teacher?.name || 'Guru Piket'}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* 1. SYMMETRIC 50% / 50% ROLE & CLASS BARS + MONUMENTAL NAME */}
+                  <div className="space-y-4 text-center md:text-left">
+                    <div className={`grid grid-cols-1 ${subtitleLabel ? 'sm:grid-cols-2' : ''} gap-4 lg:gap-5`}>
+                      {/* Left 50%: Role Bar */}
+                      <div className={`h-12 sm:h-13 px-5 rounded-2xl flex items-center justify-between gap-2 shadow-xs ${
+                        isTeacher
+                          ? 'bg-indigo-600 text-white'
+                          : !activeOverlay.success && !activeOverlay.student
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-slate-900 text-white'
+                      }`}>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {isTeacher ? (
+                            <Briefcase className="w-5 h-5 opacity-90 shrink-0" />
+                          ) : (
+                            <GraduationCap className="w-5 h-5 opacity-90 shrink-0" />
+                          )}
+                          <span className="text-sm sm:text-base font-black uppercase tracking-wider truncate">
+                            {roleBadgeLabel}
+                          </span>
+                        </div>
+                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${popupTheme.classDotClass}`} />
+                      </div>
+
+                      {/* Right 50%: Class / Position Bar */}
+                      {subtitleLabel && (
+                        <div className="h-12 sm:h-13 px-5 rounded-2xl bg-white border-2 border-slate-200/95 text-slate-900 flex items-center justify-between gap-2 shadow-2xs">
+                          <div className="flex items-center gap-2 min-w-0 shrink-0">
+                            <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-400">
+                              {classPrefixLabel}
+                            </span>
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${popupTheme.classDotClass}`} />
+                          </div>
+                          <strong className="text-sm sm:text-base lg:text-lg font-black uppercase tracking-wide text-slate-900 truncate">
+                            {subtitleLabel}
+                          </strong>
+                        </div>
+                      )}
+                    </div>
+
+                    <h2 className="text-3xl sm:text-5xl lg:text-[3.35rem] xl:text-[3.75rem] font-black text-slate-950 tracking-tight leading-[1.06] break-words">
+                      {displayName}
+                    </h2>
+
+                    {!activeOverlay.success && !isPendingAuth && (
+                      <p className="text-slate-600 text-xs sm:text-sm lg:text-base font-semibold max-w-2xl mx-auto md:mx-0">
+                        {activeOverlay.reason === 'UNREGISTERED_CARD'
+                          ? 'Daftarkan kartu ini melalui menu Data Siswa atau Data Guru di Dashboard.'
+                          : activeOverlay.reason === 'COOLDOWN_ACTIVE'
+                          ? 'Kartu baru saja dipindai. Mohon tunggu beberapa detik.'
+                          : activeOverlay.reason === 'EARLY_AUTH_TIMEOUT'
+                          ? 'Waktu tunggu kartu Guru Piket (30 detik) telah habis.'
+                          : activeOverlay.message}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* 2. TWO HIGH-PRESENCE PRIMARY BENTO CARDS (50% / 50%) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-5 text-left">
+                    {/* Primary Bento 1: Time */}
+                    <div className="relative overflow-hidden bg-white border border-slate-200/95 rounded-2xl p-5 sm:p-6 shadow-xs flex items-center justify-between gap-3">
+                      <div className={`absolute left-0 inset-y-3.5 w-1.5 rounded-r-full ${popupTheme.tileAccentBarClass}`} />
+                      <div className="pl-2.5 min-w-0">
+                        <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-400 block">
+                          {timeLabel}
+                        </span>
+                        <strong className="text-2xl sm:text-3xl xl:text-[2.1rem] font-black font-mono text-slate-950 tabular-nums block mt-1.5 leading-none">
+                          {formattedTime}
+                        </strong>
+                      </div>
+                      <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 ${popupTheme.tileIconBoxClass}`}>
+                        <Clock className="w-6 h-6" />
+                      </div>
+                    </div>
+
+                    {/* Primary Bento 2: Gate */}
+                    <div className="relative overflow-hidden bg-white border border-slate-200/95 rounded-2xl p-5 sm:p-6 shadow-xs flex items-center justify-between gap-3">
+                      <div className="absolute left-0 inset-y-3.5 w-1.5 rounded-r-full bg-slate-800" />
+                      <div className="pl-2.5 min-w-0">
+                        <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-400 block">
+                          GERBANG
+                        </span>
+                        <strong className="text-2xl sm:text-3xl xl:text-[2.1rem] font-black text-slate-950 block mt-1.5 leading-none truncate">
+                          {activeOverlay.record?.gateName || gateTitle}
+                        </strong>
+                      </div>
+                      <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
+                        <MapPin className="w-6 h-6" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 3. SYMMETRIC 50% / 50% ENLARGED NISN & RFID BENTO CARDS */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-5 text-left">
+                    {/* Col 1: NISN / NIP */}
+                    <div className="relative overflow-hidden bg-white border border-slate-200/95 rounded-2xl p-5 sm:p-6 shadow-2xs flex items-center justify-between gap-3">
+                      <div className="absolute left-0 inset-y-3.5 w-1.5 rounded-r-full bg-slate-300" />
+                      <div className="pl-2.5 min-w-0">
+                        <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-400 block">
+                          {primaryIdLabel}
+                        </span>
+                        <strong className={`text-2xl sm:text-3xl xl:text-[2.1rem] font-black font-mono tabular-nums block mt-1.5 leading-none truncate ${
+                          activeOverlay.reason === 'UNREGISTERED_CARD' ? 'text-rose-700' : 'text-slate-900'
+                        }`}>
+                          {primaryIdValue}
+                        </strong>
+                      </div>
+                      <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 border border-slate-200 flex items-center justify-center shrink-0">
+                        <IdCard className="w-6 h-6" />
+                      </div>
+                    </div>
+
+                    {/* Col 2: RFID */}
+                    <div className="relative overflow-hidden bg-white border border-slate-200/95 rounded-2xl p-5 sm:p-6 shadow-2xs flex items-center justify-between gap-3">
+                      <div className="absolute left-0 inset-y-3.5 w-1.5 rounded-r-full bg-slate-300" />
+                      <div className="pl-2.5 min-w-0">
+                        <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-400 block">
+                          RFID
+                        </span>
+                        <strong className="text-2xl sm:text-3xl xl:text-[2.1rem] font-black font-mono text-slate-900 tabular-nums block mt-1.5 leading-none truncate">
+                          {maskedRfidValue}
+                        </strong>
+                      </div>
+                      <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 border border-slate-200 flex items-center justify-center shrink-0">
+                        <CreditCard className="w-6 h-6" />
+                      </div>
+                    </div>
+                  </div>
+
                 </div>
-              );
-            }
-
-            return (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 pt-1 text-xs">
-                <motion.div
-                  whileHover={{ scale: 1.02 }}
-                  className={activeOverlay.reason === 'OUTSIDE_HOURS' ? 'bg-amber-50 border border-amber-300 p-3.5 sm:p-4 rounded-xl transition-all cursor-default shadow-xs' : 'bg-rose-50 border border-rose-300 p-3.5 sm:p-4 rounded-xl transition-all cursor-default shadow-xs'}
-                >
-                  <span className={`${activeOverlay.reason === 'OUTSIDE_HOURS' ? 'text-amber-800' : 'text-rose-800'} text-xs font-bold block uppercase tracking-wider`}>
-                    {activeOverlay.reason === 'OUTSIDE_HOURS' ? 'STATUS MESIN' : 'STATUS KARTU'}
-                  </span>
-                  <strong className={`${activeOverlay.reason === 'OUTSIDE_HOURS' ? 'text-amber-950' : 'text-rose-950'} text-sm sm:text-base font-bold break-words block mt-1`}>
-                    {activeOverlay.reason === 'OUTSIDE_HOURS' ? 'Mesin Terkunci' : 'Belum Terdaftar'}
-                  </strong>
-                </motion.div>
-                <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                  <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">UID RFID TERBACA</span>
-                  <strong className="text-slate-900 font-mono text-sm sm:text-base font-bold break-words block mt-1">
-                    {maskSensitiveId(activeOverlay.rfidUid)}
-                  </strong>
-                </motion.div>
-                <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                  <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">LOKASI GERBANG</span>
-                  <strong className="text-slate-900 text-sm sm:text-base font-bold break-words block mt-1">
-                    {gateTitle}
-                  </strong>
-                </motion.div>
-                <motion.div whileHover={{ scale: 1.02 }} className={infoBoxClass}>
-                  <span className="text-slate-500 text-xs font-bold block uppercase tracking-wider">WAKTU PRESENSI</span>
-                  <strong className="text-slate-900 font-mono text-[0.875rem] font-medium break-words block mt-1 tabular-nums">
-                    {activeOverlay.scanTime || `${new Date().toLocaleTimeString('id-ID')} WIB`}
-                  </strong>
-                </motion.div>
               </div>
-            );
-          })()}
+            </motion.div>
+          </AnimatePresence>
         </div>
-      </div>
+      </motion.div>
 
-      {/* Visual Countdown Progress Line */}
-      <div className="w-full max-w-3xl mx-auto space-y-1.5 pt-2 shrink-0">
-        <div className={`w-full rounded-full h-2.5 overflow-hidden border border-slate-300 shadow-inner ${popupTheme.progressTrackClass}`}>
-          {isPendingAuth ? (
-            <motion.div
-              key={`pending-progress-${remainingSeconds}`}
-              initial={{ width: `${(remainingSeconds / 30) * 100}%` }}
-              animate={{ width: `${Math.max(0, ((remainingSeconds - 1) / 30) * 100)}%` }}
-              transition={{ duration: 1, ease: "linear" }}
-              className={`h-full rounded-full shadow-xs ${popupTheme.progressFillClass}`}
-            />
-          ) : (
-            <motion.div
-              initial={{ width: "100%" }}
-              animate={{ width: "0%" }}
-              transition={{ duration: isEarlyApproved ? 4 : 3, ease: "linear" }}
-              className={`h-full rounded-full shadow-xs ${popupTheme.progressFillClass}`}
-            />
-          )}
-        </div>
-        <div className="text-xs text-slate-600 font-bold font-mono tracking-wide flex items-center justify-center gap-2">
-          <span className={`w-2 h-2 rounded-full ${isPendingAuth ? 'bg-amber-500 animate-ping' : 'bg-slate-400'}`} />
-          <span>
-            {isPendingAuth 
-              ? `Menunggu otorisasi Guru Piket (${remainingSeconds} detik)...` 
-              : isEarlyApproved 
-              ? 'Layar tertutup otomatis dalam 4 detik' 
-              : 'Layar tertutup otomatis dalam 3 detik'}
-          </span>
-        </div>
+      {/* 4. BOTTOM 8px FULL-WIDTH GPU PROGRESS RIBBON (scaleX — Untouched) */}
+      <div className={`relative z-10 w-full h-2 overflow-hidden shrink-0 ${popupTheme.progressTrackClass}`}>
+        {isPendingAuth ? (
+          <div
+            className={`h-full w-full origin-left transition-transform duration-1000 ease-linear ${popupTheme.progressFillClass}`}
+            style={{
+              transform: `scaleX(${Math.max(0, Math.min(1, remainingSeconds / 30))})`,
+              willChange: 'transform'
+            }}
+          />
+        ) : (
+          <div
+            key={`gpu-progress-${tapContentKey}`}
+            className={`h-full w-full origin-left ${popupTheme.progressFillClass}`}
+            style={{
+              animation: `toastProgress ${autoCloseDurationSec}s linear forwards`,
+              willChange: 'transform'
+            }}
+          />
+        )}
       </div>
     </motion.div>
   );

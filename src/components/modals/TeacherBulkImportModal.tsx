@@ -15,6 +15,7 @@ import {
   downloadTeacherExcelTemplate
 } from '../../lib/importParser';
 import { BaseModal } from '../ui/BaseModal';
+import { useActionLock } from '../../hooks/useActionLock';
 import { 
   Upload, 
   Download, 
@@ -52,6 +53,7 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
     successCount: number;
     skippedRows: { rowNumber: number; name: string; reason: string }[];
   } | null>(null);
+  const { isLocked: isImporting, runLocked: runImportLocked } = useActionLock();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -181,65 +183,73 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
   };
 
   const handleConfirmImport = async () => {
-    const validTeachers = parsedTeachers.filter(t => t.name && t.name.trim() !== '');
+    await runImportLocked(async () => {
+      const validTeachers = parsedTeachers.filter(t => t.name && t.name.trim() !== '');
 
-    if (validTeachers.length === 0) {
-      setStatusMessage({
-        type: 'error',
-        text: 'Tidak ada data guru yang valid untuk diimpor.'
+      if (validTeachers.length === 0) {
+        setStatusMessage({
+          type: 'error',
+          text: 'Tidak ada data guru yang valid untuk diimpor.'
+        });
+        return;
+      }
+
+      const currentTeachers = AttendanceStorage.getTeachers();
+      const currentStudents = AttendanceStorage.getStudents();
+      const accumulatorTeachers = [...currentTeachers];
+      const newlyAddedTeachers: Teacher[] = [];
+      const skippedRows: { rowNumber: number; name: string; reason: string }[] = [];
+      const importedItems = new Set<Partial<Teacher>>();
+      let successCount = 0;
+
+      validTeachers.forEach((t, idx) => {
+        const cleanNip = normalizeCode(t.nip || generateRandomNip());
+        const cleanRfid = normalizeCode(t.rfidUid || generateRandomRfid());
+
+        const candidateTeacher: Teacher = {
+          id: t.id || `tch-${Date.now()}-${idx}`,
+          name: t.name!.trim(),
+          nip: cleanNip,
+          position: t.position?.trim() || 'Guru Mata Pelajaran',
+          rfidUid: cleanRfid,
+          gender: t.gender || 'L',
+          phone: t.phone || ''
+        };
+
+        const dupCheck = checkTeacherDuplicate(candidateTeacher, accumulatorTeachers, currentStudents);
+        if (dupCheck.blocked) {
+          skippedRows.push({
+            rowNumber: idx + 1,
+            name: candidateTeacher.name,
+            reason: dupCheck.blockingMessage || 'Kode unik (NIP/RFID) sudah terdaftar'
+          });
+        } else {
+          accumulatorTeachers.push(candidateTeacher);
+          newlyAddedTeachers.push(candidateTeacher);
+          importedItems.add(t);
+          successCount++;
+        }
       });
-      return;
-    }
 
-    const currentTeachers = AttendanceStorage.getTeachers();
-    const currentStudents = AttendanceStorage.getStudents();
-    const accumulatorTeachers = [...currentTeachers];
-    const newlyAddedTeachers: Teacher[] = [];
-    const skippedRows: { rowNumber: number; name: string; reason: string }[] = [];
-    let successCount = 0;
+      if (successCount > 0) {
+        await AttendanceStorage.upsertTeachersBatch(newlyAddedTeachers);
+      }
 
-    validTeachers.forEach((t, idx) => {
-      const cleanNip = normalizeCode(t.nip || generateRandomNip());
-      const cleanRfid = normalizeCode(t.rfidUid || generateRandomRfid());
-
-      const candidateTeacher: Teacher = {
-        id: t.id || `tch-${Date.now()}-${idx}`,
-        name: t.name!.trim(),
-        nip: cleanNip,
-        position: t.position?.trim() || 'Guru Mata Pelajaran',
-        rfidUid: cleanRfid,
-        gender: t.gender || 'L',
-        phone: t.phone || ''
-      };
-
-      const dupCheck = checkTeacherDuplicate(candidateTeacher, accumulatorTeachers, currentStudents);
-      if (dupCheck.blocked) {
-        skippedRows.push({
-          rowNumber: idx + 1,
-          name: candidateTeacher.name,
-          reason: dupCheck.blockingMessage || 'Kode unik (NIP/RFID) sudah terdaftar'
+      if (skippedRows.length > 0) {
+        if (importedItems.size > 0) {
+          setParsedTeachers(prev => prev.filter(t => !importedItems.has(t)));
+          onSuccess();
+        }
+        setImportSummary({
+          totalRows: validTeachers.length,
+          successCount,
+          skippedRows
         });
       } else {
-        accumulatorTeachers.push(candidateTeacher);
-        newlyAddedTeachers.push(candidateTeacher);
-        successCount++;
+        onSuccess();
+        onClose();
       }
     });
-
-    if (successCount > 0) {
-      await AttendanceStorage.upsertTeachersBatch(newlyAddedTeachers);
-    }
-
-    if (skippedRows.length > 0) {
-      setImportSummary({
-        totalRows: validTeachers.length,
-        successCount,
-        skippedRows
-      });
-    } else {
-      onSuccess();
-      onClose();
-    }
   };
 
   const validTeachersCount = parsedTeachers.filter(t => t.name && t.name.trim() !== '').length;
@@ -247,7 +257,7 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
   return (
     <BaseModal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => { if (!isImporting) onClose(); }}
       size="4xl"
       title="Import Massal Data Guru / PTK"
       subtitle="Format file Excel (.xlsx, .xls) atau CSV (.csv) untuk data Nama, NIP, Jabatan, dan RFID."
@@ -265,18 +275,28 @@ export const TeacherBulkImportModal: React.FC<TeacherBulkImportModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer"
+              disabled={isImporting}
+              className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 text-xs font-semibold transition-colors cursor-pointer"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={handleConfirmImport}
-              disabled={validTeachersCount === 0}
-              className="h-10 px-5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer flex items-center gap-2"
+              disabled={validTeachersCount === 0 || isImporting}
+              className="h-10 px-5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer flex items-center gap-2"
             >
-              <Check className="w-4 h-4" />
-              <span>Simpan & Impor Data Guru ({validTeachersCount})</span>
+              {isImporting ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span>Mengimpor Data Guru...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>Simpan & Impor Data Guru ({validTeachersCount})</span>
+                </>
+              )}
             </button>
           </div>
         </div>

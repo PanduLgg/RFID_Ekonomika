@@ -135,11 +135,15 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
               <button
                 key={pageNum}
                 type="button"
-                onClick={() => onPageChange(pageNum)}
-                className={`table-pagination-page-btn min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
+                disabled={isActive}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => {
+                  if (!isActive) onPageChange(pageNum);
+                }}
+                className={`table-pagination-page-btn min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center ${
                   isActive
-                    ? 'table-pagination-page-active bg-blue-600 text-white shadow-xs'
-                    : 'table-pagination-page-inactive bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white'
+                    ? 'table-pagination-page-active bg-blue-600 text-white shadow-xs cursor-default'
+                    : 'table-pagination-page-inactive bg-white dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white cursor-pointer'
                 }`}
               >
                 {pageNum}

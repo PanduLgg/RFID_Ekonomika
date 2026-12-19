@@ -16,6 +16,8 @@ import { TablePagination } from './TablePagination';
 import { UserAvatar } from './UserAvatar';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
+import { useActionLock } from '../hooks/useActionLock';
 import {
   UserCheck,
   Search,
@@ -58,6 +60,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   currentUser
 }) => {
   const { toast } = useToast();
+  const { confirm } = useConfirm();
   const activeUser = currentUser || AttendanceStorage.getActiveAuthUser();
   const [teachers, setTeachers] = useState<Teacher[]>(() => AttendanceStorage.getTeachers());
 
@@ -239,13 +242,20 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     }
   };
 
-  const handleBulkDelete = () => {
+  const handleBulkDelete = async () => {
     if (selectedTeacherIds.length === 0) return;
-    if (window.confirm(`Hapus massal ${selectedTeacherIds.length} data guru yang dipilih?`)) {
+    const confirmed = await confirm({
+      title: 'Hapus Massal Data Guru',
+      message: `Apakah Anda yakin ingin menghapus ${selectedTeacherIds.length} data guru yang dipilih?`,
+      confirmLabel: `Hapus ${selectedTeacherIds.length} Guru`,
+      variant: 'danger'
+    });
+    if (confirmed) {
+      const count = selectedTeacherIds.length;
       const updated = AttendanceStorage.bulkDeleteTeachers(selectedTeacherIds);
       setTeachers(updated);
       setSelectedTeacherIds([]);
-      showToast(`${selectedTeacherIds.length} data guru berhasil dihapus`);
+      showToast(`${count} data guru berhasil dihapus`);
     }
   };
 
@@ -278,44 +288,46 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     setIsTeacherModalOpen(true);
   };
 
-  const executeSaveTeacher = (cleanName: string, cleanNip: string, cleanPosition: string, cleanRfid: string) => {
-    try {
-      if (editingTeacher) {
-        const updated: Teacher = {
-          ...editingTeacher,
-          ...teacherForm,
-          name: cleanName,
-          nip: cleanNip,
-          position: cleanPosition,
-          rfidUid: cleanRfid
-        };
-        AttendanceStorage.updateTeacher(updated);
-        setTeachers(prev => prev.map(t => t.id === updated.id ? updated : t));
-        triggerRowHighlight(updated.id);
-        toast.success('Data Guru Diperbarui', `${updated.name} berhasil disimpan ke cloud.`);
-        showToast?.(`Data guru "${updated.name}" berhasil diperbarui`);
-      } else {
-        const newTeacher: Teacher = {
-          id: `tch-${Date.now()}`,
-          ...teacherForm,
-          name: cleanName,
-          nip: cleanNip,
-          position: cleanPosition,
-          rfidUid: cleanRfid
-        };
-        AttendanceStorage.addTeacher(newTeacher);
-        setTeachers(prev => [newTeacher, ...prev]);
-        triggerRowHighlight(newTeacher.id);
-        toast.success('Guru Baru Ditambahkan', `${newTeacher.name} berhasil didaftarkan.`);
-        showToast?.(`Guru baru "${newTeacher.name}" berhasil ditambahkan`);
-      }
+  const { isLocked: isSavingTeacher, runLocked: runSaveTeacherLocked } = useActionLock(400);
 
-      setIsTeacherModalOpen(false);
-      setTeacherNameWarningConfirm(null);
-      reloadData();
-    } catch (err: any) {
-      toast.error('Gagal Menyimpan', err.message || 'Gagal menyimpan data guru!');
-    }
+  const executeSaveTeacher = (cleanName: string, cleanNip: string, cleanPosition: string, cleanRfid: string) => {
+    void runSaveTeacherLocked(() => {
+      try {
+        if (editingTeacher) {
+          const updated: Teacher = {
+            ...editingTeacher,
+            ...teacherForm,
+            name: cleanName,
+            nip: cleanNip,
+            position: cleanPosition,
+            rfidUid: cleanRfid
+          };
+          AttendanceStorage.updateTeacher(updated);
+          setTeachers(prev => prev.map(t => t.id === updated.id ? updated : t));
+          triggerRowHighlight(updated.id);
+          toast.success('Data Guru Diperbarui', `${updated.name} berhasil disimpan ke cloud.`);
+        } else {
+          const newTeacher: Teacher = {
+            id: `tch-${Date.now()}`,
+            ...teacherForm,
+            name: cleanName,
+            nip: cleanNip,
+            position: cleanPosition,
+            rfidUid: cleanRfid
+          };
+          AttendanceStorage.addTeacher(newTeacher);
+          setTeachers(prev => [newTeacher, ...prev]);
+          triggerRowHighlight(newTeacher.id);
+          toast.success('Guru Baru Ditambahkan', `${newTeacher.name} berhasil didaftarkan.`);
+        }
+
+        setIsTeacherModalOpen(false);
+        setTeacherNameWarningConfirm(null);
+        reloadData();
+      } catch (err: any) {
+        toast.error('Gagal Menyimpan', err.message || 'Gagal menyimpan data guru!');
+      }
+    });
   };
 
   const handleSaveTeacher = (e: React.FormEvent) => {
@@ -348,12 +360,17 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     executeSaveTeacher(cleanName, cleanNip, cleanPosition, cleanRfid);
   };
 
-  const handleDeleteTeacher = (id: string, name: string) => {
-    if (confirm(`Apakah Anda yakin ingin menghapus data guru "${name}"?`)) {
+  const handleDeleteTeacher = async (id: string, name: string) => {
+    const confirmed = await confirm({
+      title: 'Hapus Data Guru',
+      message: `Apakah Anda yakin ingin menghapus data guru "${name}"?`,
+      confirmLabel: 'Ya, Hapus',
+      variant: 'danger'
+    });
+    if (confirmed) {
       AttendanceStorage.deleteTeacher(id);
       reloadData();
       toast.success('Data Guru Dihapus', `Data guru "${name}" berhasil dihapus dari database.`);
-      showToast?.(`Data guru "${name}" berhasil dihapus dari database`);
     }
   };
 
@@ -361,24 +378,20 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   const handleExportTeacherList = () => {
     if (teachers.length === 0) {
       toast.warning('Data Kosong', 'Belum ada data guru untuk diekspor.');
-      showToast?.('Belum ada data guru untuk diekspor');
       return;
     }
     exportTeachersToExcel(teachers, AttendanceStorage.getSchedule().schoolName || 'Sistem Presensi Sekolah');
     toast.success('Ekspor Berhasil', 'File Excel master data guru berhasil diunduh.');
-    showToast?.('File Excel master data guru berhasil diunduh');
   };
 
   // Export Teacher List to CSV
   const handleExportTeacherCsv = () => {
     if (teachers.length === 0) {
       toast.warning('Data Kosong', 'Belum ada data guru untuk diekspor.');
-      showToast?.('Belum ada data guru untuk diekspor');
       return;
     }
     exportTeachersToCSV(teachers);
     toast.success('Ekspor Berhasil', 'File CSV master data guru berhasil diunduh.');
-    showToast?.('File CSV master data guru berhasil diunduh');
   };
 
   return (
@@ -945,6 +958,11 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                       required
                       value={teacherForm.rfidUid}
                       onChange={(e) => setTeacherForm({ ...teacherForm, rfidUid: normalizeCode(e.target.value) })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === 'NumpadEnter') {
+                          e.preventDefault();
+                        }
+                      }}
                       placeholder="Tempelkan kartu ke reader USB / ketik UID"
                       className={`ui-input w-full pl-9 font-mono tabular-nums font-semibold text-xs ${
                         teacherValidation.fieldErrors.rfidUid
@@ -1025,7 +1043,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                                   setTeacherForm(prev => ({ ...prev, avatarUrl: compressedBase64 }));
                                   showToast('Foto guru berhasil diunggah');
                                 } catch (err: any) {
-                                  alert(err.message || 'Gagal memproses file foto');
+                                  toast.error('Gagal Memproses Foto', err.message || 'Gagal memproses file foto');
                                 }
                               }
                             }}
@@ -1073,14 +1091,14 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={teacherValidation.blocked}
+                  disabled={teacherValidation.blocked || isSavingTeacher}
                   className={`px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors cursor-pointer ${
-                    teacherValidation.blocked
+                    teacherValidation.blocked || isSavingTeacher
                       ? 'opacity-50 cursor-not-allowed'
                       : ''
                   }`}
                 >
-                  {editingTeacher ? 'Simpan Perubahan' : 'Tambah Guru'}
+                  {isSavingTeacher ? 'Menyimpan...' : editingTeacher ? 'Simpan Perubahan' : 'Tambah Guru'}
                 </button>
               </div>
             </form>
@@ -1118,12 +1136,13 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
               </button>
               <button
                 type="button"
+                disabled={isSavingTeacher}
                 onClick={() => {
                   teacherNameWarningConfirm.action();
                 }}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-lg text-sm font-medium bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm transition-colors cursor-pointer"
               >
-                Tetap Simpan
+                {isSavingTeacher ? 'Menyimpan...' : 'Tetap Simpan'}
               </button>
             </div>
           </div>

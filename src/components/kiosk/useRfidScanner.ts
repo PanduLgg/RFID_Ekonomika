@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, startTransition } from 'react';
+import { hasOpenOverlays } from '../../lib/overlayStack';
 import { 
   GateLocation, 
   SchoolSchedule, 
@@ -76,26 +77,29 @@ export function useRfidScanner({
   const [isSpamCooldownActive, setIsSpamCooldownActive] = useState<boolean>(false);
   const [pendingEarlyAuth, setPendingEarlyAuth] = useState<PendingEarlyAuth | null>(null);
 
+  const keystrokeBufferRef = useRef<string>('');
+  const pendingEarlyAuthRef = useRef<PendingEarlyAuth | null>(null);
+  const lastTapRef = useRef<{ uid: string; at: number; cooldownMs: number } | null>(null);
   const bufferTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const overlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const antiSpamCooldownUntilRef = useRef<number>(0);
   const unregisteredTapTimestampsRef = useRef<number[]>([]);
 
+  const updatePendingEarlyAuth = useCallback((next: PendingEarlyAuth | null) => {
+    pendingEarlyAuthRef.current = next;
+    setPendingEarlyAuth(next);
+  }, []);
+
   // Dismiss helper
   const dismissOverlay = useCallback(() => {
-    if (overlayTimerRef.current) {
-      clearTimeout(overlayTimerRef.current);
-      overlayTimerRef.current = null;
-    }
     setActiveOverlay(null);
   }, []);
 
   const cancelPendingEarlyAuth = useCallback(() => {
-    setPendingEarlyAuth(null);
+    updatePendingEarlyAuth(null);
     if (activeOverlay?.reason === 'PENDING_EARLY_AUTH') {
       dismissOverlay();
     }
-  }, [activeOverlay?.reason, dismissOverlay]);
+  }, [activeOverlay?.reason, dismissOverlay, updatePendingEarlyAuth]);
 
   // 30-Second Countdown timer for Dual-Tap Teacher Authorization
   useEffect(() => {
@@ -103,7 +107,10 @@ export function useRfidScanner({
 
     const interval = setInterval(() => {
       setPendingEarlyAuth(prev => {
-        if (!prev) return null;
+        if (!prev) {
+          pendingEarlyAuthRef.current = null;
+          return null;
+        }
         const remaining = Math.max(0, Math.ceil((prev.expiresAt - Date.now()) / 1000));
         if (remaining <= 0) {
           // Timeout reached: Auto-cancel and notify
@@ -112,7 +119,7 @@ export function useRfidScanner({
             soundEngine.speakText('Waktu otorisasi izin pulang habis. Silakan hubungi Guru Piket.');
           }
 
-          if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+          pendingEarlyAuthRef.current = null;
           setActiveOverlay({
             success: false,
             message: 'Waktu Otorisasi Habis: Silakan Hubungi Guru Piket',
@@ -121,31 +128,50 @@ export function useRfidScanner({
             scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`
           });
 
-          overlayTimerRef.current = setTimeout(() => {
-            setActiveOverlay(null);
-          }, 2500);
-
           return null;
         }
 
-        return { ...prev, remainingSeconds: remaining };
+        const updated = { ...prev, remainingSeconds: remaining };
+        pendingEarlyAuthRef.current = updated;
+        return updated;
       });
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isMuted, pendingEarlyAuth]);
+  }, [isMuted, pendingEarlyAuth !== null]);
 
-  // Auto-dismiss standard attendance tap overlay (not pending authorization)
+  // Single unified auto-dismiss timer for all non-pending overlays (eliminates competing timers)
   useEffect(() => {
     if (!activeOverlay) return;
     if (activeOverlay.reason === 'PENDING_EARLY_AUTH') return; // Handled by countdown
 
-    const duration = activeOverlay.reason === 'EARLY_APPROVED' ? 4000 : 3000;
+    const duration =
+      activeOverlay.reason === 'EARLY_APPROVED'
+        ? 4000
+        : activeOverlay.reason === 'UNREGISTERED_CARD' ||
+            activeOverlay.reason === 'COOLDOWN_ACTIVE' ||
+            activeOverlay.reason === 'EARLY_AUTH_TIMEOUT'
+          ? 2500
+          : 3000;
     const timer = setTimeout(() => {
       setActiveOverlay(null);
     }, duration);
     return () => clearTimeout(timer);
   }, [activeOverlay]);
+
+  // Defer non-visual heavy work (localStorage re-parse, stats/feed re-render, SpeechSynthesis TTS)
+  // to the next animation frame so the tap modal paints & animates at 60fps on frame 1 (<16ms).
+  const scheduleDeferredSideEffects = useCallback((fn: () => void) => {
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        startTransition(() => {
+          fn();
+        });
+      });
+    } else {
+      setTimeout(fn, 0);
+    }
+  }, []);
 
   // Main tap handling logic
   const handleRfidCardTap = useCallback((rfidUid: string) => {
@@ -157,26 +183,39 @@ export function useRfidScanner({
     const cleanUid = rfidUid.trim().toUpperCase();
     if (!cleanUid) return;
 
-    // PROTEKSI 2: RATE-LIMITER ANTI-SPAM LOKAL
+    // PROTEKSI 2: RATE-LIMITER ANTI-SPAM LOKAL & PER-UID SYNCHRONOUS DEBOUNCE
     const nowMs = Date.now();
     if (nowMs < antiSpamCooldownUntilRef.current) {
       return;
     }
+    if (
+      lastTapRef.current &&
+      lastTapRef.current.uid === cleanUid &&
+      nowMs - lastTapRef.current.at < lastTapRef.current.cooldownMs
+    ) {
+      return;
+    }
+    lastTapRef.current = { uid: cleanUid, at: nowMs, cooldownMs: 1800 };
 
-    // Check teacher cache / live storage
-    const liveTeachers = attendanceService.getTeachers();
-    const liveTeacher = liveTeachers.find(t => t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid);
-    const teacher = liveTeacher || teacherMap?.get(cleanUid);
+    // O(1) instant lookup from in-memory Map first; fallback to storage only on cache miss
+    const teacher =
+      teacherMap?.get(cleanUid) ||
+      attendanceService.getTeachers().find(t => t.rfidUid && t.rfidUid.trim().toUpperCase() === cleanUid);
     const isTeacher = Boolean(teacher);
 
     // =========================================================================
     // JALUR DUAL-TAP GURU: JIKA SEDANG MENUNGGU OTORISASI GURU PIKET
     // =========================================================================
-    if (pendingEarlyAuth) {
+    const currentPendingEarlyAuth = pendingEarlyAuthRef.current;
+    if (currentPendingEarlyAuth) {
       if (isTeacher && teacher) {
+        // Segera bersihkan state tunggu secara sinkron agar double-read tidak memicu 2x
+        // dan perpanjang per-UID debounce kartu guru (3.5 detik) agar tidak jatuh ke presensi guru
+        updatePendingEarlyAuth(null);
+        lastTapRef.current = { uid: cleanUid, at: nowMs, cooldownMs: 3500 };
+
         // Kartu Guru Piket Ditempelkan -> Otorisasi Sukses!
-        const targetStudent = pendingEarlyAuth.student;
-        const gateTitle = gateLocation === 'pintu_depan' ? 'Pintu Depan' : 'Pintu Belakang';
+        const targetStudent = currentPendingEarlyAuth.student;
 
         const checkoutRes = attendanceService.processEarlyCheckout({
           studentId: targetStudent.id,
@@ -190,16 +229,7 @@ export function useRfidScanner({
           approvedByTeacher: teacher.name
         });
 
-        // Bersihkan state tunggu
-        setPendingEarlyAuth(null);
-
-        // Suara & TTS Otorisasi Berhasil
-        if (!isMuted) {
-          soundEngine.playSuccess();
-          soundEngine.speakText(`Izin pulang cepat disetujui untuk ${targetStudent.name}. Disetujui oleh ${teacher.name}. Hati-hati di jalan.`);
-        }
-
-        if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+        // Paint-first: tampilkan modal & beep instan, tunda TTS + refresh KPI/Feed ke frame berikutnya
         setActiveOverlay({
           ...checkoutRes,
           success: true,
@@ -214,13 +244,18 @@ export function useRfidScanner({
           scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`
         });
 
-        if (onRefreshLogsAndStats) {
-          onRefreshLogsAndStats();
+        if (!isMuted) {
+          soundEngine.playSuccess();
         }
 
-        overlayTimerRef.current = setTimeout(() => {
-          setActiveOverlay(null);
-        }, 4000);
+        scheduleDeferredSideEffects(() => {
+          if (!isMuted) {
+            soundEngine.speakText(`Izin pulang cepat disetujui untuk ${targetStudent.name}. Disetujui oleh ${teacher.name}. Hati-hati di jalan.`);
+          }
+          if (onRefreshLogsAndStats) {
+            onRefreshLogsAndStats();
+          }
+        });
 
         // ATURAN KERAS: Tap Guru dalam mode Dual-Tap HANYA untuk otorisasi,
         // DILARANG KERAS dicatat sebagai presensi untuk Guru tersebut.
@@ -229,8 +264,8 @@ export function useRfidScanner({
 
       // Jika kartu yang sama (siswa yang sama) di-tap ulang saat menunggu
       if (
-        pendingEarlyAuth.student.rfidUid &&
-        pendingEarlyAuth.student.rfidUid.trim().toUpperCase() === cleanUid
+        currentPendingEarlyAuth.student.rfidUid &&
+        currentPendingEarlyAuth.student.rfidUid.trim().toUpperCase() === cleanUid
       ) {
         if (!isMuted) {
           soundEngine.playNotification();
@@ -240,13 +275,13 @@ export function useRfidScanner({
       }
 
       // Jika kartu lain di-tap (misal siswa lain atau kartu lain), batalkan tunggu sebelumnya dan proses kartu baru
-      setPendingEarlyAuth(null);
+      updatePendingEarlyAuth(null);
     }
 
-    // Check student cache / live storage
-    const liveStudents = attendanceService.getStudents();
-    const liveStudent = liveStudents.find(s => s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid);
-    const student = liveStudent || studentMap?.get(cleanUid);
+    // O(1) instant lookup from in-memory studentMap first; fallback to storage only on cache miss
+    const student =
+      studentMap?.get(cleanUid) ||
+      attendanceService.getStudents().find(s => s.rfidUid && s.rfidUid.trim().toUpperCase() === cleanUid);
     const isStudent = Boolean(student);
 
     // PRIORITAS 1: KARTU TIDAK DIKENAL / BELUM TERDAFTAR
@@ -262,12 +297,6 @@ export function useRfidScanner({
         return;
       }
 
-      if (!isMuted) {
-        soundEngine.playError();
-        soundEngine.speakText('Presensi Ditolak. Kartu RFID belum terdaftar di sistem.');
-      }
-
-      if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
       setActiveOverlay({
         success: false,
         message: 'Presensi Ditolak: Kartu RFID Belum Terdaftar di Sistem',
@@ -276,9 +305,12 @@ export function useRfidScanner({
         scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
       });
 
-      overlayTimerRef.current = setTimeout(() => {
-        setActiveOverlay(null);
-      }, 2500);
+      if (!isMuted) {
+        soundEngine.playError();
+        scheduleDeferredSideEffects(() => {
+          soundEngine.speakText('Presensi Ditolak. Kartu RFID belum terdaftar di sistem.');
+        });
+      }
       return;
     }
 
@@ -306,7 +338,6 @@ export function useRfidScanner({
               soundEngine.playWarning();
               soundEngine.speakText(`Mohon tunggu ${schedule.cooldownSeconds - diffSeconds} detik sebelum tap izin pulang.`);
             }
-            if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
             setActiveOverlay({
               success: false,
               userType: 'STUDENT',
@@ -316,9 +347,6 @@ export function useRfidScanner({
               message: `DITOLAK: Mohon tunggu ${schedule.cooldownSeconds - diffSeconds} detik untuk tap ulang kartu.`,
               reason: 'COOLDOWN_ACTIVE'
             });
-            overlayTimerRef.current = setTimeout(() => {
-              setActiveOverlay(null);
-            }, 2500);
             return;
           }
 
@@ -342,15 +370,7 @@ export function useRfidScanner({
           });
 
           if (checkoutRes.success) {
-            // Tandai tiket telah digunakan
-            consumeEarlyCheckoutTicket(activeTicket.id, gateTitle);
-
-            if (!isMuted) {
-              soundEngine.playSuccess();
-              soundEngine.speakText(`Izin pulang cepat disetujui untuk ${student.name}. Alasan: ${activeTicket.reason}. Hati-hati di jalan.`);
-            }
-
-            if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+            // Paint-first: tampilkan modal & beep segera
             setActiveOverlay({
               ...checkoutRes,
               success: true,
@@ -365,24 +385,27 @@ export function useRfidScanner({
               scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`
             });
 
-            if (onRefreshLogsAndStats) {
-              onRefreshLogsAndStats();
+            if (!isMuted) {
+              soundEngine.playSuccess();
             }
 
-            overlayTimerRef.current = setTimeout(() => {
-              setActiveOverlay(null);
-            }, 4000);
+            scheduleDeferredSideEffects(() => {
+              // Tandai tiket telah digunakan, TTS, dan refresh KPI/Feed non-blocking
+              consumeEarlyCheckoutTicket(activeTicket.id, gateTitle);
+              if (!isMuted) {
+                soundEngine.speakText(`Izin pulang cepat disetujui untuk ${student.name}. Alasan: ${activeTicket.reason}. Hati-hati di jalan.`);
+              }
+              if (onRefreshLogsAndStats) {
+                onRefreshLogsAndStats();
+              }
+            });
             return;
           } else if (checkoutRes.reason === 'ALREADY_CHECKED_OUT') {
             if (!isMuted) {
               soundEngine.playWarning();
               soundEngine.speakText(`Siswa ${student.name} sudah tercatat pulang sebelumnya.`);
             }
-            if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
             setActiveOverlay(checkoutRes);
-            overlayTimerRef.current = setTimeout(() => {
-              setActiveOverlay(null);
-            }, 3000);
             return;
           }
         }
@@ -400,19 +423,13 @@ export function useRfidScanner({
 
       // JALUR 2: DUAL-TAP GURU PIKET (HITUNG MUNDUR 30 DETIK)
       const now = Date.now();
-      setPendingEarlyAuth({
+      updatePendingEarlyAuth({
         student: studentData,
         startedAt: now,
         expiresAt: now + 30000,
         remainingSeconds: 30
       });
 
-      if (!isMuted) {
-        soundEngine.playNotification();
-        soundEngine.speakText(`Perhatian. Belum jam pulang. Tempelkan kartu Guru Piket untuk izin pulang cepat.`);
-      }
-
-      if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
       setActiveOverlay({
         success: false,
         reason: 'PENDING_EARLY_AUTH',
@@ -421,13 +438,17 @@ export function useRfidScanner({
         scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`
       });
 
+      if (!isMuted) {
+        soundEngine.playNotification();
+        scheduleDeferredSideEffects(() => {
+          soundEngine.speakText(`Perhatian. Belum jam pulang. Tempelkan kartu Guru Piket untuk izin pulang cepat.`);
+        });
+      }
+
       return;
     }
 
-    // Clear existing timer if any
-    if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
-
-    // Show presentation overlay
+    // Paint-First: render presentation overlay & play ultra-fast WebAudio cue immediately (<1ms)
     setActiveOverlay({
       ...result,
       isOutsideHoursScan: false,
@@ -435,71 +456,73 @@ export function useRfidScanner({
     });
 
     if (result.success) {
-      // Audio & TTS Greeting Feedback
       if (!isMuted) {
         if (result.userType === 'TEACHER' && result.teacher) {
           soundEngine.playSuccess();
-          const displayNameWithTitle = formatTeacherNameWithTitle(result.teacher);
-          if (result.type === 'PULANG' || result.record?.type === 'PULANG') {
-            soundEngine.speakText(`Terima kasih ${displayNameWithTitle}. Selamat beristirahat.`);
-          } else {
-            soundEngine.speakText(`Selamat bertugas, ${displayNameWithTitle}. Presensi masuk berhasil.`);
-          }
+        } else if (result.status === 'TERLAMBAT') {
+          soundEngine.playWarning();
         } else {
-          if (result.status === 'TERLAMBAT') {
-            soundEngine.playWarning();
+          soundEngine.playSuccess();
+        }
+      }
+
+      // Defer SpeechSynthesis TTS & heavy KPI/feed localStorage refresh to next animation frame
+      // so the modal entrance transition never drops frames on standard school PCs.
+      scheduleDeferredSideEffects(() => {
+        if (!isMuted) {
+          if (result.userType === 'TEACHER' && result.teacher) {
+            const displayNameWithTitle = formatTeacherNameWithTitle(result.teacher);
+            if (result.type === 'PULANG' || result.record?.type === 'PULANG') {
+              soundEngine.speakText(`Terima kasih ${displayNameWithTitle}. Selamat beristirahat.`);
+            } else {
+              soundEngine.speakText(`Selamat bertugas, ${displayNameWithTitle}. Presensi masuk berhasil.`);
+            }
+          } else if (result.status === 'TERLAMBAT') {
             if (result.student) {
               soundEngine.speakText(`Perhatian! ${result.student.name}, Absen Terlambat`);
             }
           } else if (result.record?.type === 'PULANG') {
-            soundEngine.playSuccess();
             if (result.student) {
               soundEngine.speakText(`SELAMAT SIANG, ${result.student.name}! Hati-hati di jalan.`);
             }
           } else {
-            soundEngine.playSuccess();
             if (result.student) {
               soundEngine.speakText(`Selamat PAGI, ${result.student.name}! Absen Diterima.`);
             }
           }
         }
-      }
 
-      // Immediately refresh recent logs feed and dashboard stats
-      if (onRefreshLogsAndStats) {
-        onRefreshLogsAndStats();
-      }
+        if (onRefreshLogsAndStats) {
+          onRefreshLogsAndStats();
+        }
+      });
     } else {
-      // Rejection feedback with clear audio explanation
       if (!isMuted) {
         soundEngine.playError();
-        if (result.reason === 'BEFORE_ENTRY_OPEN') {
-          soundEngine.speakText(`Presensi masuk siswa belum dibuka. Dibuka mulai pukul ${schedule.entryStartTime || '06:00'} WIB.`);
-        } else if (result.reason === 'KIOSK_CLOSED') {
-          soundEngine.speakText('Presensi Ditolak. Mesin Kiosk sedang ditutup.');
-        } else if (result.reason === 'COOLDOWN_ACTIVE') {
-          soundEngine.speakText(`Presensi Ditolak. Mohon tunggu beberapa detik sebelum tap ulang.`);
-        } else if (result.reason === 'NO_CHECKIN_FOUND') {
-          soundEngine.speakText('Perhatian. Data Absen Masuk Pagi Tidak Ditemukan. Silakan lapor Guru Piket.');
-        } else if (result.reason === 'ALREADY_COMPLETED_TODAY') {
-          const displayNameWithTitle = result.teacher ? formatTeacherNameWithTitle(result.teacher) : (result.student?.name || '');
-          soundEngine.speakText(`Presensi Ditolak. Presensi ${displayNameWithTitle} hari ini sudah lengkap, sudah absen masuk dan absen pulang.`);
-        } else if (result.reason === 'ALREADY_CHECKED_IN') {
-          soundEngine.speakText(`Anda sudah absen masuk. Sesi pulang dibuka pukul ${schedule.exitStartTime || '14:00'} WIB.`);
-        } else if (result.reason === 'ALREADY_CHECKED_OUT') {
-          soundEngine.speakText(`Presensi Ditolak. Sudah tercatat absen pulang hari ini.`);
-        } else if (result.reason === 'UNREGISTERED_CARD') {
-          soundEngine.speakText(`Presensi Ditolak. Kartu RFID belum terdaftar di sistem.`);
-        } else {
-          soundEngine.speakText(`Presensi Ditolak.`);
-        }
+        scheduleDeferredSideEffects(() => {
+          if (result.reason === 'BEFORE_ENTRY_OPEN') {
+            soundEngine.speakText(`Presensi masuk siswa belum dibuka. Dibuka mulai pukul ${schedule.entryStartTime || '06:00'} WIB.`);
+          } else if (result.reason === 'KIOSK_CLOSED') {
+            soundEngine.speakText('Presensi Ditolak. Mesin Kiosk sedang ditutup.');
+          } else if (result.reason === 'COOLDOWN_ACTIVE') {
+            soundEngine.speakText(`Presensi Ditolak. Mohon tunggu beberapa detik sebelum tap ulang.`);
+          } else if (result.reason === 'NO_CHECKIN_FOUND') {
+            soundEngine.speakText('Perhatian. Data Absen Masuk Pagi Tidak Ditemukan. Silakan lapor Guru Piket.');
+          } else if (result.reason === 'ALREADY_COMPLETED_TODAY') {
+            const displayNameWithTitle = result.teacher ? formatTeacherNameWithTitle(result.teacher) : (result.student?.name || '');
+            soundEngine.speakText(`Presensi Ditolak. Presensi ${displayNameWithTitle} hari ini sudah lengkap, sudah absen masuk dan absen pulang.`);
+          } else if (result.reason === 'ALREADY_CHECKED_IN') {
+            soundEngine.speakText(`Anda sudah absen masuk. Sesi pulang dibuka pukul ${schedule.exitStartTime || '14:00'} WIB.`);
+          } else if (result.reason === 'ALREADY_CHECKED_OUT') {
+            soundEngine.speakText(`Presensi Ditolak. Sudah tercatat absen pulang hari ini.`);
+          } else if (result.reason === 'UNREGISTERED_CARD') {
+            soundEngine.speakText(`Presensi Ditolak. Kartu RFID belum terdaftar di sistem.`);
+          } else {
+            soundEngine.speakText(`Presensi Ditolak.`);
+          }
+        });
       }
     }
-
-    // Auto dismiss overlay after exactly 3 seconds
-    overlayTimerRef.current = setTimeout(() => {
-      setActiveOverlay(null);
-    }, 3000);
   }, [
     gateLocation,
     isCheckoutSession,
@@ -507,13 +530,14 @@ export function useRfidScanner({
     isMuted,
     localUnlockOverride,
     onRefreshLogsAndStats,
-    pendingEarlyAuth,
     schedule.cooldownSeconds,
     schedule.entryStartTime,
     schedule.exitStartTime,
+    scheduleDeferredSideEffects,
     studentMap,
     teacherMap,
-    todayTickets
+    todayTickets,
+    updatePendingEarlyAuth
   ]);
 
   // Global Keypress Listener for USB RFID Card Readers & Simulator Tap Event
@@ -531,8 +555,8 @@ export function useRfidScanner({
         return;
       }
 
-      // If any modal is open, don't capture RFID keystrokes
-      if (isModalOpen) {
+      // If any modal or overlay is open, don't capture RFID keystrokes
+      if (isModalOpen || hasOpenOverlays()) {
         return;
       }
 
@@ -545,28 +569,52 @@ export function useRfidScanner({
         }
       }
 
-      // PROTEKSI ANTI-SPAM: Abaikan seluruh input keyboard/pemindai saat mode terkunci malam / manual scanner lock aktif
+      // PROTEKSI ANTI-SPAM: Abaikan seluruh input pemindai saat mode terkunci malam / manual scanner lock aktif,
+      // namun tetap cegah Enter agar tidak mengklik tombol "Buka Kunci" yang kebetulan sedang fokus.
       if (isLocked) {
+        if (e.key === 'Enter' || e.key === 'NumpadEnter') {
+          e.preventDefault();
+          e.stopPropagation();
+        }
         return;
       }
 
-      if (e.key === 'Enter') {
+      const isTerminator =
+        e.key === 'Enter' ||
+        e.key === 'NumpadEnter' ||
+        (e.key === 'Tab' && keystrokeBufferRef.current.trim().length > 0);
+
+      if (isTerminator) {
         e.preventDefault();
         e.stopPropagation();
-        if (keystrokeBuffer.trim().length > 0) {
+        const bufferedUid = keystrokeBufferRef.current.trim();
+        keystrokeBufferRef.current = '';
+        setKeystrokeBuffer('');
+        if (bufferTimerRef.current) {
+          clearTimeout(bufferTimerRef.current);
+          bufferTimerRef.current = null;
+        }
+        if (bufferedUid.length > 0) {
           try {
             window.focus();
           } catch {
             // Ignore focus error
           }
-          handleRfidCardTap(keystrokeBuffer.trim());
-          setKeystrokeBuffer('');
+          handleRfidCardTap(bufferedUid);
         }
       } else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        setKeystrokeBuffer(prev => prev + e.key);
+        // Zero-render keystroke buffering: accumulate characters purely in ref.
+        // Only flip React state once on the very first character so the main thread stays
+        // 100% idle while the USB RFID reader bursts 8-10 digits before Enter.
+        const wasEmpty = keystrokeBufferRef.current.length === 0;
+        keystrokeBufferRef.current += e.key;
+        if (wasEmpty) {
+          setKeystrokeBuffer('•');
+        }
 
         if (bufferTimerRef.current) clearTimeout(bufferTimerRef.current);
         bufferTimerRef.current = setTimeout(() => {
+          keystrokeBufferRef.current = '';
           setKeystrokeBuffer('');
         }, 1500);
       }
@@ -583,15 +631,13 @@ export function useRfidScanner({
     handleRfidCardTap,
     isKioskLocked,
     isLocked,
-    isModalOpen,
-    keystrokeBuffer
+    isModalOpen
   ]);
 
   // Cleanup timers on unmount
   useEffect(() => {
     return () => {
       if (bufferTimerRef.current) clearTimeout(bufferTimerRef.current);
-      if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
     };
   }, []);
 

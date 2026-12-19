@@ -1,91 +1,625 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed Data Model — RFID_Ekonomika School Attendance System
+// ===============================================================
+//
+// Collection: system_users
+// Document ID: Firebase Auth UID (string, 1..128)
+// Fields:
+//   - id: string (optional, <= 128)
+//   - name: string (optional, <= 200)
+//   - username: string (optional, <= 100)
+//   - role: string (required, enum: 'admin' | 'guru_piket' | 'kesiswaan' | 'kiosk', immutable for non-admins)
+//   - isActive: bool (optional, default true if absent, immutable for non-admins)
+//   - deletedAt: string | timestamp | null (optional, immutable for non-admins)
+//   - permissions / allowedFeatures: list (optional, immutable for non-admins)
+//   - activeSessions: list (optional, <= 10 entries)
+//   - lastLogin / updatedAt / lastActivity: string (optional, <= 64)
+//
+// Collection: students
+// Document ID: studentId (string, 1..128)
+// Fields:
+//   - id: string (optional, <= 128)
+//   - name: string (required, 1..200)
+//   - nis / nisn: string (optional, <= 64)
+//   - birthDate: string (optional, <= 32, YYYY-MM-DD for parent verification)
+//   - class: string (optional, <= 100)
+//   - rfidUid: string (optional, <= 128)
+//   - notes: string (optional, <= 1000)
+//
+// Collection: teachers
+// Document ID: teacherId (string, 1..128)
+// Fields:
+//   - id: string (optional, <= 128)
+//   - name: string (required, 1..200)
+//   - nip: string (optional, <= 64)
+//   - position: string (optional, <= 150)
+//   - rfidUid: string (optional, <= 128)
+//
+// Collection: classes
+// Document ID: classId (string, 1..128)
+// Fields:
+//   - id: string (optional, <= 128)
+//   - name: string (optional, 1..100)
+//
+// Collection: settings
+// Document IDs: 'school_schedule' (public read for Kiosk & LoginPage branding),
+//               'alumni_data', 'academic_archives', etc. (staff-only read/write)
+//
+// Collection: attendance_records (Append-only for Kiosk; staff-only update; immutable delete)
+// Document ID: recordId (string, 1..128, matches data.id)
+// Fields:
+//   - id: string (required, == recordId, 1..128, immutable)
+//   - rfidUid: string (required, <= 128; non-empty for unauthenticated Kiosk create)
+//   - dateFormatted: string (required, 8..20, YYYY-MM-DD)
+//   - timeFormatted: string (required, 4..20, HH:mm:ss)
+//   - timestamp: string (1..64) | timestamp | int (required)
+//   - type: string (required, enum: 'MASUK' | 'PULANG')
+//   - status: string (required, 1..64)
+//   - userType, studentId, studentName, studentClass, teacherId, teacherName,
+//     teacherPosition, nis, nisn, nip, gateLocation, gateName, notes,
+//     earlyCheckoutReason, earlyCheckoutMethod, earlyCheckoutNotes, approvedBy (optional, length-bounded)
+//
+// Collection: early_checkout_tickets
+// Document ID: ticketId (string, 1..128, matches data.id)
+// Fields:
+//   - id: string (required, == ticketId, 1..128, immutable)
+//   - studentId: string (required, 1..128, immutable)
+//   - studentName: string (required, 1..200)
+//   - date: string (required, 8..20, immutable)
+//   - status: string (required, enum: 'active' | 'used' | 'cancelled' | 'expired')
+//   - usedAt: int | number | string (optional, set on consumption)
+//   - usedGate: string (optional, <= 150, set on consumption)
+//
+// Collection: early_checkout_logs (Append-only for Kiosk; staff-only read/update; immutable delete)
+// Document ID: logId (string, 1..128, matches data.id)
+// Fields:
+//   - id: string (required, == logId, 1..128, immutable)
+//   - studentId: string (required, 1..128, immutable)
+//   - date: string (required, 8..20, immutable)
+//   - method: string (required, 1..64)
+//   - studentName, studentClass, reason, notes, approvedByTeacher, gateName, ticketId (optional, length-bounded)
+//
+// Collection: late_followups (Staff-only)
+// Collection: daily_attendance_recap (Staff-only, immutable delete)
+// Collection: teacher_monthly_matrix (Staff-only, immutable delete)
+//
+// Collection: kiosk_remote_control (Public read for Kiosk; staff create/update; admin delete)
+// Document ID: controlId (e.g., 'active', string 1..128, matches data.id)
+// Fields:
+//   - id: string (required, == controlId, 1..128, immutable)
+//   - commandId: string (required, 1..128)
+//   - mode: string (required, enum: 'auto' | 'close' | 'override')
+//   - manualScannerLock: bool (required)
+//   - manualGateOverride: bool (required)
+//   - isKioskLocked: bool (optional)
+//   - remoteNote: string (optional, <= 300)
+//   - updatedAt: string (required, 1..64)
+//   - updatedBy: string (required, 1..128)
+//
+// Collection: kiosk_heartbeats (Staff-only read; public Kiosk create/update; admin delete)
+// Document ID: deviceId (persistent kiosk device ID, string 1..128, matches data.deviceId)
+// Fields (strictly whitelisted with hasOnly):
+//   - deviceId: string (required, == deviceId, 1..128, immutable)
+//   - deviceLabel: string (required, 1..128)
+//   - gateLocation: string (required, 1..64)
+//   - lastSeenAt: int | number (required, >= 0)
+//   - lastSeenIso: string (required, 1..64)
+//   - lastAppliedCommandId: string (optional, <= 128)
+//   - effectivePhase: string (required, enum: 'locked' | 'pre_entry' | 'masuk' | 'terlambat' | 'pulang')
+//   - isKioskClosed: bool (required)
+//   - isKioskLocked: bool (required)
+//   - manualScannerLock: bool (required)
+//   - manualGateOverride: bool (required)
+//   - localUnlockOverride: bool (required)
+//   - isOnline: bool (required)
+//
+// Collection: parent_status (Single-document hash get for parents; list strictly blocked; Kiosk/staff upsert; staff delete)
+// Document ID: lookupHash (64-char hex SHA-256 of NISN|birthDate, matches data.lookupHash)
+// Fields (strictly whitelisted with hasOnly):
+//   - lookupHash: string (required, == lookupHash, 64 chars, immutable)
+//   - studentId: string (required, 1..128, immutable for non-staff)
+//   - studentName: string (required, 1..200)
+//   - studentClass: string (required, 1..100)
+//   - nisnMasked: string (required, 1..32)
+//   - todayDate: string (required, 8..20)
+//   - entryTime: string (required, 0..32)
+//   - entryStatus: string (required, 1..64)
+//   - entryGate: string (required, 0..150)
+//   - entryLateMinutes: int | number (required, 0..1440)
+//   - exitTime: string (required, 0..32)
+//   - exitStatus: string (required, 1..64)
+//   - exitGate: string (required, 0..150)
+//   - isEarlyCheckout: bool (required)
+//   - earlyCheckoutReason: string (required, 0..200)
+//   - earlyCheckoutApprovedBy: string (required, 0..150)
+//   - recentHistory: list (required, size <= 7)
+//   - updatedAt: string (required, 1..64)
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128;
     }
 
-    // Default deny all
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Role & Active Profile Checks (backed by /system_users/{uid})
+    function isUserDocActive(userData) {
+      return (!('isActive' in userData) || userData.isActive != false)
+        && (!('deletedAt' in userData) || userData.deletedAt == null);
+    }
+
+    function isActiveUser() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/system_users/$(request.auth.uid))
+        && isUserDocActive(get(/databases/$(database)/documents/system_users/$(request.auth.uid)).data);
+    }
+
+    function isStaff() {
+      return isActiveUser()
+        && get(/databases/$(database)/documents/system_users/$(request.auth.uid)).data.role in ['admin', 'guru_piket', 'kesiswaan'];
+    }
+
+    function isAdmin() {
+      return isActiveUser()
+        && get(/databases/$(database)/documents/system_users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // ===============================================================
+    // Domain Validators (Invoked in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidStudent(data) {
+      return isValidString(data.name, 1, 200)
+        && isValidOptionalString(data, 'id', 128)
+        && isValidOptionalString(data, 'nis', 64)
+        && isValidOptionalString(data, 'nisn', 64)
+        && isValidOptionalString(data, 'birthDate', 32)
+        && isValidOptionalString(data, 'class', 100)
+        && isValidOptionalString(data, 'rfidUid', 128)
+        && isValidOptionalString(data, 'notes', 1000);
+    }
+
+    function isValidTeacher(data) {
+      return isValidString(data.name, 1, 200)
+        && isValidOptionalString(data, 'id', 128)
+        && isValidOptionalString(data, 'nip', 64)
+        && isValidOptionalString(data, 'position', 150)
+        && isValidOptionalString(data, 'rfidUid', 128);
+    }
+
+    function isValidClass(data) {
+      return (!('name' in data) || isValidString(data.name, 1, 100))
+        && isValidOptionalString(data, 'id', 128);
+    }
+
+    function isValidAttendanceRecord(data, recordId) {
+      return hasRequiredFields(data, ['id', 'rfidUid', 'dateFormatted', 'timeFormatted', 'timestamp', 'type', 'status'])
+        && data.id is string && data.id == recordId && data.id.size() > 0 && data.id.size() <= 128
+        && data.rfidUid is string && data.rfidUid.size() <= 128
+        && isValidString(data.dateFormatted, 8, 20)
+        && isValidString(data.timeFormatted, 4, 20)
+        && ((data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 64)
+            || data.timestamp is timestamp
+            || data.timestamp is int)
+        && data.type in ['MASUK', 'PULANG']
+        && isValidString(data.status, 1, 64)
+        && isValidOptionalString(data, 'userType', 32)
+        && isValidOptionalString(data, 'studentId', 128)
+        && isValidOptionalString(data, 'studentName', 200)
+        && isValidOptionalString(data, 'studentClass', 100)
+        && isValidOptionalString(data, 'teacherId', 128)
+        && isValidOptionalString(data, 'teacherName', 200)
+        && isValidOptionalString(data, 'teacherPosition', 150)
+        && isValidOptionalString(data, 'nis', 64)
+        && isValidOptionalString(data, 'nisn', 64)
+        && isValidOptionalString(data, 'nip', 64)
+        && isValidOptionalString(data, 'gateLocation', 100)
+        && isValidOptionalString(data, 'gateName', 150)
+        && isValidOptionalString(data, 'notes', 1000)
+        && isValidOptionalString(data, 'earlyCheckoutReason', 300)
+        && isValidOptionalString(data, 'earlyCheckoutMethod', 64)
+        && isValidOptionalString(data, 'earlyCheckoutNotes', 1000)
+        && isValidOptionalString(data, 'approvedBy', 200);
+    }
+
+    function isValidEarlyCheckoutTicket(data, ticketId) {
+      return hasRequiredFields(data, ['id', 'studentId', 'studentName', 'date', 'status'])
+        && data.id is string && data.id == ticketId && data.id.size() > 0 && data.id.size() <= 128
+        && isValidString(data.studentId, 1, 128)
+        && isValidString(data.studentName, 1, 200)
+        && isValidString(data.date, 8, 20)
+        && data.status in ['active', 'used', 'cancelled', 'expired']
+        && isValidOptionalString(data, 'studentClass', 100)
+        && isValidOptionalString(data, 'studentRfidUid', 128)
+        && isValidOptionalString(data, 'reason', 300)
+        && isValidOptionalString(data, 'notes', 1000)
+        && isValidOptionalString(data, 'usedGate', 150)
+        && (!('usedAt' in data) || data.usedAt == null || data.usedAt is int || data.usedAt is number || data.usedAt is string);
+    }
+
+    function isKioskTicketConsumption() {
+      return resource.data.status == 'active'
+        && request.resource.data.status == 'used'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'usedAt', 'usedGate'])
+        && (!('usedGate' in request.resource.data) || isValidString(request.resource.data.usedGate, 1, 150))
+        && (!('usedAt' in request.resource.data) || request.resource.data.usedAt is int || request.resource.data.usedAt is number);
+    }
+
+    function isValidEarlyCheckoutLog(data, logId) {
+      return hasRequiredFields(data, ['id', 'studentId', 'date', 'method'])
+        && data.id is string && data.id == logId && data.id.size() > 0 && data.id.size() <= 128
+        && isValidString(data.studentId, 1, 128)
+        && isValidString(data.date, 8, 20)
+        && isValidString(data.method, 1, 64)
+        && isValidOptionalString(data, 'studentName', 200)
+        && isValidOptionalString(data, 'studentClass', 100)
+        && isValidOptionalString(data, 'reason', 300)
+        && isValidOptionalString(data, 'notes', 1000)
+        && isValidOptionalString(data, 'approvedByTeacher', 200)
+        && isValidOptionalString(data, 'gateName', 150)
+        && isValidOptionalString(data, 'ticketId', 128);
+    }
+
+    function isValidSystemUser(data) {
+      return hasRequiredFields(data, ['role'])
+        && data.role in ['admin', 'guru_piket', 'kesiswaan', 'kiosk']
+        && isValidOptionalString(data, 'id', 128)
+        && isValidOptionalString(data, 'name', 200)
+        && isValidOptionalString(data, 'username', 100)
+        && (!('isActive' in data) || data.isActive is bool)
+        && (!('activeSessions' in data) || (data.activeSessions is list && data.activeSessions.size() <= 10))
+        && isValidOptionalString(data, 'lastLogin', 64)
+        && isValidOptionalString(data, 'updatedAt', 64)
+        && isValidOptionalString(data, 'lastActivity', 64);
+    }
+
+    function isSelfSessionUpdate(userId) {
+      return isOwner(userId)
+        && isActiveUser()
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['activeSessions', 'lastLogin', 'updatedAt', 'lastActivity', 'password', 'passwordHash'])
+        && !('password' in request.resource.data)
+        && !('passwordHash' in request.resource.data)
+        && areImmutableFieldsUnchanged(['role', 'permissions', 'allowedFeatures', 'isActive', 'deletedAt']);
+    }
+
+    function isValidLateFollowUp(data) {
+      return isValidOptionalString(data, 'id', 128)
+        && isValidOptionalString(data, 'studentId', 128)
+        && isValidOptionalString(data, 'notes', 2000)
+        && isValidOptionalString(data, 'status', 64);
+    }
+
+    function isValidDailyRecap(data) {
+      return isValidOptionalString(data, 'id', 128)
+        && isValidOptionalString(data, 'date', 20);
+    }
+
+    function isValidTeacherMatrix(data) {
+      return isValidOptionalString(data, 'id', 128)
+        && isValidOptionalString(data, 'monthKey', 20);
+    }
+
+    function isValidKioskRemoteControl(data, controlId) {
+      return data.keys().hasOnly([
+          'id',
+          'commandId',
+          'mode',
+          'manualScannerLock',
+          'manualGateOverride',
+          'isKioskLocked',
+          'remoteNote',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && hasRequiredFields(data, [
+          'id',
+          'commandId',
+          'mode',
+          'manualScannerLock',
+          'manualGateOverride',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.id is string && data.id == controlId && data.id.size() > 0 && data.id.size() <= 128
+        && isValidString(data.commandId, 1, 128)
+        && data.mode in ['auto', 'close', 'override']
+        && data.manualScannerLock is bool
+        && data.manualGateOverride is bool
+        && (!('isKioskLocked' in data) || data.isKioskLocked == null || data.isKioskLocked is bool)
+        && isValidOptionalString(data, 'remoteNote', 300)
+        && isValidString(data.updatedAt, 1, 64)
+        && isValidString(data.updatedBy, 1, 128);
+    }
+
+    function isValidKioskHeartbeat(data, deviceId) {
+      return data.keys().hasOnly([
+          'deviceId',
+          'deviceLabel',
+          'gateLocation',
+          'lastSeenAt',
+          'lastSeenIso',
+          'lastAppliedCommandId',
+          'effectivePhase',
+          'isKioskClosed',
+          'isKioskLocked',
+          'manualScannerLock',
+          'manualGateOverride',
+          'localUnlockOverride',
+          'isOnline'
+        ])
+        && hasRequiredFields(data, [
+          'deviceId',
+          'deviceLabel',
+          'gateLocation',
+          'lastSeenAt',
+          'lastSeenIso',
+          'effectivePhase',
+          'isKioskClosed',
+          'isKioskLocked',
+          'manualScannerLock',
+          'manualGateOverride',
+          'localUnlockOverride',
+          'isOnline'
+        ])
+        && data.deviceId is string && data.deviceId == deviceId && data.deviceId.size() > 0 && data.deviceId.size() <= 128
+        && isValidString(data.deviceLabel, 1, 128)
+        && isValidString(data.gateLocation, 1, 64)
+        && (data.lastSeenAt is int || data.lastSeenAt is number) && data.lastSeenAt >= 0
+        && isValidString(data.lastSeenIso, 1, 64)
+        && isValidOptionalString(data, 'lastAppliedCommandId', 128)
+        && data.effectivePhase in ['locked', 'pre_entry', 'masuk', 'terlambat', 'pulang']
+        && data.isKioskClosed is bool
+        && data.isKioskLocked is bool
+        && data.manualScannerLock is bool
+        && data.manualGateOverride is bool
+        && data.localUnlockOverride is bool
+        && data.isOnline is bool;
+    }
+
+    function isValidParentStatus(data, lookupHash) {
+      return data.keys().hasOnly([
+          'lookupHash',
+          'studentId',
+          'studentName',
+          'studentClass',
+          'nisnMasked',
+          'todayDate',
+          'entryTime',
+          'entryStatus',
+          'entryGate',
+          'entryLateMinutes',
+          'exitTime',
+          'exitStatus',
+          'exitGate',
+          'isEarlyCheckout',
+          'earlyCheckoutReason',
+          'earlyCheckoutApprovedBy',
+          'recentHistory',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'lookupHash',
+          'studentId',
+          'studentName',
+          'studentClass',
+          'nisnMasked',
+          'todayDate',
+          'entryTime',
+          'entryStatus',
+          'entryGate',
+          'entryLateMinutes',
+          'exitTime',
+          'exitStatus',
+          'exitGate',
+          'isEarlyCheckout',
+          'earlyCheckoutReason',
+          'earlyCheckoutApprovedBy',
+          'recentHistory',
+          'updatedAt'
+        ])
+        && data.lookupHash is string
+        && data.lookupHash == lookupHash
+        && data.lookupHash.size() == 64
+        && data.lookupHash.matches('^[a-fA-F0-9]{64}$')
+        && isValidString(data.studentId, 1, 128)
+        && isValidString(data.studentName, 1, 200)
+        && isValidString(data.studentClass, 1, 100)
+        && isValidString(data.nisnMasked, 1, 32)
+        && isValidString(data.todayDate, 8, 20)
+        && isValidString(data.entryTime, 0, 32)
+        && isValidString(data.entryStatus, 1, 64)
+        && isValidString(data.entryGate, 0, 150)
+        && (data.entryLateMinutes is int || data.entryLateMinutes is number)
+        && data.entryLateMinutes >= 0
+        && data.entryLateMinutes <= 1440
+        && isValidString(data.exitTime, 0, 32)
+        && isValidString(data.exitStatus, 1, 64)
+        && isValidString(data.exitGate, 0, 150)
+        && data.isEarlyCheckout is bool
+        && isValidString(data.earlyCheckoutReason, 0, 200)
+        && isValidString(data.earlyCheckoutApprovedBy, 0, 150)
+        && data.recentHistory is list
+        && data.recentHistory.size() <= 7
+        && isValidString(data.updatedAt, 1, 64);
+    }
+
+    // ===============================================================
+    // Default Deny All
+    // ===============================================================
     match /{document=**} {
       allow read, write: if false;
     }
 
+    // ===============================================================
+    // Public Kiosk & Parent Monitor Collections
+    // ===============================================================
+
     // Students Collection (Master Data Siswa)
     match /students/{studentId} {
       allow read: if true;
-      allow create, update: if isValidId(studentId) 
-        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200;
-      allow delete: if true;
+      allow create, update: if isStaff() && isValidId(studentId) && isValidStudent(request.resource.data);
+      allow delete: if isStaff() && isValidId(studentId);
     }
 
     // Teachers Collection (Master Data Guru & PTK)
     match /teachers/{teacherId} {
       allow read: if true;
-      allow create, update: if isValidId(teacherId) 
-        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200;
-      allow delete: if true;
-    }
-
-    // Attendance Records Collection (Log Presensi Masuk & Pulang - IMMUTABLE / APPEND-ONLY)
-    match /attendance_records/{recordId} {
-      allow read: if true;
-      allow create, update: if isValidId(recordId);
-      allow delete: if false;
+      allow create, update: if isStaff() && isValidId(teacherId) && isValidTeacher(request.resource.data);
+      allow delete: if isStaff() && isValidId(teacherId);
     }
 
     // Classes Collection (Master Data Kelas)
     match /classes/{classId} {
       allow read: if true;
-      allow create, update: if isValidId(classId);
-      allow delete: if true;
+      allow create, update: if isStaff() && isValidId(classId) && isValidClass(request.resource.data);
+      allow delete: if isStaff() && isValidId(classId);
     }
 
-    // Settings Collection (Jadwal Operasional Sekolah, Alumni, Arsip Akademik)
+    // Settings Collection (school_schedule is public read for Kiosk & LoginPage; all other docs are staff-only)
     match /settings/{settingId} {
-      allow read: if true;
-      allow create, update, delete: if isValidId(settingId);
+      allow read: if settingId == 'school_schedule' || isStaff();
+      allow create, update, delete: if isStaff() && isValidId(settingId);
     }
 
-    // System Users Collection (Admin / Guru Piket / Kesiswaan Accounts)
-    match /system_users/{userId} {
+    // Attendance Records Collection (Kiosk append-only create; staff-only update; immutable delete)
+    match /attendance_records/{recordId} {
       allow read: if true;
-      allow create, update: if isValidId(userId);
-      allow delete: if true;
+      allow create: if isValidId(recordId)
+        && isValidAttendanceRecord(request.resource.data, recordId)
+        && (isStaff() || request.resource.data.rfidUid.size() > 0);
+      allow update: if isStaff()
+        && isValidId(recordId)
+        && isValidAttendanceRecord(request.resource.data, recordId)
+        && areImmutableFieldsUnchanged(['id']);
+      allow delete: if false;
+    }
+
+    // Early Checkout Tickets Collection (Public read for Kiosk; staff CRUD; Kiosk active->used consumption only)
+    match /early_checkout_tickets/{ticketId} {
+      allow read: if true;
+      allow create: if isStaff()
+        && isValidId(ticketId)
+        && isValidEarlyCheckoutTicket(request.resource.data, ticketId);
+      allow update: if isValidId(ticketId)
+        && isValidEarlyCheckoutTicket(request.resource.data, ticketId)
+        && areImmutableFieldsUnchanged(['id', 'studentId', 'date'])
+        && (isStaff() || isKioskTicketConsumption());
+      allow delete: if isStaff() && isValidId(ticketId);
+    }
+
+    // Early Checkout Logs Collection (Staff-only read/update; Kiosk append-only create; immutable delete)
+    match /early_checkout_logs/{logId} {
+      allow read: if isStaff();
+      allow create: if isValidId(logId)
+        && isValidEarlyCheckoutLog(request.resource.data, logId);
+      allow update: if isStaff()
+        && isValidId(logId)
+        && isValidEarlyCheckoutLog(request.resource.data, logId)
+        && areImmutableFieldsUnchanged(['id', 'studentId', 'date']);
+      allow delete: if false;
+    }
+
+    // Kiosk Remote Control Collection (Public read for Kiosk; staff create/update; admin delete)
+    match /kiosk_remote_control/{controlId} {
+      allow read: if true;
+      allow create, update: if isStaff()
+        && isValidId(controlId)
+        && isValidKioskRemoteControl(request.resource.data, controlId);
+      allow delete: if isAdmin() && isValidId(controlId);
+    }
+
+    // Kiosk Heartbeats Collection (Staff-only read; public Kiosk create/update with strict schema; admin delete)
+    match /kiosk_heartbeats/{deviceId} {
+      allow read: if isStaff();
+      allow create, update: if isValidId(deviceId)
+        && isValidKioskHeartbeat(request.resource.data, deviceId);
+      allow delete: if isAdmin() && isValidId(deviceId);
+    }
+
+    // Parent Status Collection (Single-doc SHA-256 hash get only; list strictly blocked; Kiosk/staff upsert; staff delete)
+    match /parent_status/{lookupHash} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isValidId(lookupHash)
+        && isValidParentStatus(request.resource.data, lookupHash);
+      allow update: if isValidId(lookupHash)
+        && isValidParentStatus(request.resource.data, lookupHash)
+        && (isStaff() || areImmutableFieldsUnchanged(['lookupHash', 'studentId']));
+      allow delete: if isStaff() && isValidId(lookupHash);
+    }
+
+    // ===============================================================
+    // Strictly Staff-Only Collections
+    // ===============================================================
+
+    // System Users Collection (Admin CRUD; self-read & self-session update only — no privilege escalation)
+    match /system_users/{userId} {
+      allow read: if isAdmin() || isOwner(userId);
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidSystemUser(request.resource.data);
+      allow update: if isValidId(userId)
+        && isValidSystemUser(request.resource.data)
+        && (isAdmin() || isSelfSessionUpdate(userId));
+      allow delete: if isAdmin() && isValidId(userId);
     }
 
     // Late Follow-ups Collection (Tindak Lanjut Siswa Terlambat)
     match /late_followups/{followUpId} {
-      allow read: if true;
-      allow create, update, delete: if isValidId(followUpId);
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && isValidId(followUpId)
+        && isValidLateFollowUp(request.resource.data);
+      allow delete: if isStaff() && isValidId(followUpId);
     }
 
     // Daily Attendance Recap Collection (Arsip Rekap Harian Otomatis - IMMUTABLE)
     match /daily_attendance_recap/{recapId} {
-      allow read: if true;
-      allow create, update: if isValidId(recapId);
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && isValidId(recapId)
+        && isValidDailyRecap(request.resource.data);
       allow delete: if false;
     }
 
     // Teacher Monthly Attendance Matrix Collection (Rekap Matriks Bulanan Guru & PTK - IMMUTABLE)
     match /teacher_monthly_matrix/{matrixId} {
-      allow read: if true;
-      allow create, update: if isValidId(matrixId);
-      allow delete: if false;
-    }
-
-    // Early Checkout Tickets Collection (Tiket Izin Pulang Cepat Pre-Approval)
-    match /early_checkout_tickets/{ticketId} {
-      allow read: if true;
-      allow create, update, delete: if isValidId(ticketId);
-    }
-
-    // Early Checkout Logs Collection (Log Historis & Analitik Izin Pulang Lebih Awal - IMMUTABLE)
-    match /early_checkout_logs/{logId} {
-      allow read: if true;
-      allow create, update: if isValidId(logId);
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && isValidId(matrixId)
+        && isValidTeacherMatrix(request.resource.data);
       allow delete: if false;
     }
   }
