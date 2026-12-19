@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PageHeader } from '../ui/PageHeader';
 import { SchoolSchedule } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import { processAndCompressImage } from '../../lib/imageUtils';
@@ -74,21 +75,13 @@ export const KioskAppearanceSettings: React.FC<KioskAppearanceSettingsProps> = (
   return (
     <div className="space-y-5 w-full">
       {/* Header Card / Page Header on canvas */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 w-full">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200/60 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            <Palette className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Tampilan Kiosk & Running Text
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Atur identitas sekolah, logo instansi, warna aksen jam digital standby, dan kalimat running text kiosk.
-            </p>
-          </div>
-        </div>
-      </div>
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<Palette />}
+        accent="blue"
+        title="Tampilan Kiosk & Running Text"
+        description="Atur identitas sekolah, logo instansi, warna aksen jam digital standby, dan kalimat running text kiosk."
+      />
 
       {/* PENGATURAN KUSTOMISASI DETAIL (STYLE, POSISI, SPEED & FONT) */}
       <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-5 space-y-6 shadow-sm dark:shadow-none">

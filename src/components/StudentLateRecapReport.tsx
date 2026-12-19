@@ -18,6 +18,7 @@ import {
 import { Student, AttendanceRecord, SchoolSchedule } from '../types';
 import { TablePagination } from './TablePagination';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
+import { PageHeader } from './ui/PageHeader';
 import { useActionLock } from '../hooks/useActionLock';
 import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
 import { executePrintHtml } from '../lib/exportUtils';
@@ -483,41 +484,25 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
   return (
     <div className="space-y-5 w-full max-w-full overflow-x-hidden">
 
-      {/* 2. PAGE HEADER CONTAINER (Unboxed on canvas) */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20 flex items-center justify-center shrink-0">
-            <Clock className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                Rekap Keterlambatan Siswa
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                Disiplin Siswa
-              </span>
-            </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-              Monitoring data keterlambatan siswa, frekuensi pelanggaran jam masuk, dan akumulasi durasi menit keterlambatan.
-            </p>
-          </div>
-        </div>
-
-        {/* Action Button: Ekspor CSV */}
-        <div className="flex items-center gap-2 shrink-0">
+      {/* 2. STANDARDIZED PAGE HEADER (Tanpa pill "Disiplin Siswa" & tanpa truncate) */}
+      <PageHeader
+        icon={<Clock />}
+        accent="amber"
+        title="Rekap Keterlambatan Siswa"
+        description="Monitoring data keterlambatan siswa, frekuensi pelanggaran jam masuk, dan akumulasi durasi menit."
+        actions={
           <button
             type="button"
             onClick={() => void runExportLocked(handleExportCSV)}
             disabled={isExporting}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
+            className="w-full sm:w-auto h-9 px-3.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
             title="Download Rekap Keterlambatan dalam Format CSV"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-4 h-4 shrink-0" />
             <span>{isExporting ? 'Menyiapkan...' : 'Ekspor CSV'}</span>
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* 3. KPI SUMMARY CARDS (Consistent 4 Columns) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">

@@ -46,6 +46,7 @@ import { auth, db, isFirebaseConfigured } from '../lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { TablePagination } from './TablePagination';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
+import { PageHeader } from './ui/PageHeader';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 
@@ -575,40 +576,32 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   return (
     <div className="space-y-5 animate-view-fade text-left">
       
-      {/* Page Header (Unboxed directly on canvas) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            <KeyRound className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Manajemen Akun & Kontrol Hak Akses Fitur
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Admin dapat mengontrol dan mengaktifkan/menonaktifkan fitur apa saja yang dapat diakses oleh setiap akun pengguna (Guru Piket, Kesiswaan & BK).
-            </p>
-          </div>
-        </div>
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<KeyRound />}
+        accent="blue"
+        title="Kelola Akun & Hak Akses"
+        description="Kontrol akun pengguna serta aktif/nonaktifkan izin fitur untuk Guru Piket, Kesiswaan, dan Admin."
+        actions={
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              onClick={reloadData}
+              className="w-9 h-9 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg border border-slate-300 dark:border-slate-700 flex items-center justify-center transition-colors cursor-pointer shadow-xs shrink-0"
+              title="Refresh Data Akun"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            onClick={reloadData}
-            className="p-2.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer shadow-xs"
-            title="Refresh Data Akun"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={openAddModal}
-            className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm transition-all cursor-pointer flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Akun Baru</span>
-          </button>
-        </div>
-      </div>
+            <button
+              onClick={openAddModal}
+              className="flex-1 sm:flex-none h-9 px-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Tambah Akun Baru</span>
+            </button>
+          </div>
+        }
+      />
 
       {/* 5 Overview Metric Cards (Separated into independent responsive grid) */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">

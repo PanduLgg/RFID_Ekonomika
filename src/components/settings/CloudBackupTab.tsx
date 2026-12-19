@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PageHeader } from '../ui/PageHeader';
 import { Student, Teacher, AttendanceRecord } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import {
@@ -99,54 +100,46 @@ export const CloudBackupTab: React.FC<CloudBackupTabProps> = ({
 
   return (
     <div className="space-y-5 w-full">
-      {/* Page Header directly on canvas */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200/60 dark:border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-            <Database className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Database Cloud & Cadangan
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Multi-device Google Cloud Firestore persistence dan manajemen backup data
-            </p>
-          </div>
-        </div>
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<Database />}
+        accent="blue"
+        title="Database Cloud & Cadangan"
+        description="Multi-device Google Cloud Firestore persistence dan manajemen backup data."
+        actions={
+          <div className={`${onOpenOfflineModal ? 'grid grid-cols-2 sm:flex' : 'flex'} items-center gap-2 w-full sm:w-auto`}>
+            {onOpenOfflineModal && (
+              <button
+                type="button"
+                onClick={onOpenOfflineModal}
+                className={`h-9 px-3 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs whitespace-nowrap ${
+                  offlinePendingCount > 0
+                    ? 'bg-amber-50 dark:bg-amber-500/20 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40 ring-1 ring-amber-400/50'
+                    : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                <WifiOff className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                <span>Auto-Save Offline</span>
+                {offlinePendingCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black font-mono tabular-nums">
+                    {offlinePendingCount}
+                  </span>
+                )}
+              </button>
+            )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {onOpenOfflineModal && (
             <button
               type="button"
-              onClick={onOpenOfflineModal}
-              className={`h-10 px-3.5 rounded-lg text-xs font-medium border flex items-center gap-2 cursor-pointer transition-colors shadow-sm ${
-                offlinePendingCount > 0
-                  ? 'bg-amber-50 dark:bg-amber-500/20 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40 ring-1 ring-amber-400/50'
-                  : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
-              }`}
+              onClick={() => void runRefreshLocked(onRefreshData)}
+              disabled={isRefreshing || isRestoring}
+              className="w-full sm:w-auto h-9 px-3 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
             >
-              <WifiOff className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-              <span>Auto-Save Offline</span>
-              {offlinePendingCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black font-mono tabular-nums">
-                  {offlinePendingCount}
-                </span>
-              )}
+              <RefreshCw className={`w-3.5 h-3.5 text-slate-600 dark:text-slate-300 shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>Sinkron Ulang</span>
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void runRefreshLocked(onRefreshData)}
-            disabled={isRefreshing || isRestoring}
-            className="h-10 px-3.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 flex items-center gap-2 cursor-pointer transition-colors shadow-sm"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-600 dark:text-slate-300 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>Sinkronisasi Ulang</span>
-          </button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       {/* Cloud Database Status Card */}
       <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-5 space-y-4 shadow-sm dark:shadow-none">

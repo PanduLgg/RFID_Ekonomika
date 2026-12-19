@@ -284,8 +284,23 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   const lastAppliedRemoteAtRef = useRef<string | undefined>(currentSchedule.kioskRemoteUpdatedAt);
   const kioskDeviceIdRef = useRef<string>(getOrCreateKioskDeviceId());
   const latestRemoteControlRef = useRef<KioskRemoteCommandState | null>(null);
+  const [remoteControlState, setRemoteControlState] = useState<KioskRemoteCommandState | null>(null);
   const lastAppliedCommandIdRef = useRef<string>('');
   const [remoteAckTick, setRemoteAckTick] = useState<number>(0);
+
+  // Track Desktop vs Mobile viewport (< 1024px) to guard PC Kiosk heartbeat
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 1024
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      setIsDesktopViewport(window.innerWidth >= 1024);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Centralized schedule & lock state synchronizer for both props & remote cloud events
   const applyIncomingSchedule = useCallback((nextSchedule: SchoolSchedule) => {
@@ -697,6 +712,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   useEffect(() => {
     const unsub = subscribeKioskRemoteControl((remote) => {
       latestRemoteControlRef.current = remote;
+      setRemoteControlState(remote);
       if (!remote) return;
 
       const isNewCommand = remote.commandId !== lastAppliedCommandIdRef.current;
@@ -723,7 +739,13 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
   }, []);
 
   // Periodic & event-driven Kiosk Heartbeat + ACK ke `kiosk_heartbeats/{deviceId}`
+  // GUARDRAIL: Hanya aktif pada PC Kiosk Desktop (>= 1024px) atau akun khusus role 'kiosk'
+  // agar perangkat mobile milik Orang Tua, Admin, Guru Piket, atau Kesiswaan tidak tercatat sebagai terminal PC gerbang.
+  const shouldEmitKioskHeartbeat = isDesktopViewport || currentUser?.role === 'kiosk';
+
   useEffect(() => {
+    if (!shouldEmitKioskHeartbeat) return;
+
     const deviceLabel =
       gateLocation === 'pintu_belakang' ? 'Kiosk Gerbang Belakang' : 'Kiosk Gerbang Depan';
 
@@ -761,6 +783,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
     };
   }, [
+    shouldEmitKioskHeartbeat,
     gateLocation,
     opState.phase,
     opState.isKioskClosed,
@@ -963,7 +986,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         onCancelPendingEarlyAuth={cancelPendingEarlyAuth}
       />
 
-      {/* 2. MOBILE VIEW (BELOW MD / < 768px) */}
+      {/* 2. MOBILE VIEW (BELOW LG / < 1024px — Role-Adaptive Mobile Kiosk) */}
       <KioskMobileMonitor
         currentSchedule={currentSchedule}
         timeStr={timeStr}
@@ -973,7 +996,10 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         gateLocation={gateLocation}
         setGateLocation={setGateLocation}
         allTodayLogs={allTodayLogs}
+        allStudents={allStudents}
         allTeachers={allTeachers}
+        todayTickets={todayTickets}
+        remoteControlState={remoteControlState}
         studentMap={studentMap}
         teacherMap={teacherMap}
         currentUser={currentUser}
@@ -1038,14 +1064,14 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         }}
       />
 
-      {/* 6. KIOSK LOCKED & WINDOWED MODE WARNING / RE-ENTER FULLSCREEN GUARDIAN */}
+      {/* 6. KIOSK LOCKED & WINDOWED MODE WARNING / RE-ENTER FULLSCREEN GUARDIAN (DESKTOP ONLY) */}
       <AnimatePresence>
         {isKioskLocked && !isFullscreen && !isBrowserKioskMode && (
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 30 }}
-            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-white border-2 border-amber-400 text-slate-900 px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-3 max-w-lg w-[94%]"
+            className="hidden lg:flex fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-white border-2 border-amber-400 text-slate-900 px-4 py-2.5 rounded-2xl shadow-2xl items-center gap-3 max-w-lg w-[94%]"
           >
             <div className="p-2 rounded-xl bg-amber-50 text-amber-600 shrink-0">
               <Lock className="w-4 h-4" />
@@ -1098,23 +1124,25 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
 
 
-      {/* 9. FULLSCREEN NIGHT SECURITY LOCK SCREEN OVERLAY */}
-      <KioskNightLock
-        isLocked={isLocked}
-        manualLock={opState.lockReason === 'manual_scanner_lock' || manualLock}
-        lockReason={opState.lockReason}
-        schedule={currentSchedule}
-        timeStr={timeStr}
-        dateStr={dateStr}
-        sessionTheme={sessionTheme}
-        onUnlockClick={() => {
-          setPinModalTitle('Buka Kunci Keamanan Layar Kiosk');
-          setPendingProtectedAction(() => () => {
-            performKioskUnlock();
-          });
-          setIsPinModalOpen(true);
-        }}
-      />
+      {/* 9. FULLSCREEN NIGHT SECURITY LOCK SCREEN OVERLAY (DESKTOP KIOSK ONLY — MOBILE USES BANNER) */}
+      <div className="hidden lg:block">
+        <KioskNightLock
+          isLocked={isLocked}
+          manualLock={opState.lockReason === 'manual_scanner_lock' || manualLock}
+          lockReason={opState.lockReason}
+          schedule={currentSchedule}
+          timeStr={timeStr}
+          dateStr={dateStr}
+          sessionTheme={sessionTheme}
+          onUnlockClick={() => {
+            setPinModalTitle('Buka Kunci Keamanan Layar Kiosk');
+            setPendingProtectedAction(() => () => {
+              performKioskUnlock();
+            });
+            setIsPinModalOpen(true);
+          }}
+        />
+      </div>
 
     </div>
   );

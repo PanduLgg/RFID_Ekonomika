@@ -3,6 +3,7 @@ import { Student, AttendanceRecord, SchoolSchedule } from '../types';
 import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
 import { exportMonthlyMatrixToExcel, executePrintHtml } from '../lib/exportUtils';
 import { useActionLock } from '../hooks/useActionLock';
+import { PageHeader } from './ui/PageHeader';
 import { 
   FileSpreadsheet, 
   Printer, 
@@ -211,44 +212,36 @@ export const StudentMonthlyMatrixReport: React.FC<StudentMonthlyMatrixReportProp
   return (
     <div className="space-y-5 w-full max-w-full overflow-x-hidden">
       
-      {/* Top Page Header (Unboxed on canvas) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
-            <Calendar className="w-5 h-5" />
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<Calendar />}
+        accent="emerald"
+        title="Matriks Bulanan Siswa"
+        description={`Tabel presensi kalender harian (tanggal 1 s.d. ${totalDays}) beserta rekapitulasi ketidakhadiran KBM.`}
+        actions={
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => void runExportLocked(handleExportExcel)}
+              disabled={isExporting}
+              className="h-9 px-3.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
+              title="Unduh Rekap Matriks Bulanan Format Excel"
+            >
+              <FileSpreadsheet className="w-4 h-4 shrink-0" />
+              <span className="truncate">{isExporting ? 'Menyiapkan...' : 'Ekspor Excel'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsPrintModalOpen(true)}
+              className="h-9 px-3.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs whitespace-nowrap"
+              title="Buka Pratinjau & Cetak Dokumen PDF (A4 Landscape)"
+            >
+              <Printer className="w-4 h-4 shrink-0" />
+              <span className="truncate">Cetak PDF</span>
+            </button>
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Rekap Matriks Bulanan Siswa
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Tabel presensi kalender harian (tanggal 1 s.d. {totalDays}) dengan tanda centang rapi dan rekapitulasi total hari tidak masuk KBM.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => void runExportLocked(handleExportExcel)}
-            disabled={isExporting}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
-            title="Unduh Rekap Matriks Bulanan Format Excel"
-          >
-            <FileSpreadsheet className="w-4 h-4 shrink-0" />
-            <span className="truncate">{isExporting ? 'Menyiapkan...' : 'Download Excel (.xlsx)'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsPrintModalOpen(true)}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
-            title="Buka Pratinjau & Cetak Dokumen PDF (A4 Landscape)"
-          >
-            <Printer className="w-4 h-4 shrink-0" />
-            <span className="truncate">Cetak / Print PDF</span>
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* FILTER & CONTROL TOOLBAR */}
       <div className="ui-card p-4 space-y-3">

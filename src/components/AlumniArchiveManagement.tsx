@@ -5,6 +5,7 @@ import { exportAlumniToExcel, exportAlumniToCSV } from '../lib/exportUtils';
 import { formatToDDMMYYYY } from '../lib/dateUtils';
 import { TablePagination } from './TablePagination';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
+import { PageHeader } from './ui/PageHeader';
 import { useConfirm } from '../context/ConfirmContext';
 import { 
   GraduationCap, 
@@ -159,69 +160,61 @@ export const AlumniArchiveManagement: React.FC<AlumniArchiveManagementProps> = (
 
   return (
     <div className="space-y-5 w-full max-w-full overflow-x-hidden">
-      {/* Top Page Header (Unboxed on canvas) */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center shrink-0">
-            <Archive className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Arsip Akademik & Siswa Alumni
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Pusat data siswa yang telah lulus sekolah dan riwayat rekapitulasi presensi tahunan yang dibekukan.
-            </p>
-          </div>
-        </div>
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<Archive />}
+        accent="blue"
+        title="Arsip Akademik & Alumni"
+        description="Pusat data siswa lulus sekolah dan riwayat rekapitulasi presensi tahunan yang dibekukan."
+        actions={
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={refreshData}
+              className="w-9 h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0 shadow-xs"
+              title="Muat Ulang Data"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
 
-        <div className="flex items-center gap-2 self-stretch sm:self-auto shrink-0">
-          <button
-            type="button"
-            onClick={refreshData}
-            className="w-10 h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-colors cursor-pointer"
-            title="Muat Ulang Data"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-          
-          <button
-            type="button"
-            onClick={onOpenRolloverModal}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
-          >
-            <GraduationCap className="w-4 h-4" />
-            <span>Kenaikan Kelas & TA Baru</span>
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={onOpenRolloverModal}
+              className="flex-1 sm:flex-none h-9 px-3.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
+            >
+              <GraduationCap className="w-4 h-4 shrink-0" />
+              <span>Kenaikan Kelas &amp; TA Baru</span>
+            </button>
+          </div>
+        }
+      />
 
-      {/* Segmented Tab Switcher */}
-      <div className="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 gap-1">
+      {/* Symmetrical Segmented Tab Switcher */}
+      <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 gap-1">
         <button
           type="button"
           onClick={() => setActiveTab('alumni')}
-          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
             activeTab === 'alumni'
               ? 'bg-white dark:bg-[#151F32] text-slate-900 dark:text-white shadow-xs'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          <GraduationCap className="w-4 h-4" />
-          <span>Data Siswa Lulus / Alumni ({alumniList.length})</span>
+          <GraduationCap className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+          <span>Alumni ({alumniList.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('archives')}
-          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
             activeTab === 'archives'
               ? 'bg-white dark:bg-[#151F32] text-slate-900 dark:text-white shadow-xs'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          <Archive className="w-4 h-4" />
-          <span>Riwayat Rekap Tahunan ({archiveList.length})</span>
+          <Archive className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+          <span>Arsip Tahunan ({archiveList.length})</span>
         </button>
       </div>
 

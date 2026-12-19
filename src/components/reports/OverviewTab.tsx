@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { PageHeader } from '../ui/PageHeader';
 import { 
   UserCheck, 
   Clock, 
@@ -164,33 +165,25 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
   return (
     <div className="space-y-5 animate-view-fade">
-      {/* 1. CLEAN PAGE HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200/70 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            {role === 'admin' ? <ShieldCheck className="w-5 h-5" /> : <Activity className="w-5 h-5" />}
-          </div>
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {role === 'admin' ? 'Ringkasan Presensi & Operasional' : 'Monitoring Presensi Hari Ini'}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Data kehadiran real-time tanggal {formatToDDMMYYYY(new Date())} • {classes.length} rombel aktif
-            </p>
-          </div>
-        </div>
-
-        {onOpenManualCheckin && (
-          <button
-            type="button"
-            onClick={onOpenManualCheckin}
-            className="lg:hidden h-9 px-3.5 rounded-lg text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Presensi Manual</span>
-          </button>
-        )}
-      </div>
+      {/* 1. STANDARDIZED PAGE HEADER */}
+      <PageHeader
+        icon={role === 'admin' ? <ShieldCheck /> : <Activity />}
+        accent="blue"
+        title={role === 'admin' ? 'Ringkasan Presensi & Operasional' : 'Monitoring Presensi Hari Ini'}
+        description={`Data kehadiran real-time tanggal ${formatToDDMMYYYY(new Date())} • ${classes.length} rombel aktif`}
+        actions={
+          onOpenManualCheckin ? (
+            <button
+              type="button"
+              onClick={onOpenManualCheckin}
+              className="lg:hidden w-full sm:w-auto h-9 px-3.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Presensi Manual</span>
+            </button>
+          ) : undefined
+        }
+      />
 
       {/* 2. READ-ONLY KIOSK STATUS STRIP (Single Source of Truth control lives in Jadwal & Kunci Kiosk) */}
       {role === 'admin' && (

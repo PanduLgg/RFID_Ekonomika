@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { PageHeader } from '../ui/PageHeader';
 import * as XLSX from 'xlsx';
 import { useActionLock, useKeyedActionLock } from '../../hooks/useActionLock';
 import { 
@@ -679,28 +680,24 @@ export const EarlyCheckoutPage: React.FC<EarlyCheckoutPageProps> = ({ currentUse
 
   return (
     <div className="space-y-5 w-full">
-      {/* Header & Page Description */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-            <LogOut className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-            <span>Izin Pulang Lebih Awal</span>
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Form izin, tiket pre-approval gerbang, pantauan hari ini, dan analitik akumulasi kepulangan siswa.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={refreshMasterData}
-          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 transition-colors cursor-pointer self-start sm:self-auto shrink-0 shadow-xs"
-          title="Sinkronkan data siswa, guru, dan absensi"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
-          <span>Segarkan Data</span>
-        </button>
-      </div>
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<LogOut />}
+        accent="blue"
+        title="Izin Pulang Lebih Awal"
+        description="Form izin, tiket pre-approval gerbang, pantauan hari ini, dan analitik akumulasi kepulangan siswa."
+        actions={
+          <button
+            type="button"
+            onClick={refreshMasterData}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 transition-colors cursor-pointer shrink-0 shadow-xs whitespace-nowrap"
+            title="Sinkronkan data siswa, guru, dan absensi"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+            <span>Segarkan Data</span>
+          </button>
+        }
+      />
 
       {/* 4 KPI CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

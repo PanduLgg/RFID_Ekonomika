@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PageHeader } from '../ui/PageHeader';
 import { KioskHeartbeat, KioskRemoteCommandState, SchoolSchedule } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import {
@@ -265,25 +266,19 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
   return (
     <div className="space-y-5 w-full">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200/60 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            <Clock className="w-5 h-5" />
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<Clock />}
+        accent="blue"
+        title="Jadwal & Kunci Kiosk"
+        description="Atur jam masuk, batas keterlambatan, jam pulang, kunci anti-spam malam, dan PIN Kiosk."
+        actions={
+          <div className="w-full sm:w-auto flex items-center justify-center gap-2 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 h-9 px-3 rounded-lg text-emerald-700 dark:text-emerald-400 text-xs font-semibold whitespace-nowrap">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span>Sinkron Real-time ke Kiosk</span>
           </div>
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Jadwal & Kunci Kiosk
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Ubah jam masuk, batas waktu keterlambatan, jam pulang, kunci anti-spam malam, dan PIN Kiosk sekolah.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 px-3 py-1.5 rounded-lg text-emerald-700 dark:text-emerald-400 text-xs font-semibold">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Sinkron Waktu Nyata ke Kiosk</span>
-        </div>
-      </div>
+        }
+      />
 
       {/* LIVE OPERATIONAL STATUS BANNER */}
       <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 w-full shadow-sm dark:shadow-none">

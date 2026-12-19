@@ -17,6 +17,7 @@ import { executePrintHtml } from '../../lib/exportUtils';
 import { StatusBadge } from '../ui/StatusBadge';
 import { BaseModal } from '../ui/BaseModal';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { PageHeader } from '../ui/PageHeader';
 import { useActionLock } from '../../hooks/useActionLock';
 import { useToast } from '../../context/ToastContext';
 
@@ -32,7 +33,7 @@ const MONTH_NAMES = [
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
 ];
 
-type PeriodType = 'today' | 'this_week' | 'this_month' | 'this_semester' | 'all_time' | 'custom';
+type PeriodType = 'today' | 'this_week' | 'this_month' | 'this_semester' | 'all_time';
 
 export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
   schedule,
@@ -46,12 +47,6 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
   const [period, setPeriod] = useState<PeriodType>('this_month');
   const [selectedClass, setSelectedClass] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [customStartDate, setCustomStartDate] = useState<string>(
-    formatLocalYYYYMMDD(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))
-  );
-  const [customEndDate, setCustomEndDate] = useState<string>(
-    formatLocalYYYYMMDD()
-  );
 
   // Late-specific filters
   const [severityFilter, setSeverityFilter] = useState<'ALL' | 'CRITICAL' | 'WARNING' | 'CAUTION'>('ALL');
@@ -118,15 +113,12 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
       d.setFullYear(d.getFullYear() - 1);
       sDate = formatLocalYYYYMMDD(d);
       eDate = todayStr;
-    } else if (period === 'custom') {
-      sDate = customStartDate <= customEndDate ? customStartDate : customEndDate;
-      eDate = customStartDate <= customEndDate ? customEndDate : customStartDate;
     }
 
     if (sDate && eDate) {
       AttendanceStorage.fetchAttendanceByDateRange(sDate, eDate).catch(() => {});
     }
-  }, [period, customStartDate, customEndDate]);
+  }, [period]);
 
   // All available classes for filter dropdown
   const availableClasses = useMemo(() => {
@@ -140,21 +132,17 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
     if (mode !== 'early') return [];
     return AttendanceStorage.getStudentEarlyRankings({
       period,
-      startDate: customStartDate,
-      endDate: customEndDate,
       classFilter: selectedClass
     });
-  }, [mode, period, customStartDate, customEndDate, selectedClass, syncVersion]);
+  }, [mode, period, selectedClass, syncVersion]);
 
   const lateRankings = useMemo(() => {
     if (mode !== 'late') return [];
     return AttendanceStorage.getStudentLateRankings({
       period,
-      startDate: customStartDate,
-      endDate: customEndDate,
       classFilter: selectedClass
     });
-  }, [mode, period, customStartDate, customEndDate, selectedClass, syncVersion]);
+  }, [mode, period, selectedClass, syncVersion]);
 
   // Filtered Early List
   const filteredEarlyList = useMemo(() => {
@@ -294,12 +282,10 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
       return `Bulan ${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`;
     } else if (period === 'this_semester') {
       return now.getMonth() >= 6 ? `Semester Ganjil ${now.getFullYear()}` : `Semester Genap ${now.getFullYear()}`;
-    } else if (period === 'all_time') {
-      return 'Semua Catatan Waktu';
     } else {
-      return `${formatToDDMMYYYY(customStartDate)} s/d ${formatToDDMMYYYY(customEndDate)}`;
+      return 'Semua Catatan Waktu';
     }
-  }, [period, customStartDate, customEndDate]);
+  }, [period]);
 
 
 
@@ -572,65 +558,41 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
 
   return (
     <div className="space-y-5 w-full max-w-full overflow-x-hidden">
-      {/* Segment Mode Switcher & Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div
-            className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
-              mode === 'early'
-                ? 'bg-amber-500/10 text-amber-500 border-amber-500/20'
-                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
-            }`}
-          >
-            {mode === 'early' ? <Trophy className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
+      {/* Standardized Page Header (Tanpa pill "Khusus Siswa") */}
+      <PageHeader
+        icon={mode === 'early' ? <Trophy /> : <Clock />}
+        accent={mode === 'early' ? 'amber' : 'rose'}
+        title={mode === 'early' ? 'Peringkat Siswa Terpagi & Disiplin' : 'Peringkat Siswa Sering Terlambat'}
+        description={
+          mode === 'early'
+            ? 'Daftar siswa dengan kehadiran tepat waktu tertinggi dan waktu tap paling awal.'
+            : 'Akumulasi frekuensi dan durasi keterlambatan siswa untuk evaluasi bimbingan konseling.'
+        }
+        actions={
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => void runExportLocked(handleExportCSV)}
+              disabled={isExporting}
+              className="h-9 px-3.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs whitespace-nowrap"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>{isExporting ? 'Menyiapkan...' : 'Ekspor CSV'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void runPrintLocked(handlePrintReport)}
+              disabled={isPrinting}
+              className={`h-9 px-3.5 rounded-lg text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${
+                mode === 'early' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-rose-600 hover:bg-rose-700'
+              }`}
+            >
+              <Printer className="w-4 h-4 shrink-0" />
+              <span>{isPrinting ? 'Menyiapkan...' : 'Cetak Rekap'}</span>
+            </button>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                {mode === 'early' ? 'Peringkat Siswa Terpagi & Disiplin' : 'Peringkat Siswa Sering Terlambat'}
-              </h1>
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                  mode === 'early'
-                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
-                }`}
-              >
-                Khusus Siswa
-              </span>
-            </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              {mode === 'early'
-                ? 'Daftar siswa dengan kehadiran tepat waktu tertinggi dan waktu tap presensi paling awal.'
-                : 'Akumulasi frekuensi dan durasi keterlambatan siswa untuk evaluasi bimbingan konseling dan wali kelas.'}
-            </p>
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={() => void runExportLocked(handleExportCSV)}
-            disabled={isExporting}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>{isExporting ? 'Menyiapkan...' : 'Ekspor CSV'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void runPrintLocked(handlePrintReport)}
-            disabled={isPrinting}
-            className={`h-10 px-4 rounded-lg text-sm font-medium text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-              mode === 'early' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-rose-600 hover:bg-rose-700'
-            }`}
-          >
-            <Printer className="w-4 h-4" />
-            <span>{isPrinting ? 'Menyiapkan...' : 'Cetak Rekap'}</span>
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Segment Mode Switcher (if enabled) */}
       {showModeSwitcher && (
@@ -827,8 +789,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
                 { id: 'this_week', label: 'Minggu Ini' },
                 { id: 'this_month', label: 'Bulan Ini' },
                 { id: 'this_semester', label: 'Semester Ini' },
-                { id: 'all_time', label: 'Semua Waktu' },
-                { id: 'custom', label: 'Kustom' }
+                { id: 'all_time', label: 'Semua Waktu' }
               ] as const
             ).map((p) => (
               <button
@@ -854,27 +815,7 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Custom Date Range */}
-        {period === 'custom' && (
-          <div className="flex flex-wrap items-center gap-3 p-3 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-200 dark:border-slate-700/80 text-xs">
-            <span className="text-slate-500 dark:text-slate-400 font-medium">Rentang Tanggal:</span>
-            <input
-              type="date"
-              value={customStartDate}
-              onChange={(e) => setCustomStartDate(e.target.value)}
-              className="bg-slate-50 dark:bg-[#0B1120] border border-slate-300 dark:border-slate-700 rounded-lg px-3 h-9 text-xs font-mono text-slate-900 dark:text-slate-100"
-            />
-            <span className="text-slate-400">s/d</span>
-            <input
-              type="date"
-              value={customEndDate}
-              onChange={(e) => setCustomEndDate(e.target.value)}
-              className="bg-slate-50 dark:bg-[#0B1120] border border-slate-300 dark:border-slate-700 rounded-lg px-3 h-9 text-xs font-mono text-slate-900 dark:text-slate-100"
-            />
-          </div>
-        )}
-
-        {/* Row 3: Class Filter, Severity (Late Mode), and Search Bar */}
+        {/* Row 2: Class Filter, Severity (Late Mode), and Search Bar */}
         <div
           className={`grid grid-cols-1 ${
             mode === 'late' ? 'sm:grid-cols-4' : 'sm:grid-cols-2'

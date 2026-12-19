@@ -20,6 +20,7 @@ import { BaseModal } from '../ui/BaseModal';
 import { StatusBadge } from '../ui/StatusBadge';
 import { useActionLock } from '../../hooks/useActionLock';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { PageHeader } from '../ui/PageHeader';
 import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';
 
@@ -313,54 +314,40 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
 
   return (
     <div className="space-y-5 animate-view-fade">
-      {/* Page Header & Quick Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200/60 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            <GraduationCap className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                Kelola Master Data Kelas
-              </h2>
-              <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 text-xs font-mono font-semibold">
-                {classes.length} KELAS
-              </span>
-            </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Tambah kelas baru (satuan / massal), ubah nama kelas, dan kelola rombongan belajar sekolah.
-            </p>
-          </div>
-        </div>
+      {/* Standardized Page Header (Tanpa pill "{classes.length} KELAS") */}
+      <PageHeader
+        icon={<GraduationCap />}
+        accent="blue"
+        title="Kelola Master Data Kelas"
+        description={`${classes.length} rombel aktif — tambah kelas satuan atau massal, ubah nama, dan kelola rombongan belajar.`}
+        actions={
+          <div className={`${selectedClassNames.length > 0 ? 'grid grid-cols-2 sm:flex' : 'flex'} items-center gap-2 w-full sm:w-auto`}>
+            {selectedClassNames.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsBulkDeleteClassModalOpen(true)}
+                className="h-9 px-3.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span>Hapus ({selectedClassNames.length})</span>
+              </button>
+            )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {selectedClassNames.length > 0 && (
             <button
               type="button"
-              onClick={() => setIsBulkDeleteClassModalOpen(true)}
-              className="h-10 px-3.5 bg-rose-600 hover:bg-rose-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors cursor-pointer flex items-center gap-2"
+              onClick={() => {
+                setAddClassMode('single');
+                setIsAddClassModalOpen(true);
+              }}
+              className="w-full sm:w-auto h-9 px-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+              title="Tambah 1 Kelas atau Massal"
             >
-              <Trash2 className="w-4 h-4" />
-              <span>Hapus ({selectedClassNames.length}) Kelas Terpilih</span>
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Tambah Kelas</span>
             </button>
-          )}
-
-
-          <button
-            type="button"
-            onClick={() => {
-              setAddClassMode('single');
-              setIsAddClassModalOpen(true);
-            }}
-            className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors cursor-pointer flex items-center gap-2"
-            title="Tambah 1 Kelas atau Massal"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Kelas</span>
-          </button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       {/* Class Summary Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

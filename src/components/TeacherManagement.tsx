@@ -15,6 +15,7 @@ import { processAndCompressImage } from '../lib/imageUtils';
 import { TablePagination } from './TablePagination';
 import { UserAvatar } from './UserAvatar';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
+import { PageHeader } from './ui/PageHeader';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useActionLock } from '../hooks/useActionLock';
@@ -397,53 +398,48 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   return (
     <div className="space-y-5 animate-view-fade text-left">
 
-      {/* Page Header (Unboxed directly on canvas) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            <UserCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Data Guru & Tenaga Kependidikan
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Total <strong className="text-slate-900 dark:text-white font-mono tabular-nums">{teachers.length}</strong> guru terdaftar · <strong className="text-slate-900 dark:text-white font-mono tabular-nums">{filteredAndSortedTeachers.length}</strong> guru ditampilkan sesuai filter
-            </p>
-          </div>
-        </div>
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<UserCheck />}
+        accent="blue"
+        title="Data Guru & Tenaga Kependidikan"
+        description={
+          <>
+            Total <strong className="text-slate-900 dark:text-white font-mono tabular-nums">{teachers.length}</strong> guru terdaftar · <strong className="text-slate-900 dark:text-white font-mono tabular-nums">{filteredAndSortedTeachers.length}</strong> ditampilkan sesuai filter.
+          </>
+        }
+        actions={
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+            {selectedTeacherIds.length > 0 && hasPermission(activeUser, 'manage_teachers') && (
+              <button
+                onClick={handleBulkDelete}
+                className="col-span-2 sm:col-span-1 h-9 px-3.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span>Hapus ({selectedTeacherIds.length})</span>
+              </button>
+            )}
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {selectedTeacherIds.length > 0 && hasPermission(activeUser, 'manage_teachers') && (
             <button
-              onClick={handleBulkDelete}
-              className="h-10 px-4 bg-rose-600 hover:bg-rose-700 text-white font-medium text-sm rounded-lg shadow-sm transition-all cursor-pointer flex items-center gap-2"
+              onClick={openAddTeacherModal}
+              className="h-9 px-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <Trash2 className="w-4 h-4" />
-              <span>Hapus ({selectedTeacherIds.length}) Terpilih</span>
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Tambah Guru</span>
             </button>
-          )}
 
-          <button
-            onClick={openAddTeacherModal}
-            className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm transition-all cursor-pointer flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Guru</span>
-          </button>
-
-          {/* Dropdown Menu: Berkas & Ekspor */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsExportMenuOpen(prev => !prev)}
-              className="h-10 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium transition-colors shadow-sm cursor-pointer flex items-center gap-2"
-              title="Unduh template import atau ekspor data guru"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Berkas & Ekspor</span>
-              <ChevronDown className="w-4 h-4 text-slate-400" />
-            </button>
+            {/* Dropdown Menu: Berkas & Ekspor */}
+            <div className="relative w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setIsExportMenuOpen(prev => !prev)}
+                className="w-full sm:w-auto h-9 px-3.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+                title="Unduh template import atau ekspor data guru"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>Berkas &amp; Ekspor</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              </button>
 
             {isExportMenuOpen && (
               <>
@@ -520,23 +516,24 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
 
           <button
             onClick={() => setIsBulkImportOpen(true)}
-            className="h-10 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium transition-colors shadow-sm cursor-pointer flex items-center gap-2"
+            className="h-9 px-3.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
             title="Import Massal Guru dari Excel (.xlsx) atau CSV"
           >
-            <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>Import Excel/CSV</span>
           </button>
 
           <button
             onClick={() => setIsMifareScannerOpen(true)}
-            className="h-10 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium transition-colors shadow-sm cursor-pointer flex items-center gap-2"
+            className="h-9 px-3.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
             title="Scan & Deteksi Kartu MIFARE Guru / Siswa"
           >
-            <Scan className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <Scan className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
             <span>Mode MIFARE</span>
           </button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       {/* Filter & Search Bar */}
       <div className="ui-card p-4 space-y-3">

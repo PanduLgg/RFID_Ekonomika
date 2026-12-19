@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { TablePagination } from './TablePagination';
 import { SortableTh, toggleSortState } from './ui/SortableTh';
+import { PageHeader } from './ui/PageHeader';
 
 interface TeacherReportsProps {
   schedule: SchoolSchedule;
@@ -58,8 +59,8 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
   const [reportViewFormat, setReportViewFormat] = useState<'daily_logs' | 'periodic_summary'>('daily_logs');
   const [isExportOpen, setIsExportOpen] = useState(false);
 
-  // Period Selector Mode
-  const [reportPeriodMode, setReportPeriodMode] = useState<'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
+  // Period Selector Mode (tanpa rentang kustom untuk menjaga kuota Firestore reads)
+  const [reportPeriodMode, setReportPeriodMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
 
   // Daily Mode: Single Day
   const [reportDailyDate, setReportDailyDate] = useState<string>(
@@ -74,14 +75,6 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
   // Monthly Mode: Month & Year
   const [reportMonth, setReportMonth] = useState<number>(new Date().getMonth() + 1);
   const [reportYear, setReportYear] = useState<number>(new Date().getFullYear());
-
-  // Custom Range Mode
-  const [reportCustomStartDate, setReportCustomStartDate] = useState<string>(
-    formatLocalYYYYMMDD(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))
-  );
-  const [reportCustomEndDate, setReportCustomEndDate] = useState<string>(
-    formatLocalYYYYMMDD()
-  );
 
   // Filters
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -111,7 +104,7 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
   // Auto-reset page when period or filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [reportPeriodMode, reportDailyDate, reportWeeklyRefDate, reportMonth, reportYear, reportCustomStartDate, reportCustomEndDate, searchTerm, gateFilter, statusFilter, logSort, summarySort, reportViewFormat]);
+  }, [reportPeriodMode, reportDailyDate, reportWeeklyRefDate, reportMonth, reportYear, searchTerm, gateFilter, statusFilter, logSort, summarySort, reportViewFormat]);
 
   // Calculate effective date bounds and labels
   const { effectiveStartDate, effectiveEndDate, periodTitleLabel, periodFilePrefix } = useMemo(() => {
@@ -144,29 +137,18 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
       };
     }
 
-    if (reportPeriodMode === 'monthly') {
-      const startStr = `${reportYear}-${String(reportMonth).padStart(2, '0')}-01`;
-      const lastDay = new Date(reportYear, reportMonth, 0).getDate();
-      const endStr = `${reportYear}-${String(reportMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    // Monthly (default fallback)
+    const startStr = `${reportYear}-${String(reportMonth).padStart(2, '0')}-01`;
+    const lastDay = new Date(reportYear, reportMonth, 0).getDate();
+    const endStr = `${reportYear}-${String(reportMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
-      return {
-        effectiveStartDate: startStr,
-        effectiveEndDate: endStr,
-        periodTitleLabel: `Bulanan (${MONTH_NAMES[reportMonth - 1]} ${reportYear})`,
-        periodFilePrefix: `Bulanan_Guru_${reportYear}_${String(reportMonth).padStart(2, '0')}`
-      };
-    }
-
-    // Custom
-    const startStr = reportCustomStartDate || formatLocalYYYYMMDD();
-    const endStr = reportCustomEndDate || formatLocalYYYYMMDD();
     return {
       effectiveStartDate: startStr,
       effectiveEndDate: endStr,
-      periodTitleLabel: `Periode (${formatToDDMMYYYY(startStr)} s/d ${formatToDDMMYYYY(endStr)})`,
-      periodFilePrefix: `Periode_Guru_${formatToDDMMYYYY(startStr)}_sd_${formatToDDMMYYYY(endStr)}`
+      periodTitleLabel: `Bulanan (${MONTH_NAMES[reportMonth - 1]} ${reportYear})`,
+      periodFilePrefix: `Bulanan_Guru_${reportYear}_${String(reportMonth).padStart(2, '0')}`
     };
-  }, [reportPeriodMode, reportDailyDate, reportWeeklyRefDate, reportMonth, reportYear, reportCustomStartDate, reportCustomEndDate]);
+  }, [reportPeriodMode, reportDailyDate, reportWeeklyRefDate, reportMonth, reportYear]);
 
   // Ambil data absensi historis dari Firestore jika di luar jendela 7 hari terakhir
   useEffect(() => {
@@ -376,275 +358,230 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
 
   return (
     <div className="space-y-5 w-full max-w-full overflow-x-hidden text-left">
-      {/* Top Header (Unboxed on canvas) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
-            <FileSpreadsheet className="w-5 h-5" />
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<FileSpreadsheet />}
+        accent="emerald"
+        title="Rekap Presensi Guru & Pegawai"
+        description="Rincian jam tap masuk/pulang, persentase kehadiran, dan tingkat ketepatan waktu."
+        actions={
+          <div className="relative w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setIsExportOpen(prev => !prev)}
+              className="w-full sm:w-auto h-9 px-3.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
+              title={`Ekspor atau cetak rekap absensi guru ${periodTitleLabel}`}
+            >
+              <FileSpreadsheet className="w-4 h-4 shrink-0" />
+              <span>Ekspor &amp; Cetak</span>
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            </button>
+
+            {isExportOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-20"
+                  onClick={() => setIsExportOpen(false)}
+                />
+                <div className="absolute right-0 mt-1.5 w-60 bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExportOpen(false);
+                      handleExportExcel();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <div>
+                      <div className="font-semibold text-slate-900 dark:text-white">Download Excel (.xlsx)</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Format resmi {periodTitleLabel}</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExportOpen(false);
+                      handleExportCSV();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <div>
+                      <div className="font-semibold text-slate-900 dark:text-white">Download CSV</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Pemisah titik-koma spreadsheet</div>
+                    </div>
+                  </button>
+
+                  <div className="h-px bg-slate-200 dark:bg-slate-800 my-1" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExportOpen(false);
+                      handlePrint();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4 text-amber-500 shrink-0" />
+                    <div>
+                      <div className="font-semibold text-slate-900 dark:text-white">Cetak / Simpan PDF</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Tampilan cetak siap print</div>
+                    </div>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Rekap & Laporan Presensi Guru & Pegawai
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Laporan presensi lengkap dengan rincian jam tap masuk, jam tap pulang, persentase kehadiran, dan tingkat ketepatan waktu.
-            </p>
-          </div>
-        </div>
+        }
+      />
 
-        {/* Unified Ekspor & Cetak Dropdown */}
-        <div className="relative shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsExportOpen(prev => !prev)}
-            className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
-            title={`Ekspor atau cetak rekap absensi guru ${periodTitleLabel}`}
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Ekspor & Cetak</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-
-          {isExportOpen && (
-            <>
-              <div 
-                className="fixed inset-0 z-20" 
-                onClick={() => setIsExportOpen(false)} 
-              />
-              <div className="absolute right-0 mt-1.5 w-60 bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-xl shadow-2xl p-1.5 z-30 space-y-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsExportOpen(false);
-                    handleExportExcel();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <div>
-                    <div className="font-semibold text-slate-900 dark:text-white">Download Excel (.xlsx)</div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">Format resmi {periodTitleLabel}</div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsExportOpen(false);
-                    handleExportCSV();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
-                >
-                  <Download className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                  <div>
-                    <div className="font-semibold text-slate-900 dark:text-white">Download CSV</div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">Pemisah titik-koma spreadsheet</div>
-                  </div>
-                </button>
-
-                <div className="h-px bg-slate-200 dark:bg-slate-800 my-1" />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsExportOpen(false);
-                    handlePrint();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
-                >
-                  <Printer className="w-4 h-4 text-amber-500 shrink-0" />
-                  <div>
-                    <div className="font-semibold text-slate-900 dark:text-white">Cetak / Simpan PDF</div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">Tampilan cetak siap print</div>
-                  </div>
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Period Selector & Format Switcher */}
-      <div className="ui-card p-5 space-y-4">
-        {/* Toggle View Format: Rekap Log Harian vs Rekapitulasi Periode */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Format Laporan:</span>
-            <div className="inline-flex rounded-lg p-1 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60">
-              <button
-                type="button"
-                onClick={() => setReportViewFormat('daily_logs')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                  reportViewFormat === 'daily_logs'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Rekap Log Harian (Per Tap)
-              </button>
-              <button
-                type="button"
-                onClick={() => setReportViewFormat('periodic_summary')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                  reportViewFormat === 'periodic_summary'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Rekapitulasi Periode Guru
-              </button>
-            </div>
+      {/* Unified Symmetrical Filter Hub */}
+      <div className="ui-card p-3.5 sm:p-4 space-y-3">
+        {/* Row 1: Format Switcher + Active Period Label */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 w-full sm:w-auto rounded-lg p-1 bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setReportViewFormat('daily_logs')}
+              className={`h-7 px-3 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
+                reportViewFormat === 'daily_logs'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Log Harian
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportViewFormat('periodic_summary')}
+              className={`h-7 px-3 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
+                reportViewFormat === 'periodic_summary'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Rekap Periode
+            </button>
           </div>
 
-          <div className="text-xs text-slate-600 dark:text-slate-400">
-            Periode: <strong className="text-slate-900 dark:text-white font-mono">{periodTitleLabel}</strong>
+          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between sm:justify-end gap-1.5">
+            <span>Periode:</span>
+            <strong className="text-slate-900 dark:text-white font-mono">{periodTitleLabel}</strong>
           </div>
         </div>
 
-        {/* Period Mode Selector */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setReportPeriodMode('daily')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
-              reportPeriodMode === 'daily'
-                ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700'
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Harian</span>
-          </button>
+        {/* Row 2: 3-Col Symmetrical Period Selector + Date Picker */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 w-full sm:w-auto rounded-lg p-1 bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setReportPeriodMode('daily')}
+              className={`h-7 px-2.5 sm:px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                reportPeriodMode === 'daily'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+              <span>Harian</span>
+            </button>
 
-          <button
-            onClick={() => setReportPeriodMode('weekly')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
-              reportPeriodMode === 'weekly'
-                ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700'
-            }`}
-          >
-            <CalendarDays className="w-3.5 h-3.5" />
-            <span>Mingguan</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setReportPeriodMode('weekly')}
+              className={`h-7 px-2.5 sm:px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                reportPeriodMode === 'weekly'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+              <span>Mingguan</span>
+            </button>
 
-          <button
-            onClick={() => setReportPeriodMode('monthly')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
-              reportPeriodMode === 'monthly'
-                ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700'
-            }`}
-          >
-            <CalendarRange className="w-3.5 h-3.5" />
-            <span>Bulanan</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setReportPeriodMode('monthly')}
+              className={`h-7 px-2.5 sm:px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                reportPeriodMode === 'monthly'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <CalendarRange className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+              <span>Bulanan</span>
+            </button>
+          </div>
 
-          <button
-            onClick={() => setReportPeriodMode('custom')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
-              reportPeriodMode === 'custom'
-                ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700'
-            }`}
-          >
-            <Filter className="w-3.5 h-3.5" />
-            <span>Kustom Periode</span>
-          </button>
-        </div>
-
-        {/* Date Inputs based on mode */}
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          {reportPeriodMode === 'daily' && (
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-slate-600 dark:text-slate-300 font-medium">Pilih Tanggal:</label>
+          <div className="w-full sm:w-auto">
+            {reportPeriodMode === 'daily' && (
               <input
                 type="date"
                 value={reportDailyDate}
                 onChange={(e) => setReportDailyDate(e.target.value)}
-                className="ui-input h-9 text-xs px-2.5 font-mono"
+                aria-label="Pilih Tanggal"
+                className="ui-input w-full sm:w-44 h-9 text-xs px-3 font-mono"
               />
-            </div>
-          )}
+            )}
 
-          {reportPeriodMode === 'weekly' && (
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-slate-600 dark:text-slate-300 font-medium">Pilih Hari dalam Minggu:</label>
+            {reportPeriodMode === 'weekly' && (
               <input
                 type="date"
                 value={reportWeeklyRefDate}
                 onChange={(e) => setReportWeeklyRefDate(e.target.value)}
-                className="ui-input h-9 text-xs px-2.5 font-mono"
+                aria-label="Pilih Hari dalam Minggu"
+                className="ui-input w-full sm:w-44 h-9 text-xs px-3 font-mono"
               />
-            </div>
-          )}
+            )}
 
-          {reportPeriodMode === 'monthly' && (
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-slate-600 dark:text-slate-300 font-medium">Bulan & Tahun:</label>
-              <select
-                value={reportMonth}
-                onChange={(e) => setReportMonth(Number(e.target.value))}
-                className="ui-input h-9 text-xs px-2.5"
-              >
-                {MONTH_NAMES.map((m, idx) => (
-                  <option key={m} value={idx + 1}>{m}</option>
-                ))}
-              </select>
-              <input
-                type="number"
-                min="2020"
-                max="2035"
-                value={reportYear}
-                onChange={(e) => setReportYear(Number(e.target.value))}
-                className="ui-input h-9 w-24 text-xs px-2.5 font-mono"
-              />
-            </div>
-          )}
-
-          {reportPeriodMode === 'custom' && (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5">
-                <label className="text-xs text-slate-600 dark:text-slate-300 font-medium">Dari:</label>
+            {reportPeriodMode === 'monthly' && (
+              <div className="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto">
+                <select
+                  value={reportMonth}
+                  onChange={(e) => setReportMonth(Number(e.target.value))}
+                  aria-label="Pilih Bulan"
+                  className="ui-input col-span-2 sm:w-36 h-9 text-xs px-2.5"
+                >
+                  {MONTH_NAMES.map((m, idx) => (
+                    <option key={m} value={idx + 1}>{m}</option>
+                  ))}
+                </select>
                 <input
-                  type="date"
-                  value={reportCustomStartDate}
-                  onChange={(e) => setReportCustomStartDate(e.target.value)}
-                  className="ui-input h-9 text-xs px-2.5 font-mono"
+                  type="number"
+                  min="2020"
+                  max="2035"
+                  value={reportYear}
+                  onChange={(e) => setReportYear(Number(e.target.value))}
+                  aria-label="Pilih Tahun"
+                  className="ui-input col-span-1 sm:w-24 h-9 text-xs px-2.5 font-mono"
                 />
               </div>
-              <div className="flex items-center gap-1.5">
-                <label className="text-xs text-slate-600 dark:text-slate-300 font-medium">Sampai:</label>
-                <input
-                  type="date"
-                  value={reportCustomEndDate}
-                  onChange={(e) => setReportCustomEndDate(e.target.value)}
-                  className="ui-input h-9 text-xs px-2.5 font-mono"
-                />
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        {/* Filter controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        {/* Row 3: Full-Width Symmetrical Search & Status Filter */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <div className="relative sm:col-span-8">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Cari Nama Guru, NIP, Jabatan..."
-              className="ui-input w-full pl-10 pr-3 h-10 text-xs"
+              placeholder="Cari nama guru, NIP, atau jabatan..."
+              className="ui-input w-full pl-9 pr-3 h-9 text-xs"
             />
           </div>
 
-          <div>
+          <div className="sm:col-span-4">
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="ui-input w-full h-10 text-xs px-3 cursor-pointer"
+              className="ui-input w-full h-9 text-xs px-3 cursor-pointer"
             >
-              <option value="ALL">Status Kedisiplinan: Semua</option>
+              <option value="ALL">Status: Semua</option>
               <option value="TEPAT_WAKTU">Hadir Tepat Waktu</option>
               <option value="TERLAMBAT">Hadir Terlambat</option>
               <option value="PULANG">Sudah Tap Pulang</option>

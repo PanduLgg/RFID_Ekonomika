@@ -146,17 +146,19 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               </span>
             </button>
 
-            {/* Layar Kiosk Button */}
+            {/* Layar Kiosk Button (Responsive: Compact on mobile, full on md+) */}
             {canAccessKiosk && (
               <button
                 type="button"
                 onClick={onOpenKioskMode}
-                className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-                title="Buka Layar Kiosk RFID Tap"
+                className="inline-flex items-center gap-1.5 h-9 px-2.5 md:px-3 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shrink-0"
+                title="Buka Layar Kiosk"
+                aria-label="Buka Layar Kiosk"
               >
-                <Monitor className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Layar Kiosk</span>
-                <ArrowUpRight className="w-3 h-3 text-slate-400" />
+                <Monitor className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="md:hidden">Kiosk</span>
+                <span className="hidden md:inline">Layar Kiosk</span>
+                <ArrowUpRight className="hidden md:inline w-3 h-3 text-slate-400" />
               </button>
             )}
 

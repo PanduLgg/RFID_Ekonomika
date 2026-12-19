@@ -18,6 +18,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { PageHeader } from '../ui/PageHeader';
 import { Student, Teacher, SchoolSchedule, Role } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import { rebuildAllParentStatusIndex } from '../../services/parentStatusService';
@@ -336,73 +337,67 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
 
   return (
     <div className="space-y-5 animate-view-fade w-full max-w-full min-w-0">
-      {/* Page Header & Actions */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 w-full max-w-full min-w-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200/60 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            <Users className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
-              Kelola Data Siswa & RFID
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 truncate sm:whitespace-normal">
-              Total <strong className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">{students.length}</strong> siswa terdaftar. Menampilkan <strong className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">{filteredAndSortedStudents.length}</strong> siswa sesuai filter.
-            </p>
-          </div>
-        </div>
+      {/* Standardized Page Header & Actions */}
+      <PageHeader
+        icon={<Users />}
+        accent="blue"
+        title="Kelola Data Siswa & RFID"
+        description={
+          <>
+            Total <strong className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">{students.length}</strong> siswa terdaftar · Menampilkan <strong className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">{filteredAndSortedStudents.length}</strong> siswa sesuai filter.
+          </>
+        }
+        actions={
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+            {selectedStudentIds.length > 0 && hasPermission(currentUser, 'manage_students') && (
+              <button
+                type="button"
+                onClick={handleBulkDeleteSelected}
+                className="col-span-2 sm:col-span-1 w-full sm:w-auto h-9 px-3.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+                title="Hapus massal siswa yang dicentang"
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span>Hapus ({selectedStudentIds.length})</span>
+              </button>
+            )}
 
-        {/* Action Buttons Toolbar */}
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto">
-          {selectedStudentIds.length > 0 && hasPermission(currentUser, 'manage_students') && (
+            {/* 1. Siswa Baru */}
             <button
               type="button"
-              onClick={handleBulkDeleteSelected}
-              className="col-span-2 sm:col-span-1 w-full sm:w-auto h-10 px-3.5 bg-rose-600 hover:bg-rose-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
-              title="Hapus massal siswa yang dicentang"
+              onClick={openAddStudentModal}
+              className="w-full sm:w-auto h-9 px-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <Trash2 className="w-4 h-4 shrink-0" />
-              <span>Hapus ({selectedStudentIds.length})</span>
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Siswa Baru</span>
             </button>
-          )}
 
-          {/* 1. Siswa Baru */}
-          <button
-            type="button"
-            onClick={openAddStudentModal}
-            className="w-full sm:w-auto h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>Siswa Baru</span>
-          </button>
-
-          {/* 2. Impor Massal */}
-          <button
-            type="button"
-            onClick={() => setIsBulkImportOpen(true)}
-            className="w-full sm:w-auto h-10 px-3.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-medium text-sm rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm whitespace-nowrap"
-            title="Impor Massal Data Siswa & Kartu RFID dari CSV/Excel"
-          >
-            <Database className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-            <span>Impor Massal</span>
-          </button>
-
-          {/* 3. Berkas & Ekspor Dropdown */}
-          <div className="relative student-toolbar-dropdown w-full sm:w-auto min-w-0">
+            {/* 2. Impor Massal */}
             <button
               type="button"
-              onClick={() => setStudentActionDropdown(prev => prev === 'export' ? null : 'export')}
-              className={`w-full sm:w-auto h-10 px-3.5 rounded-lg text-sm font-medium border transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                studentActionDropdown === 'export'
-                  ? 'bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white border-slate-400 dark:border-slate-500'
-                  : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 shadow-sm'
-              }`}
-              title="Unduh template import atau ekspor data siswa"
+              onClick={() => setIsBulkImportOpen(true)}
+              className="w-full sm:w-auto h-9 px-3.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold text-xs rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap"
+              title="Impor Massal Data Siswa & Kartu RFID dari CSV/Excel"
             >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Berkas & Ekspor</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <Database className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+              <span>Impor Massal</span>
             </button>
+
+            {/* 3. Berkas & Ekspor Dropdown */}
+            <div className="relative student-toolbar-dropdown w-full sm:w-auto min-w-0">
+              <button
+                type="button"
+                onClick={() => setStudentActionDropdown(prev => prev === 'export' ? null : 'export')}
+                className={`w-full sm:w-auto h-9 px-3.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                  studentActionDropdown === 'export'
+                    ? 'bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white border-slate-400 dark:border-slate-500'
+                    : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 shadow-xs'
+                }`}
+                title="Unduh template import atau ekspor data siswa"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>Berkas &amp; Ekspor</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              </button>
 
             {studentActionDropdown === 'export' && (
               <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-56 max-w-[calc(100vw-2rem)] ui-card bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1.5 z-30 space-y-1 animate-in fade-in-50 zoom-in-95">
@@ -480,10 +475,10 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
             <button
               type="button"
               onClick={() => setStudentActionDropdown(prev => prev === 'mifare' ? null : 'mifare')}
-              className={`w-full sm:w-auto h-10 px-3.5 rounded-lg text-sm font-medium border transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+              className={`w-full sm:w-auto h-9 px-3.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
                 studentActionDropdown === 'mifare'
                   ? 'bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white border-slate-400 dark:border-slate-500'
-                  : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 shadow-sm'
+                  : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 shadow-xs'
               }`}
               title="Alat scan kartu dan panduan MIFARE"
             >
@@ -533,10 +528,10 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
             <button
               type="button"
               onClick={() => setStudentActionDropdown(prev => prev === 'more' ? null : 'more')}
-              className={`w-full sm:w-10 h-10 rounded-lg border transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`w-full sm:w-9 h-9 rounded-lg border transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
                 studentActionDropdown === 'more'
                   ? 'bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white border-slate-400 dark:border-slate-500'
-                  : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 shadow-sm'
+                  : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 shadow-xs'
               }`}
               title="Opsi data tambahan"
             >
@@ -585,8 +580,9 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
               </div>
             )}
           </div>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       {/* Filter & Sort Bar */}
       <div className="ui-card overflow-hidden bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-4 sm:p-5 space-y-4 shadow-sm dark:shadow-none w-full max-w-full min-w-0">

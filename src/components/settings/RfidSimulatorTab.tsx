@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PageHeader } from '../ui/PageHeader';
 import { Student, Teacher, SchoolSchedule, GateLocation } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import { BaseModal } from '../ui/BaseModal';
@@ -103,45 +104,38 @@ export const RfidSimulatorTab: React.FC<RfidSimulatorTabProps> = ({
 
   return (
     <div className="space-y-5 w-full">
-      {/* Header directly on canvas */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/60 dark:border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-            <Radio className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Simulator & Debugging RFID Kiosk
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Uji coba virtual tap kartu RFID, evaluasi respon modal, dan pengujian gerbang
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className={`flex items-center gap-2 border px-3 py-1.5 rounded-lg text-xs font-bold font-mono ${
-            opState.phase === 'locked'
-              ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-400'
-              : opState.phase === 'pre_entry'
-              ? 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-              : opState.phase === 'terlambat'
-              ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-400'
-              : opState.phase === 'pulang'
-              ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-400'
-              : 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-          }`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${opState.isKioskClosed ? 'bg-rose-500' : 'bg-emerald-500 animate-pulse'}`} />
-            <span>{opState.statusTitle}</span>
-          </div>
-
-          {schedule.manualGateOverride ? (
-            <div className="flex items-center gap-2 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/40 px-3 py-1.5 rounded-lg text-amber-800 dark:text-amber-300 text-xs font-bold font-mono">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              <span>OVERRIDE AKTIF</span>
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<Radio />}
+        accent="amber"
+        title="Simulator & Debugging RFID"
+        description="Uji coba virtual tap kartu RFID, evaluasi respon modal, dan pengujian gerbang."
+        actions={
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className={`flex-1 sm:flex-none flex items-center justify-center gap-2 border h-9 px-3 rounded-lg text-xs font-bold font-mono whitespace-nowrap ${
+              opState.phase === 'locked'
+                ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-400'
+                : opState.phase === 'pre_entry'
+                ? 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                : opState.phase === 'terlambat'
+                ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-400'
+                : opState.phase === 'pulang'
+                ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-400'
+                : 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+            }`}>
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${opState.isKioskClosed ? 'bg-rose-500' : 'bg-emerald-500 animate-pulse'}`} />
+              <span>{opState.statusTitle}</span>
             </div>
-          ) : null}
-        </div>
-      </div>
+
+            {schedule.manualGateOverride ? (
+              <div className="flex items-center justify-center gap-2 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/40 h-9 px-3 rounded-lg text-amber-800 dark:text-amber-300 text-xs font-bold font-mono whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                <span>OVERRIDE AKTIF</span>
+              </div>
+            ) : null}
+          </div>
+        }
+      />
 
       {/* 1. STATUS GERBANG (READ-ONLY — KONTROL TERPUSAT DI JADWAL & KUNCI KIOSK) */}
       <div className="ui-card bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/70 rounded-xl p-4 sm:p-5 shadow-sm dark:shadow-none">

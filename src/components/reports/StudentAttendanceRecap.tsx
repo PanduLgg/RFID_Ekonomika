@@ -34,6 +34,7 @@ import { TablePagination } from '../TablePagination';
 import { BaseModal } from '../ui/BaseModal';
 import { StatusBadge } from '../ui/StatusBadge';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { PageHeader } from '../ui/PageHeader';
 import { useToast } from '../../context/ToastContext';
 
 export interface PeriodicStudentSummary {
@@ -76,16 +77,12 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
   const [classes, setClasses] = useState<string[]>(() => AttendanceStorage.getClasses());
   const [records, setRecords] = useState<AttendanceRecord[]>(() => AttendanceStorage.getAttendanceRecords());
 
-  // Period state
-  const [periodMode, setPeriodMode] = useState<'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
+  // Period state (tanpa rentang kustom untuk proteksi Firestore reads)
+  const [periodMode, setPeriodMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [dailyDate, setDailyDate] = useState<string>(() => formatLocalYYYYMMDD());
   const [weeklyRefDate, setWeeklyRefDate] = useState<string>(() => formatLocalYYYYMMDD());
   const [month, setMonth] = useState<number>(() => new Date().getMonth() + 1);
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
-  const [customStartDate, setCustomStartDate] = useState<string>(
-    () => formatLocalYYYYMMDD(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))
-  );
-  const [customEndDate, setCustomEndDate] = useState<string>(() => formatLocalYYYYMMDD());
 
   // Filters & sorting
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -186,21 +183,18 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
       sunday.setDate(monday.getDate() + 6);
       sDate = formatLocalYYYYMMDD(monday);
       eDate = formatLocalYYYYMMDD(sunday);
-    } else if (periodMode === 'monthly') {
+    } else {
       const mStr = String(month).padStart(2, '0');
       const lastDay = new Date(year, month, 0).getDate();
       sDate = `${year}-${mStr}-01`;
       eDate = `${year}-${mStr}-${String(lastDay).padStart(2, '0')}`;
-    } else if (periodMode === 'custom') {
-      sDate = customStartDate <= customEndDate ? customStartDate : customEndDate;
-      eDate = customStartDate <= customEndDate ? customEndDate : customStartDate;
     }
     if (sDate && eDate) {
       AttendanceStorage.fetchAttendanceByDateRange(sDate, eDate).then(fetched => {
         setRecords(fetched);
       }).catch(() => {});
     }
-  }, [periodMode, dailyDate, weeklyRefDate, month, year, customStartDate, customEndDate]);
+  }, [periodMode, dailyDate, weeklyRefDate, month, year]);
 
   // Reset page when filters change
   useEffect(() => {
@@ -211,8 +205,6 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
     weeklyRefDate,
     month,
     year,
-    customStartDate,
-    customEndDate,
     searchTerm,
     classFilter,
     gateFilter,
@@ -278,36 +270,24 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
       };
     }
 
-    if (periodMode === 'monthly') {
-      const curYear = year || new Date().getFullYear();
-      const curMonth = month || (new Date().getMonth() + 1);
+    // Monthly (default fallback)
+    const curYear = year || new Date().getFullYear();
+    const curMonth = month || (new Date().getMonth() + 1);
 
-      const monthStr = curMonth < 10 ? `0${curMonth}` : `${curMonth}`;
-      const startStr = `${curYear}-${monthStr}-01`;
+    const monthStr = curMonth < 10 ? `0${curMonth}` : `${curMonth}`;
+    const startStr = `${curYear}-${monthStr}-01`;
 
-      const lastDay = new Date(curYear, curMonth, 0).getDate();
-      const endStr = `${curYear}-${monthStr}-${lastDay < 10 ? `0${lastDay}` : lastDay}`;
-      const monthName = MONTH_NAMES[curMonth - 1];
-
-      return {
-        effectiveStartDate: startStr,
-        effectiveEndDate: endStr,
-        periodTitleLabel: `Laporan Bulanan (${monthName} ${curYear})`,
-        periodFilePrefix: `Rekap_Absensi_Bulanan_${monthName}_${curYear}`
-      };
-    }
-
-    // Custom
-    const startStr = customStartDate || formatLocalYYYYMMDD();
-    const endStr = customEndDate || formatLocalYYYYMMDD();
+    const lastDay = new Date(curYear, curMonth, 0).getDate();
+    const endStr = `${curYear}-${monthStr}-${lastDay < 10 ? `0${lastDay}` : lastDay}`;
+    const monthName = MONTH_NAMES[curMonth - 1];
 
     return {
       effectiveStartDate: startStr,
       effectiveEndDate: endStr,
-      periodTitleLabel: `Laporan Periode (${startStr} s/d ${endStr})`,
-      periodFilePrefix: `Rekap_Absensi_Periode_${startStr}_sd_${endStr}`
+      periodTitleLabel: `Laporan Bulanan (${monthName} ${curYear})`,
+      periodFilePrefix: `Rekap_Absensi_Bulanan_${monthName}_${curYear}`
     };
-  }, [periodMode, dailyDate, weeklyRefDate, month, year, customStartDate, customEndDate]);
+  }, [periodMode, dailyDate, weeklyRefDate, month, year]);
 
   // Paired and Filtered Student Reports
   const filteredAndSortedReports: PairedDailyAttendance[] = useMemo(() => {
@@ -646,162 +626,141 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
 
   return (
     <div className="space-y-5 animate-view-fade w-full max-w-full min-w-0">
-      {/* Header & Export Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200/60 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            <FileSpreadsheet className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Rekap & Download Laporan Presensi
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Pilih periode pelaporan (Harian, Mingguan, Bulanan, atau Rentang Kustom) dan filter data untuk diunduh.
-            </p>
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-          {onManualCheckin && (
-            <button
-              type="button"
-              onClick={onManualCheckin}
-              className="lg:hidden flex-1 sm:flex-none h-10 px-3 sm:px-4 justify-center whitespace-nowrap text-xs sm:text-sm rounded-lg font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Presensi Manual</span>
-            </button>
-          )}
-
-          {/* Download & Print Dropdown Menu */}
-          <div className="relative w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setIsExportDropdownOpen(prev => !prev)}
-              className="w-full sm:w-auto h-10 px-3 sm:px-4 justify-center whitespace-nowrap text-xs sm:text-sm rounded-lg font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
-              title={`Ekspor atau cetak rekap absensi ${periodTitleLabel}`}
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Ekspor & Cetak</span>
-              <ChevronDown className="w-3.5 h-3.5 text-emerald-100" />
-            </button>
-
-            {isExportDropdownOpen && (
-              <>
-                <div 
-                  className="fixed inset-0 z-20" 
-                  onClick={() => setIsExportDropdownOpen(false)} 
-                />
-                <div className="absolute right-0 mt-1.5 w-60 ui-card bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1.5 z-30 space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsExportDropdownOpen(false);
-                      handleExportExcel();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors text-left cursor-pointer"
-                  >
-                    <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <div>
-                      <div className="font-semibold">Download Excel (.xlsx)</div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Format resmi {periodTitleLabel}</div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsExportDropdownOpen(false);
-                      handleExportCSV();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors text-left cursor-pointer"
-                  >
-                    <Download className="w-4 h-4 text-sky-500 shrink-0" />
-                    <div>
-                      <div className="font-semibold">Download CSV</div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Pemisah koma spreadsheet</div>
-                    </div>
-                  </button>
-
-                  <div className="h-px bg-slate-100 dark:bg-slate-800 my-1" />
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsExportDropdownOpen(false);
-                      handlePrintReport();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors text-left cursor-pointer"
-                  >
-                    <Printer className="w-4 h-4 text-amber-500 shrink-0" />
-                    <div>
-                      <div className="font-semibold">Cetak / Simpan PDF</div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Tampilan cetak siap print</div>
-                    </div>
-                  </button>
-                </div>
-              </>
+      {/* Standardized Page Header */}
+      <PageHeader
+        icon={<FileSpreadsheet />}
+        accent="blue"
+        title="Rekap & Laporan Presensi Siswa"
+        description="Pilih periode pelaporan (Harian, Mingguan, atau Bulanan) dan filter data untuk diunduh."
+        actions={
+          <div className={`${onManualCheckin ? 'grid grid-cols-2 lg:flex' : 'flex'} items-center gap-2 w-full sm:w-auto`}>
+            {onManualCheckin && (
+              <button
+                type="button"
+                onClick={onManualCheckin}
+                className="lg:hidden h-9 px-3 justify-center whitespace-nowrap text-xs rounded-lg font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>Presensi Manual</span>
+              </button>
             )}
+
+            {/* Download & Print Dropdown Menu */}
+            <div className="relative w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setIsExportDropdownOpen(prev => !prev)}
+                className="w-full sm:w-auto h-9 px-3.5 justify-center whitespace-nowrap text-xs rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                title={`Ekspor atau cetak rekap absensi ${periodTitleLabel}`}
+              >
+                <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                <span>Ekspor &amp; Cetak</span>
+                <ChevronDown className="w-3.5 h-3.5 text-emerald-100 shrink-0" />
+              </button>
+
+              {isExportDropdownOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-20"
+                    onClick={() => setIsExportDropdownOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-1.5 w-60 ui-card bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1.5 z-30 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsExportDropdownOpen(false);
+                        handleExportExcel();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors text-left cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Download Excel (.xlsx)</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">Format resmi {periodTitleLabel}</div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsExportDropdownOpen(false);
+                        handleExportCSV();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors text-left cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-sky-500 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Download CSV</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">Pemisah koma spreadsheet</div>
+                      </div>
+                    </button>
+
+                    <div className="h-px bg-slate-100 dark:bg-slate-800 my-1" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsExportDropdownOpen(false);
+                        handlePrintReport();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors text-left cursor-pointer"
+                    >
+                      <Printer className="w-4 h-4 text-amber-500 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Cetak / Simpan PDF</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">Tampilan cetak siap print</div>
+                      </div>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* UNIFIED CONTROL HUB: PERIODE, TANGGAL & FILTER DATA ABSENSI */}
-      <div className="ui-card p-4 sm:p-5 space-y-4 w-full max-w-full min-w-0 overflow-hidden">
-        {/* ROW 1: MODE PERIODE & PEMILIH TANGGAL */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 w-full min-w-0">
+      <div className="ui-card p-3.5 sm:p-4 space-y-3.5 w-full max-w-full min-w-0 overflow-hidden">
+        {/* ROW 1: 3-COL SYMMETRICAL MODE PERIODE & PEMILIH TANGGAL */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 w-full min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full min-w-0">
-            {/* Segmented Mode Buttons */}
-            <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 w-full sm:w-auto bg-slate-100 dark:bg-slate-800/90 p-1 rounded-lg border border-slate-200/80 dark:border-slate-700/80">
+            {/* Segmented Mode Buttons (Harian | Mingguan | Bulanan) */}
+            <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 w-full sm:w-auto bg-slate-100 dark:bg-slate-900/80 p-1 rounded-lg border border-slate-200/80 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setPeriodMode('daily')}
-                className={`flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                className={`h-7 flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 sm:px-3 rounded-md text-xs transition-colors cursor-pointer ${
                   periodMode === 'daily'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
+                    ? 'bg-blue-600 text-white shadow-xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
                 }`}
               >
-                <CalendarDays className="w-3.5 h-3.5" />
+                <CalendarDays className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
                 <span>Harian</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPeriodMode('weekly')}
-                className={`flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                className={`h-7 flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 sm:px-3 rounded-md text-xs transition-colors cursor-pointer ${
                   periodMode === 'weekly'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
+                    ? 'bg-blue-600 text-white shadow-xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
                 }`}
               >
-                <CalendarRange className="w-3.5 h-3.5" />
+                <CalendarRange className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
                 <span>Mingguan</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPeriodMode('monthly')}
-                className={`flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                className={`h-7 flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 sm:px-3 rounded-md text-xs transition-colors cursor-pointer ${
                   periodMode === 'monthly'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
+                    ? 'bg-blue-600 text-white shadow-xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
                 }`}
               >
-                <Calendar className="w-3.5 h-3.5" />
+                <Calendar className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
                 <span>Bulanan</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriodMode('custom')}
-                className={`flex items-center justify-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-md text-xs transition-colors cursor-pointer ${
-                  periodMode === 'custom'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
-                }`}
-              >
-                <Sliders className="w-3.5 h-3.5" />
-                <span>Rentang Kustom</span>
               </button>
             </div>
 
@@ -812,7 +771,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
                   type="date"
                   value={dailyDate}
                   onChange={(e) => setDailyDate(e.target.value)}
-                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium font-mono tabular-nums cursor-pointer"
+                  className="ui-input h-9 w-full sm:w-44 px-3 min-w-0 text-xs font-medium font-mono tabular-nums cursor-pointer"
                 />
               </div>
             )}
@@ -823,17 +782,17 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
                   type="date"
                   value={weeklyRefDate}
                   onChange={(e) => setWeeklyRefDate(e.target.value)}
-                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium font-mono tabular-nums cursor-pointer"
+                  className="ui-input h-9 w-full sm:w-44 px-3 min-w-0 text-xs font-medium font-mono tabular-nums cursor-pointer"
                 />
               </div>
             )}
 
             {periodMode === 'monthly' && (
-              <div className="grid grid-cols-2 sm:flex items-center gap-1.5 w-full sm:w-auto">
+              <div className="grid grid-cols-3 sm:flex items-center gap-1.5 w-full sm:w-auto">
                 <select
                   value={month}
                   onChange={(e) => setMonth(Number(e.target.value))}
-                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium cursor-pointer"
+                  className="ui-input h-9 col-span-2 sm:w-36 px-3 min-w-0 text-xs font-medium cursor-pointer"
                 >
                   {MONTH_NAMES.map((m, idx) => (
                     <option key={m} value={idx + 1}>{m}</option>
@@ -842,30 +801,12 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
                 <select
                   value={year}
                   onChange={(e) => setYear(Number(e.target.value))}
-                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium cursor-pointer font-mono tabular-nums"
+                  className="ui-input h-9 col-span-1 sm:w-24 px-3 min-w-0 text-xs font-medium cursor-pointer font-mono tabular-nums"
                 >
                   {[2025, 2026, 2027, 2028].map(y => (
                     <option key={y} value={y}>{y}</option>
                   ))}
                 </select>
-              </div>
-            )}
-
-            {periodMode === 'custom' && (
-              <div className="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-1.5 w-full sm:w-auto">
-                <input
-                  type="date"
-                  value={customStartDate}
-                  onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium font-mono tabular-nums cursor-pointer"
-                />
-                <span className="text-xs text-slate-400 font-medium text-center">s/d</span>
-                <input
-                  type="date"
-                  value={customEndDate}
-                  onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="ui-input w-full sm:w-auto px-3 min-w-0 text-xs font-medium font-mono tabular-nums cursor-pointer"
-                />
               </div>
             )}
           </div>
