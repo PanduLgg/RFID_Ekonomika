@@ -22,6 +22,7 @@ import {
   collection,
   setDoc,
   onSnapshot,
+  writeBatch,
   isFirebaseConfigured,
   sanitizeForFirestore,
   resolveCollectionPath,
@@ -49,7 +50,15 @@ export function generateRemoteCommandId(): string {
 }
 
 /**
- * Mengambil atau membuat ID perangkat persisten untuk PC Kiosk
+ * Mengembalikan ID dokumen terminal deterministik berdasarkan lokasi gerbang
+ * sehingga browser reload / incognito / clear storage tidak menumpuk dokumen duplikat di Firestore.
+ */
+export function getGateTerminalDeviceId(gateLocation: GateLocation): string {
+  return gateLocation === 'pintu_belakang' ? 'kiosk_pintu_belakang' : 'kiosk_pintu_depan';
+}
+
+/**
+ * Mengambil atau membuat ID perangkat persisten untuk PC Kiosk (legacy fallback)
  */
 export function getOrCreateKioskDeviceId(): string {
   if (typeof window === 'undefined') return 'kiosk_ssr';
@@ -339,6 +348,79 @@ export function isKioskCommandAcknowledged(
 ): boolean {
   if (!activeCommand || !activeCommand.commandId) return true;
   return Boolean(heartbeat.lastAppliedCommandId && heartbeat.lastAppliedCommandId === activeCommand.commandId);
+}
+
+/**
+ * Mengkonsolidasi daftar heartbeat mentah menjadi maksimal 1 entri representatif per gerbang
+ * (`pintu_depan` dan `pintu_belakang`). Prioritas: terminal online, lalu `lastSeenAt` terbaru.
+ */
+export function consolidateKioskHeartbeats(
+  heartbeats: KioskHeartbeat[],
+  nowMs: number = Date.now()
+): KioskHeartbeat[] {
+  const byGate = new Map<GateLocation, KioskHeartbeat>();
+
+  for (const hb of heartbeats) {
+    const gate: GateLocation =
+      hb.gateLocation === 'pintu_belakang' ? 'pintu_belakang' : 'pintu_depan';
+    const existing = byGate.get(gate);
+    if (!existing) {
+      byGate.set(gate, hb);
+      continue;
+    }
+
+    const existingOnline = isKioskHeartbeatOnline(existing, nowMs);
+    const candidateOnline = isKioskHeartbeatOnline(hb, nowMs);
+
+    if (candidateOnline && !existingOnline) {
+      byGate.set(gate, hb);
+    } else if (candidateOnline === existingOnline && hb.lastSeenAt > existing.lastSeenAt) {
+      byGate.set(gate, hb);
+    }
+  }
+
+  const orderedGates: GateLocation[] = ['pintu_depan', 'pintu_belakang'];
+  const consolidated: KioskHeartbeat[] = [];
+  for (const gate of orderedGates) {
+    const item = byGate.get(gate);
+    if (item) consolidated.push(item);
+  }
+  return consolidated;
+}
+
+/**
+ * Menghapus dokumen heartbeat duplikat / legacy yang sudah offline dari Firestore.
+ * Aman dipanggil oleh Admin (diizinkan oleh firestore.rules: allow delete: if isAdmin()).
+ */
+export async function cleanupStaleKioskHeartbeats(
+  rawHeartbeats: KioskHeartbeat[],
+  nowMs: number = Date.now()
+): Promise<number> {
+  if (!isFirebaseConfigured || !db || rawHeartbeats.length <= 1) return 0;
+
+  const consolidated = consolidateKioskHeartbeats(rawHeartbeats, nowMs);
+  const keepIds = new Set<string>(consolidated.map((h) => h.deviceId));
+
+  // Hapus semua dokumen yang bukan pemenang per gerbang dan sudah offline
+  const staleDocs = rawHeartbeats.filter(
+    (hb) => !keepIds.has(hb.deviceId) && !isKioskHeartbeatOnline(hb, nowMs)
+  );
+
+  if (staleDocs.length === 0) return 0;
+
+  try {
+    const batch = writeBatch(db);
+    const targets = staleDocs.slice(0, 450);
+    for (const stale of targets) {
+      const ref = doc(db, resolveDocPath(KIOSK_HEARTBEATS_COLLECTION, stale.deviceId));
+      batch.delete(ref);
+    }
+    await batch.commit();
+    return targets.length;
+  } catch (err) {
+    console.warn('[KioskHeartbeat] Gagal membersihkan heartbeat duplikat:', err);
+    return 0;
+  }
 }
 
 /**

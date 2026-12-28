@@ -20,7 +20,7 @@ export interface MobileKioskShellProps {
 /**
  * Kerangka seragam untuk Mobile Kiosk Staf (< 1024px).
  * Menyediakan header 2 baris ringkas (tombol <- Dashboard, badge role, status sesi & jam WIB)
- * serta slot opsional untuk subHeader (search/filter), headerRight (toggle preview Admin), dan footer (bottom nav).
+ * serta slot opsional untuk subHeader (search/filter), headerRight, dan footer (bottom nav).
  */
 export const MobileKioskShell: React.FC<MobileKioskShellProps> = ({
   roleBadgeLabel,

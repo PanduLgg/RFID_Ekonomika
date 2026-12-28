@@ -1,16 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  GateLocation, 
-  SchoolSchedule, 
-  AttendanceAttemptResult, 
-  AttendanceRecord, 
-  AttendanceStats, 
-  Role, 
-  Student, 
-  Teacher, 
+import {
+  GateLocation,
+  SchoolSchedule,
+  AttendanceAttemptResult,
+  AttendanceRecord,
+  AttendanceStats,
+  Role,
+  Student,
+  Teacher,
   SystemUser,
-  AuthUser 
+  AuthUser
 } from '../../types';
 import { isTeacherAttendance } from '../../lib/storage';
 import { SchoolLogo } from '../ui/SchoolLogo';
@@ -247,14 +247,12 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
           {/* Right: Consolidated Action Container */}
           <div className="justify-self-end relative shrink-0 flex items-center gap-2">
             {/* Connection Pill */}
-            <div className={`hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold border shadow-2xs select-none ${
-              isOnline && pendingOfflineCount === 0
+            <div className={`hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold border shadow-2xs select-none ${isOnline && pendingOfflineCount === 0
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-amber-50 text-amber-800 border-amber-300 animate-pulse'
-            }`}>
-              <span className={`w-2 h-2 rounded-full ${
-                isOnline && pendingOfflineCount === 0 ? 'bg-emerald-500' : 'bg-amber-500'
-              }`} />
+              }`}>
+              <span className={`w-2 h-2 rounded-full ${isOnline && pendingOfflineCount === 0 ? 'bg-emerald-500' : 'bg-amber-500'
+                }`} />
               <span>{isOnline && pendingOfflineCount === 0 ? 'Online' : pendingOfflineCount > 0 ? `${pendingOfflineCount} Antrean` : 'Offline'}</span>
             </div>
 
@@ -270,11 +268,10 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                   onManualLockToggle();
                 }, isLocked ? 'Buka Kunci untuk Mengaktifkan Scanner' : 'Buka Kunci untuk Menutup Kiosk');
               }}
-              className={`h-9 px-3 rounded-xl border font-bold text-xs inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs ${
-                isLocked
+              className={`h-9 px-3 rounded-xl border font-bold text-xs inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs ${isLocked
                   ? 'bg-amber-600 hover:bg-amber-500 text-white border-amber-700 ring-2 ring-amber-400/30'
                   : 'bg-amber-50/80 hover:bg-amber-100/80 text-amber-800 border-amber-200/90'
-              }`}
+                }`}
               title={isLocked ? 'Buka Kembali Scanner Kiosk' : 'Tutup & Nonaktifkan Scanner Kiosk'}
               aria-label={isLocked ? 'Buka Kembali Scanner Kiosk' : 'Tutup & Nonaktifkan Scanner Kiosk'}
             >
@@ -291,9 +288,8 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                   e.currentTarget.blur();
                   setIsActionMenuOpen(prev => !prev);
                 }}
-                className={`bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl h-9 px-3 text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer ${
-                  isActionMenuOpen ? 'bg-slate-100 ring-2 ring-slate-400/30' : ''
-                }`}
+                className={`bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl h-9 px-3 text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer ${isActionMenuOpen ? 'bg-slate-100 ring-2 ring-slate-400/30' : ''
+                  }`}
                 title="Menu Pengaturan Kiosk"
                 aria-label="Menu Pengaturan Kiosk"
                 aria-expanded={isActionMenuOpen}
@@ -349,9 +345,8 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                           {isMuted ? <BellOff className="w-4 h-4 text-rose-500 shrink-0" /> : <Bell className="w-4 h-4 text-emerald-600 shrink-0" />}
                           <span>Suara Bel</span>
                         </div>
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
-                          isMuted ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        }`}>
+                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${isMuted ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}>
                           {isMuted ? 'SENYAP' : 'AKTIF'}
                         </span>
                       </button>
@@ -371,9 +366,8 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                         {isKioskLocked ? <Lock className="w-4 h-4 text-amber-500 shrink-0" /> : <Unlock className="w-4 h-4 text-slate-500 shrink-0" />}
                         <span>Kunci Layar PIN</span>
                       </div>
-                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
-                        isKioskLocked ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'
-                      }`}>
+                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${isKioskLocked ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}>
                         {isKioskLocked ? 'AKTIF' : 'NONAKTIF'}
                       </span>
                     </button>
@@ -396,11 +390,10 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
                         )}
                         <span>Sinkron Cloud</span>
                       </div>
-                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${
-                        isOnline && pendingOfflineCount === 0
+                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg border ${isOnline && pendingOfflineCount === 0
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : 'bg-amber-50 text-amber-700 border-amber-200'
-                      }`}>
+                        }`}>
                         {isOnline && pendingOfflineCount === 0 ? 'TERHUBUNG' : pendingOfflineCount > 0 ? `OFFLINE (${pendingOfflineCount})` : 'OFFLINE'}
                       </span>
                     </button>
@@ -449,284 +442,280 @@ export const KioskDesktopPanel: React.FC<KioskDesktopPanelProps> = ({
       <div className="relative flex-1 min-h-0 w-full">
         {/* STANDBY LAYER: SMOOTH SIMULTANEOUS MORPH WITHOUT FREEZING KIOSK */}
         <div
-          className={`kiosk-arena-standby h-full w-full flex flex-col justify-between gap-2 sm:gap-2.5 ${
-            isOverlayActive ? 'kiosk-arena-standby-morphed' : ''
-          }`}
+          className={`kiosk-arena-standby h-full w-full flex flex-col justify-between gap-2 sm:gap-2.5 ${isOverlayActive ? 'kiosk-arena-standby-morphed' : ''
+            }`}
         >
-      {/* 2. MAIN WORKSPACE — AMBIENT CANVAS (TANPA KOTAK STANDBY BERLAPIS) + KONSOL JAM + 4 KPI BESAR */}
-      <section className={`border border-slate-200/80 rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-2.5 relative shadow-xs overflow-hidden flex-1 min-h-0 text-slate-900 transition-colors duration-500 ${sessionConfig.ambientCanvas}`}>
-        {/* Top Subtle Session Accent Line */}
-        <div className={`absolute top-0 inset-x-0 h-1 ${sessionTheme.clockTopAccentBar || 'bg-emerald-500'}`} />
+          {/* 2. MAIN WORKSPACE — AMBIENT CANVAS (TANPA KOTAK STANDBY BERLAPIS) + KONSOL JAM + 4 KPI BESAR */}
+          <section className={`border border-slate-200/80 rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-2.5 relative shadow-xs overflow-hidden flex-1 min-h-0 text-slate-900 transition-colors duration-500 ${sessionConfig.ambientCanvas}`}>
+            {/* Top Subtle Session Accent Line */}
+            <div className={`absolute top-0 inset-x-0 h-1 ${sessionTheme.clockTopAccentBar || 'bg-emerald-500'}`} />
 
-        {/* SESSION HEADER STRIP: Dual-Segment Session Capsule + Gate Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5 shrink-0">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <div className={`inline-flex items-center h-8 rounded-full p-0.5 pr-3.5 border shadow-2xs gap-2.5 select-none ${sessionConfig.capsuleBg}`}>
-              <span className={`inline-flex items-center justify-center gap-1.5 h-full px-3 rounded-full text-[11px] font-black uppercase tracking-wider text-white leading-none ${sessionConfig.badgeBg}`}>
-                {sessionConfig.icon}
-                <span>{sessionConfig.label}</span>
-              </span>
-              <div className="inline-flex items-center gap-2.5 leading-none">
-                <div className="inline-flex items-center gap-1.5 leading-none">
-                  <Clock className="w-3.5 h-3.5 shrink-0" />
-                  <span className="font-mono font-extrabold text-xs tabular-nums tracking-tight leading-none">{sessionConfig.timeRange}</span>
+            {/* SESSION HEADER STRIP: Dual-Segment Session Capsule + Gate Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                <div className={`inline-flex items-center h-8 rounded-full p-0.5 pr-3.5 border shadow-2xs gap-2.5 select-none ${sessionConfig.capsuleBg}`}>
+                  <span className={`inline-flex items-center justify-center gap-1.5 h-full px-3 rounded-full text-[11px] font-black uppercase tracking-wider text-white leading-none ${sessionConfig.badgeBg}`}>
+                    {sessionConfig.icon}
+                    <span>{sessionConfig.label}</span>
+                  </span>
+                  <div className="inline-flex items-center gap-2.5 leading-none">
+                    <div className="inline-flex items-center gap-1.5 leading-none">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span className="font-mono font-extrabold text-xs tabular-nums tracking-tight leading-none">{sessionConfig.timeRange}</span>
+                    </div>
+                    <span className="h-3.5 w-px bg-current/25 shrink-0" />
+                    <span className="hidden lg:inline text-[11px] font-extrabold uppercase tracking-wider leading-none">{sessionConfig.note}</span>
+                  </div>
                 </div>
-                <span className="h-3.5 w-px bg-current/25 shrink-0" />
-                <span className="hidden lg:inline text-[11px] font-extrabold uppercase tracking-wider leading-none">{sessionConfig.note}</span>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center bg-slate-100/90 p-0.5 rounded-xl border border-slate-200 text-xs shrink-0">
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    disabled={gateLocation === 'pintu_depan'}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      if (gateLocation === 'pintu_depan') return;
+                      executeProtectedAction(() => setGateLocation('pintu_depan'), 'Buka Kunci untuk Ganti Gerbang');
+                    }}
+                    className={`px-3 py-1 rounded-lg font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${gateLocation === 'pintu_depan'
+                        ? `${sessionTheme.activeGateBtnClass} shadow-xs cursor-default`
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer'
+                      }`}
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>Pintu Depan</span>
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    disabled={gateLocation === 'pintu_belakang'}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      if (gateLocation === 'pintu_belakang') return;
+                      executeProtectedAction(() => setGateLocation('pintu_belakang'), 'Buka Kunci untuk Ganti Gerbang');
+                    }}
+                    className={`px-3 py-1 rounded-lg font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${gateLocation === 'pintu_belakang'
+                        ? `${sessionTheme.activeGateBtnClass} shadow-xs cursor-default`
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer'
+                      }`}
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>Pintu Belakang</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="flex items-center bg-slate-100/90 p-0.5 rounded-xl border border-slate-200 text-xs shrink-0">
-              <button
-                type="button"
-                tabIndex={-1}
-                disabled={gateLocation === 'pintu_depan'}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  if (gateLocation === 'pintu_depan') return;
-                  executeProtectedAction(() => setGateLocation('pintu_depan'), 'Buka Kunci untuk Ganti Gerbang');
-                }}
-                className={`px-3 py-1 rounded-lg font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                  gateLocation === 'pintu_depan'
-                    ? `${sessionTheme.activeGateBtnClass} shadow-xs cursor-default`
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer'
-                }`}
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                <span>Pintu Depan</span>
-              </button>
-              <button
-                type="button"
-                tabIndex={-1}
-                disabled={gateLocation === 'pintu_belakang'}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  if (gateLocation === 'pintu_belakang') return;
-                  executeProtectedAction(() => setGateLocation('pintu_belakang'), 'Buka Kunci untuk Ganti Gerbang');
-                }}
-                className={`px-3 py-1 rounded-lg font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                  gateLocation === 'pintu_belakang'
-                    ? `${sessionTheme.activeGateBtnClass} shadow-xs cursor-default`
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer'
-                }`}
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                <span>Pintu Belakang</span>
-              </button>
+            {/* HERO CLOCK & TAP AREA (DIRECTLY ON AMBIENT CANVAS — NO REDUNDANT STANDBY BORDER) */}
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-2.5 sm:gap-3.5 py-2 px-4 overflow-y-auto">
+              {/* Dynamic Greeting */}
+              <h2 className={`text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black uppercase tracking-wide leading-none ${sessionTheme.greetingClass || 'text-slate-900'}`}>
+                {dynamicGreeting}
+              </h2>
+
+              {/* Realtime Big Digital Clock Console (Digit Chambers Dipertahankan Penuh) */}
+              <div className={`my-1 px-6 sm:px-10 py-4 sm:py-6 min-h-fit ${sessionTheme.clockContainerBg || 'bg-gradient-to-b from-white via-slate-50 to-slate-100'} rounded-2xl border ${sessionTheme.clockContainerBorder} text-center max-w-3xl w-full shrink-0 shadow-sm relative overflow-hidden transition-all duration-500`}>
+                <div className={`absolute top-0 inset-x-0 h-1 ${sessionTheme.clockTopAccentBar || 'bg-emerald-500'}`} />
+                <AnimatedDigitalClock
+                  timeStr={timeStr}
+                  className="text-5xl sm:text-6xl lg:text-7xl xl:text-[5.25rem] tabular-nums font-black font-mono tracking-tight leading-none py-1 block"
+                  variant="open"
+                  accentTheme={currentSchedule.kioskClockAccent || 'emerald'}
+                  sessionLayoutTheme={sessionTheme}
+                  showUnitLabels={false}
+                  showWibBadge={false}
+                />
+              </div>
+
+              <p className="text-slate-600 font-semibold text-sm sm:text-base xl:text-lg max-w-2xl mx-auto leading-relaxed shrink-0">
+                {isCheckoutSession
+                  ? 'Tempelkan Kartu Presensi Anda ke alat pembaca sebelum keluar area sekolah'
+                  : 'Tempelkan Kartu Presensi Anda ke alat pembaca di gerbang untuk verifikasi kehadiran'}
+              </p>
+
+              <div className="flex flex-wrap items-center justify-center gap-2 shrink-0">
+                <div
+                  className={`inline-flex items-center gap-2 border px-5 py-2 rounded-full text-xs sm:text-sm font-mono font-extrabold shadow-2xs select-none transition-colors duration-150 ${sessionTheme.rfidReadyBadgeClass}`}
+                >
+                  <span className={`w-2.5 h-2.5 rounded-full animate-pulse ${sessionTheme.rfidReadyDotClass}`} />
+                  <span>MESIN RFID SIAP MEMINDAI</span>
+                  {keystrokeBuffer.length > 0 && (
+                    <span className="bg-slate-900 text-white px-2.5 py-0.5 rounded text-[10px] font-bold font-mono ml-1.5">
+                      Memindai Kartu...
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
 
-        {/* HERO CLOCK & TAP AREA (DIRECTLY ON AMBIENT CANVAS — NO REDUNDANT STANDBY BORDER) */}
-        <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-2.5 sm:gap-3.5 py-2 px-4 overflow-y-auto">
-          {/* Dynamic Greeting */}
-          <h2 className={`text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black uppercase tracking-wide leading-none ${sessionTheme.greetingClass || 'text-slate-900'}`}>
-            {dynamicGreeting}
-          </h2>
-
-          {/* Realtime Big Digital Clock Console (Digit Chambers Dipertahankan Penuh) */}
-          <div className={`my-1 px-6 sm:px-10 py-4 sm:py-6 min-h-fit ${sessionTheme.clockContainerBg || 'bg-gradient-to-b from-white via-slate-50 to-slate-100'} rounded-2xl border ${sessionTheme.clockContainerBorder} text-center max-w-3xl w-full shrink-0 shadow-sm relative overflow-hidden transition-all duration-500`}>
-            <div className={`absolute top-0 inset-x-0 h-1 ${sessionTheme.clockTopAccentBar || 'bg-emerald-500'}`} />
-            <AnimatedDigitalClock
-              timeStr={timeStr}
-              className="text-5xl sm:text-6xl lg:text-7xl xl:text-[5.25rem] tabular-nums font-black font-mono tracking-tight leading-none py-1 block"
-              variant="open"
-              accentTheme={currentSchedule.kioskClockAccent || 'emerald'}
-              sessionLayoutTheme={sessionTheme}
-              showUnitLabels={false}
-              showWibBadge={false}
-            />
-          </div>
-
-          <p className="text-slate-600 font-semibold text-sm sm:text-base xl:text-lg max-w-2xl mx-auto leading-relaxed shrink-0">
-            {isCheckoutSession
-              ? 'Tempelkan Kartu Pelajar RFID Anda ke alat pembaca sebelum keluar area sekolah'
-              : 'Tempelkan Kartu Pelajar RFID Anda ke alat pembaca di gerbang untuk verifikasi kehadiran'}
-          </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-2 shrink-0">
-            <div
-              className={`inline-flex items-center gap-2 border px-5 py-2 rounded-full text-xs sm:text-sm font-mono font-extrabold shadow-2xs select-none transition-colors duration-150 ${sessionTheme.rfidReadyBadgeClass}`}
-            >
-              <span className={`w-2.5 h-2.5 rounded-full animate-pulse ${sessionTheme.rfidReadyDotClass}`} />
-              <span>MESIN RFID SIAP MEMINDAI</span>
-              {keystrokeBuffer.length > 0 && (
-                <span className="bg-slate-900 text-white px-2.5 py-0.5 rounded text-[10px] font-bold font-mono ml-1.5">
-                  Memindai Kartu...
-                </span>
+            {/* BOTTOM QUICK STATS ROW: 4 KARTU KPI BESAR DENGAN MICRO-ACCENT TOP BAR */}
+            <div className="grid grid-cols-4 gap-3 pt-2.5 border-t border-slate-200/70 text-center text-xs shrink-0">
+              {isCheckoutSession ? (
+                <>
+                  <div className="relative overflow-hidden bg-slate-50/90 px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200/90 shadow-2xs">
+                    <div className="absolute top-0 inset-x-0 h-1 bg-slate-400/70" />
+                    <span className="text-slate-500 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
+                      <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>TOTAL SISWA</span>
+                    </span>
+                    <strong className="text-slate-900 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalStudents}</strong>
+                  </div>
+                  <div className="relative overflow-hidden bg-emerald-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-200/90 shadow-2xs">
+                    <div className="absolute top-0 inset-x-0 h-1 bg-emerald-500" />
+                    <span className="text-emerald-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
+                      <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>SISWA MASUK</span>
+                    </span>
+                    <strong className="text-emerald-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalPresentToday}</strong>
+                  </div>
+                  <div className="relative overflow-hidden bg-sky-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-sky-200/90 shadow-2xs">
+                    <div className="absolute top-0 inset-x-0 h-1 bg-sky-500" />
+                    <span className="text-sky-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
+                      <LogOut className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>SUDAH PULANG</span>
+                    </span>
+                    <strong className="text-sky-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalCheckoutsToday}</strong>
+                  </div>
+                  <div className="relative overflow-hidden bg-amber-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-amber-200/90 shadow-2xs">
+                    <div className="absolute top-0 inset-x-0 h-1 bg-amber-500" />
+                    <span className="text-amber-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
+                      <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>BELUM PULANG</span>
+                    </span>
+                    <strong className="text-amber-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{Math.max(0, stats.totalPresentToday - stats.totalCheckoutsToday)}</strong>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="relative overflow-hidden bg-slate-50/90 px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200/90 shadow-2xs">
+                    <div className="absolute top-0 inset-x-0 h-1 bg-slate-400/70" />
+                    <span className="text-slate-500 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
+                      <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>TOTAL SISWA</span>
+                    </span>
+                    <strong className="text-slate-900 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalStudents}</strong>
+                  </div>
+                  <div className="relative overflow-hidden bg-emerald-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-200/90 shadow-2xs">
+                    <div className="absolute top-0 inset-x-0 h-1 bg-emerald-500" />
+                    <span className="text-emerald-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
+                      <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>TEPAT WAKTU</span>
+                    </span>
+                    <strong className="text-emerald-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalOnTime}</strong>
+                  </div>
+                  <div className="relative overflow-hidden bg-amber-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-amber-200/90 shadow-2xs">
+                    <div className="absolute top-0 inset-x-0 h-1 bg-amber-500" />
+                    <span className="text-amber-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
+                      <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>TERLAMBAT</span>
+                    </span>
+                    <strong className="text-amber-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalLate}</strong>
+                  </div>
+                  <div className="relative overflow-hidden bg-rose-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-rose-200/90 shadow-2xs">
+                    <div className="absolute top-0 inset-x-0 h-1 bg-rose-500" />
+                    <span className="text-rose-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
+                      <UserX className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      <span>BELUM ABSEN</span>
+                    </span>
+                    <strong className={`${stats.totalPresentToday === 0 ? 'text-slate-500' : 'text-rose-700'} text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5`}>{stats.totalAlpha}</strong>
+                  </div>
+                </>
               )}
             </div>
-          </div>
-        </div>
+          </section>
 
-        {/* BOTTOM QUICK STATS ROW: 4 KARTU KPI BESAR DENGAN MICRO-ACCENT TOP BAR */}
-        <div className="grid grid-cols-4 gap-3 pt-2.5 border-t border-slate-200/70 text-center text-xs shrink-0">
-          {isCheckoutSession ? (
-            <>
-              <div className="relative overflow-hidden bg-slate-50/90 px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200/90 shadow-2xs">
-                <div className="absolute top-0 inset-x-0 h-1 bg-slate-400/70" />
-                <span className="text-slate-500 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
-                  <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>TOTAL SISWA</span>
-                </span>
-                <strong className="text-slate-900 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalStudents}</strong>
-              </div>
-              <div className="relative overflow-hidden bg-emerald-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-200/90 shadow-2xs">
-                <div className="absolute top-0 inset-x-0 h-1 bg-emerald-500" />
-                <span className="text-emerald-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
-                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>SISWA MASUK</span>
-                </span>
-                <strong className="text-emerald-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalPresentToday}</strong>
-              </div>
-              <div className="relative overflow-hidden bg-sky-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-sky-200/90 shadow-2xs">
-                <div className="absolute top-0 inset-x-0 h-1 bg-sky-500" />
-                <span className="text-sky-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
-                  <LogOut className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                  <span>SUDAH PULANG</span>
-                </span>
-                <strong className="text-sky-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalCheckoutsToday}</strong>
-              </div>
-              <div className="relative overflow-hidden bg-amber-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-amber-200/90 shadow-2xs">
-                <div className="absolute top-0 inset-x-0 h-1 bg-amber-500" />
-                <span className="text-amber-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
-                  <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>BELUM PULANG</span>
-                </span>
-                <strong className="text-amber-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{Math.max(0, stats.totalPresentToday - stats.totalCheckoutsToday)}</strong>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="relative overflow-hidden bg-slate-50/90 px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200/90 shadow-2xs">
-                <div className="absolute top-0 inset-x-0 h-1 bg-slate-400/70" />
-                <span className="text-slate-500 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
-                  <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>TOTAL SISWA</span>
-                </span>
-                <strong className="text-slate-900 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalStudents}</strong>
-              </div>
-              <div className="relative overflow-hidden bg-emerald-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-200/90 shadow-2xs">
-                <div className="absolute top-0 inset-x-0 h-1 bg-emerald-500" />
-                <span className="text-emerald-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
-                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>TEPAT WAKTU</span>
-                </span>
-                <strong className="text-emerald-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalOnTime}</strong>
-              </div>
-              <div className="relative overflow-hidden bg-amber-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-amber-200/90 shadow-2xs">
-                <div className="absolute top-0 inset-x-0 h-1 bg-amber-500" />
-                <span className="text-amber-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
-                  <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>TERLAMBAT</span>
-                </span>
-                <strong className="text-amber-700 text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5">{stats.totalLate}</strong>
-              </div>
-              <div className="relative overflow-hidden bg-rose-50/60 px-4 py-2.5 sm:py-3 rounded-xl border border-rose-200/90 shadow-2xs">
-                <div className="absolute top-0 inset-x-0 h-1 bg-rose-500" />
-                <span className="text-rose-700 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 truncate">
-                  <UserX className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                  <span>BELUM ABSEN</span>
-                </span>
-                <strong className={`${stats.totalPresentToday === 0 ? 'text-slate-500' : 'text-rose-700'} text-2xl sm:text-3xl xl:text-4xl font-black font-mono tabular-nums block mt-0.5`}>{stats.totalAlpha}</strong>
-              </div>
-            </>
-          )}
-        </div>
-      </section>
+          {/* 3. BOTTOM HORIZONTAL STRIP: FEED ABSENSI TERKINI (6 KARTU SIMETRIS — REFINED ORIGINAL) */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between shadow-xs shrink-0 w-full overflow-hidden text-slate-900">
+            <div className="flex flex-wrap items-center justify-between pb-1.5 border-b border-slate-200/70 shrink-0 mb-2 gap-2">
+              <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm">
+                {isKioskClosed ? 'Feed Riwayat Absensi Hari Ini' : 'Feed Absensi Terkini'}
+              </h3>
 
-      {/* 3. BOTTOM HORIZONTAL STRIP: FEED ABSENSI TERKINI (6 KARTU SIMETRIS — REFINED ORIGINAL) */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between shadow-xs shrink-0 w-full overflow-hidden text-slate-900">
-        <div className="flex flex-wrap items-center justify-between pb-1.5 border-b border-slate-200/70 shrink-0 mb-2 gap-2">
-          <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm">
-            {isKioskClosed ? 'Feed Riwayat Absensi Hari Ini' : 'Feed Absensi Terkini'}
-          </h3>
+              <div className="flex items-center gap-2">
+                <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border font-bold flex items-center gap-1.5 ${sessionTheme.liveFeedBadgeClass}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${sessionTheme.liveFeedDotClass}`} />
+                  {sessionTheme.liveFeedBadgeText}
+                </span>
+                {!isKioskClosed && (
+                  <span className="text-[10px] text-slate-500 font-semibold hidden sm:inline-block">
+                    • Cooldown: {currentSchedule.cooldownSeconds}s
+                  </span>
+                )}
+              </div>
+            </div>
 
-          <div className="flex items-center gap-2">
-            <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border font-bold flex items-center gap-1.5 ${sessionTheme.liveFeedBadgeClass}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${sessionTheme.liveFeedDotClass}`} />
-              {sessionTheme.liveFeedBadgeText}
-            </span>
-            {!isKioskClosed && (
-              <span className="text-[10px] text-slate-500 font-semibold hidden sm:inline-block">
-                • Cooldown: {currentSchedule.cooldownSeconds}s
-              </span>
+            {logsToRender.length === 0 ? (
+              <div className="text-center py-3 text-slate-500 font-bold text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200 p-2">
+                Belum ada data pemindaian kartu hari ini.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5 w-full">
+                {logsToRender.map((log, idx) => {
+                  const isTeacher = isTeacherAttendance(log, allTeachers);
+                  const matchedStudent = !isTeacher ? studentMap.get(log.studentId || log.rfidUid) : undefined;
+                  const matchedTeacher = isTeacher ? teacherMap.get(log.teacherId || log.rfidUid) : undefined;
+
+                  const displayName = isTeacher
+                    ? (log.teacherName || matchedTeacher?.name || 'Guru')
+                    : (log.studentName || matchedStudent?.name || 'Siswa');
+                  const subLabel = isTeacher
+                    ? (log.teacherPosition || matchedTeacher?.position || 'Guru / PTK')
+                    : (log.studentClass || matchedStudent?.class || 'Siswa');
+                  const isLatestTapped = idx === 0 && (() => {
+                    if (!log.timestamp) return true;
+                    const timeMs = new Date(log.timestamp).getTime();
+                    return isNaN(timeMs) || Date.now() - timeMs <= 10 * 60 * 1000;
+                  })();
+                  const isEntry = log.type === 'MASUK';
+                  const { variant: statusVariant, label: statusLabel } = getKioskAttendanceBadge(log, isTeacher);
+
+                  return (
+                    <div
+                      key={log.id}
+                      onClick={() => onPreviewLog(log)}
+                      title={`Klik untuk melihat detail: ${displayName} • ${isEntry ? 'Presensi Masuk' : 'Presensi Pulang'} (${log.timeFormatted})`}
+                      className={`p-2.5 border rounded-xl flex items-center gap-2.5 transition-all shadow-2xs relative cursor-pointer hover:shadow-sm ${isLatestTapped
+                          ? (log.status === 'TERLAMBAT'
+                            ? 'ring-2 ring-amber-400/70 bg-amber-50/70 border-amber-300'
+                            : !isEntry
+                              ? 'ring-2 ring-blue-400/70 bg-blue-50/70 border-blue-300'
+                              : 'ring-2 ring-emerald-400/70 bg-emerald-50/70 border-emerald-300')
+                          : 'bg-slate-50/70 border-slate-200/80 hover:border-slate-300 hover:bg-slate-100/80'
+                        }`}
+                    >
+                      <div className="relative shrink-0">
+                        <UserAvatar
+                          name={displayName}
+                          avatarUrl={isTeacher ? matchedTeacher?.avatarUrl : matchedStudent?.avatarUrl}
+                          gender={isTeacher ? matchedTeacher?.gender : matchedStudent?.gender}
+                          role={isTeacher ? 'GURU' : 'SISWA'}
+                          size="sm"
+                          shape="square"
+                          className="w-9 h-9 rounded-lg"
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-bold text-slate-900 text-xs truncate">{displayName}</span>
+                          <span className="font-mono text-[10px] font-bold text-slate-500 tabular-nums shrink-0">
+                            {(log.timeFormatted || '').slice(0, 5)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1 mt-1">
+                          <span className="text-[10px] text-slate-500 font-medium truncate">{subLabel}</span>
+                          <StatusBadge variant={statusVariant} label={statusLabel} size="xs" forceLight />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
-        </div>
-
-        {logsToRender.length === 0 ? (
-          <div className="text-center py-3 text-slate-500 font-bold text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200 p-2">
-            Belum ada data pemindaian kartu hari ini.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5 w-full">
-            {logsToRender.map((log, idx) => {
-              const isTeacher = isTeacherAttendance(log, allTeachers);
-              const matchedStudent = !isTeacher ? studentMap.get(log.studentId || log.rfidUid) : undefined;
-              const matchedTeacher = isTeacher ? teacherMap.get(log.teacherId || log.rfidUid) : undefined;
-
-              const displayName = isTeacher
-                ? (log.teacherName || matchedTeacher?.name || 'Guru')
-                : (log.studentName || matchedStudent?.name || 'Siswa');
-              const subLabel = isTeacher
-                ? (log.teacherPosition || matchedTeacher?.position || 'Guru / PTK')
-                : (log.studentClass || matchedStudent?.class || 'Siswa');
-              const isLatestTapped = idx === 0 && (() => {
-                if (!log.timestamp) return true;
-                const timeMs = new Date(log.timestamp).getTime();
-                return isNaN(timeMs) || Date.now() - timeMs <= 10 * 60 * 1000;
-              })();
-              const isEntry = log.type === 'MASUK';
-              const { variant: statusVariant, label: statusLabel } = getKioskAttendanceBadge(log, isTeacher);
-
-              return (
-                <div
-                  key={log.id}
-                  onClick={() => onPreviewLog(log)}
-                  title={`Klik untuk melihat detail: ${displayName} • ${isEntry ? 'Presensi Masuk' : 'Presensi Pulang'} (${log.timeFormatted})`}
-                  className={`p-2.5 border rounded-xl flex items-center gap-2.5 transition-all shadow-2xs relative cursor-pointer hover:shadow-sm ${
-                    isLatestTapped
-                      ? (log.status === 'TERLAMBAT'
-                          ? 'ring-2 ring-amber-400/70 bg-amber-50/70 border-amber-300'
-                          : !isEntry
-                          ? 'ring-2 ring-blue-400/70 bg-blue-50/70 border-blue-300'
-                          : 'ring-2 ring-emerald-400/70 bg-emerald-50/70 border-emerald-300')
-                      : 'bg-slate-50/70 border-slate-200/80 hover:border-slate-300 hover:bg-slate-100/80'
-                  }`}
-                >
-                  <div className="relative shrink-0">
-                    <UserAvatar
-                      name={displayName}
-                      avatarUrl={isTeacher ? matchedTeacher?.avatarUrl : matchedStudent?.avatarUrl}
-                      gender={isTeacher ? matchedTeacher?.gender : matchedStudent?.gender}
-                      role={isTeacher ? 'GURU' : 'SISWA'}
-                      size="sm"
-                      shape="square"
-                      className="w-9 h-9 rounded-lg"
-                    />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-bold text-slate-900 text-xs truncate">{displayName}</span>
-                      <span className="font-mono text-[10px] font-bold text-slate-500 tabular-nums shrink-0">
-                        {(log.timeFormatted || '').slice(0, 5)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-1 mt-1">
-                      <span className="text-[10px] text-slate-500 font-medium truncate">{subLabel}</span>
-                      <StatusBadge variant={statusVariant} label={statusLabel} size="xs" forceLight />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        </div>
         </div>
 
         {/* 4. FULL-STAGE HERO IDENTITY TAKEOVER (EXPANDS EDGE-TO-EDGE FILLING 100% CENTRAL ARENA) */}

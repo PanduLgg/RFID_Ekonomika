@@ -271,18 +271,21 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
           getLocalRemoteControlState()
         );
 
-        AttendanceStorage.saveSchedule(mergedSchedule);
-        onScheduleUpdated(mergedSchedule);
+        const savedSchedule = await AttendanceStorage.saveScheduleAndAwaitCloud(mergedSchedule);
+        onScheduleUpdated(savedSchedule);
 
         const savedAssets = await saveSchoolPrintAssets(printAssets, currentUsername || 'admin');
         setPrintAssets(savedAssets);
 
         toast.success(
-          'Profil Sekolah Tersimpan',
-          'Identitas sekolah, logo, kop surat, dan pengaturan TTD telah diterapkan ke seluruh aplikasi & export.'
+          'Tersimpan di Firebase Cloud',
+          'Identitas sekolah, logo, kop surat, TTD, dan stempel telah terkonfirmasi tersimpan di Firestore Cloud.'
         );
       } catch (err: any) {
-        toast.error('Gagal Menyimpan Profil Sekolah', err?.message || 'Periksa koneksi atau izin akun Admin.');
+        const msg = err?.code === 'permission-denied'
+          ? 'Akses ditolak Firestore (permission-denied). Pastikan akun Anda berstatus Admin dan firestore.rules terbaru sudah di-deploy ke Firebase Console.'
+          : (err?.message || 'Periksa koneksi internet atau izin akun Admin.');
+        toast.error('Gagal Menyimpan ke Firebase Cloud', msg);
       }
     });
   };
@@ -1160,7 +1163,10 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>Perubahan langsung berlaku ke Kiosk, Header Dashboard, dan seluruh Export/Cetak PDF.</span>
+              <span>
+                Disimpan langsung ke <strong>Firebase Cloud Firestore</strong> (<code>settings/school_schedule</code> &amp; <code>settings/school_print_assets</code>)
+                {printAssets.updatedAt ? ` • Terakhir sinkron: ${new Date(printAssets.updatedAt).toLocaleString('id-ID')}` : ''}.
+              </span>
             </div>
             <button
               type="submit"

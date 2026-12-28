@@ -26,7 +26,6 @@ export interface PiketMobileKioskProps {
   onPreviewLog?: (log: AttendanceRecord) => void;
   roleBadgeLabel?: string;
   roleBadgeClass?: string;
-  isAdminPreview?: boolean;
 }
 
 /**
@@ -45,8 +44,7 @@ export const PiketMobileKiosk: React.FC<PiketMobileKioskProps> = ({
   onBackToDashboard,
   onPreviewLog,
   roleBadgeLabel = 'GURU PIKET • KBM',
-  roleBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  isAdminPreview = false
+  roleBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200'
 }) => {
   const [activeTab, setActiveTab] = useState<PiketTab>('s_present');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -176,7 +174,7 @@ export const PiketMobileKiosk: React.FC<PiketMobileKioskProps> = ({
       onBackToDashboard={onBackToDashboard}
       subHeader={subHeader}
     >
-      <div className={`px-3.5 py-3 max-w-md mx-auto w-full ${isAdminPreview ? 'pb-20' : 'pb-6'}`}>
+      <div className="px-3.5 py-3 max-w-md mx-auto w-full pb-6">
         {activeTab === 's_present' && (
           <StudentQuickList
             mode="present"

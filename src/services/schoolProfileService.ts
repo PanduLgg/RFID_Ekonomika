@@ -4,6 +4,7 @@ import { AttendanceStorage } from '../lib/storage';
 import { SchoolPrintAssets, SchoolSchedule } from '../types';
 
 const PRINT_ASSETS_STORAGE_KEY = 'rfid_ekonomika_school_print_assets_v1';
+let memoryPrintAssetsCache: SchoolPrintAssets | null = null;
 
 export const DEFAULT_SCHOOL_PRINT_ASSETS: SchoolPrintAssets = {
   letterheadHeaderImage: '',
@@ -79,33 +80,39 @@ export function getResolvedSchoolIdentity(scheduleInput?: Partial<SchoolSchedule
 }
 
 export function getSchoolPrintAssetsLocal(): SchoolPrintAssets {
+  if (memoryPrintAssetsCache) {
+    return { ...memoryPrintAssetsCache };
+  }
   try {
     const raw = localStorage.getItem(PRINT_ASSETS_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_SCHOOL_PRINT_ASSETS };
     const parsed = JSON.parse(raw) as Partial<SchoolPrintAssets>;
-    return {
+    const normalized: SchoolPrintAssets = {
       ...DEFAULT_SCHOOL_PRINT_ASSETS,
       ...parsed,
       showDigitalSignature: parsed.showDigitalSignature !== false,
       showDigitalStamp: parsed.showDigitalStamp !== false
     };
+    memoryPrintAssetsCache = normalized;
+    return normalized;
   } catch {
     return { ...DEFAULT_SCHOOL_PRINT_ASSETS };
   }
 }
 
 export function saveSchoolPrintAssetsLocal(assets: SchoolPrintAssets): void {
+  memoryPrintAssetsCache = { ...assets };
   try {
     localStorage.setItem(PRINT_ASSETS_STORAGE_KEY, JSON.stringify(assets));
     window.dispatchEvent(new CustomEvent('school_print_assets_updated', { detail: assets }));
   } catch (err) {
-    console.warn('[schoolProfileService] Gagal menyimpan aset cetak ke localStorage:', err);
+    // Ignore localStorage quota errors; Firestore Cloud + memoryPrintAssetsCache remain authoritative
+    console.warn('[schoolProfileService] Cache localStorage penuh, tetap menggunakan data Firebase Cloud di memori:', err);
   }
 }
 
 export async function fetchSchoolPrintAssets(): Promise<SchoolPrintAssets> {
-  const local = getSchoolPrintAssetsLocal();
-  if (!isFirebaseConfigured) return local;
+  if (!isFirebaseConfigured) return getSchoolPrintAssetsLocal();
   try {
     const snap = await getDoc(doc(db, 'settings', 'school_print_assets'));
     if (snap.exists()) {
@@ -119,10 +126,11 @@ export async function fetchSchoolPrintAssets(): Promise<SchoolPrintAssets> {
       saveSchoolPrintAssetsLocal(merged);
       return merged;
     }
+    return { ...DEFAULT_SCHOOL_PRINT_ASSETS };
   } catch (err) {
     console.warn('[schoolProfileService] Gagal memuat settings/school_print_assets dari Firestore:', err);
+    return getSchoolPrintAssetsLocal();
   }
-  return local;
 }
 
 export async function saveSchoolPrintAssets(
@@ -140,11 +148,16 @@ export async function saveSchoolPrintAssets(
     updatedBy: updatedBy || 'admin'
   };
 
-  saveSchoolPrintAssetsLocal(payload);
-
   if (isFirebaseConfigured) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error('Koneksi internet offline. Aset TTD, Stempel, dan Kop Surat harus tersimpan ke Firebase Cloud.');
+    }
+    // Cloud-First: wajib sukses tersimpan di Firestore terlebih dahulu
     await setDoc(doc(db, 'settings', 'school_print_assets'), payload, { merge: true });
   }
+
+  // Perbarui cache memori/lokal hanya setelah Firestore mengonfirmasi penyimpanan
+  saveSchoolPrintAssetsLocal(payload);
   return payload;
 }
 

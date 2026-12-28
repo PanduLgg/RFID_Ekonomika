@@ -8,6 +8,7 @@ import { DashboardShell } from '../layout/DashboardShell';
 import { getTabFromPath, getPathFromTab, SIDEBAR_MENU_ITEMS } from '../../config/sidebarMenu';
 import { useToast } from '../../context/ToastContext';
 import { subscribeTodayEarlyCheckoutTickets } from '../../services/earlyCheckoutService';
+import { fetchSchoolPrintAssets, subscribeSchoolPrintAssets } from '../../services/schoolProfileService';
 import { EarlyCheckoutTicket } from '../../types';
 
 // Modals (Lazy-loaded)
@@ -186,6 +187,14 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
       }
     }
   };
+
+  useEffect(() => {
+    void fetchSchoolPrintAssets();
+    const unsubPrintAssets = subscribeSchoolPrintAssets(() => {
+      // Keeps print assets (TTD, Stempel, Kop) synced from Firebase Cloud for Guru Piket / Kesiswaan prints
+    });
+    return () => unsubPrintAssets();
+  }, []);
 
   // Real-time Cloud Sync state
   const [syncSummary, setSyncSummary] = useState(() => AttendanceStorage.getSyncSummary());

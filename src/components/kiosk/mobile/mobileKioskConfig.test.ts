@@ -10,7 +10,6 @@ describe('resolveMobileKioskCapabilities', () => {
     expect(cap.canControlRemoteGate).toBe(false);
     expect(cap.canViewStudents).toBe(false);
     expect(cap.canViewTeachers).toBe(false);
-    expect(cap.canPreviewOtherModes).toBe(false);
   });
 
   it('routes kiosk role to parent portal with zero staff capabilities', () => {
@@ -27,7 +26,7 @@ describe('resolveMobileKioskCapabilities', () => {
     expect(cap.canControlRemoteGate).toBe(false);
   });
 
-  it('routes admin to admin_remote with full monitor, control, and preview capabilities', () => {
+  it('routes admin to admin_remote with full monitor and control capabilities', () => {
     const adminUser: AuthUser = {
       id: 'u_admin',
       username: 'admin',
@@ -40,10 +39,9 @@ describe('resolveMobileKioskCapabilities', () => {
     expect(cap.canControlRemoteGate).toBe(true);
     expect(cap.canViewStudents).toBe(true);
     expect(cap.canViewTeachers).toBe(true);
-    expect(cap.canPreviewOtherModes).toBe(true);
   });
 
-  it('routes guru_piket to piket_kbm with both student and teacher views, no remote control or preview', () => {
+  it('routes guru_piket to piket_kbm with both student and teacher views, no remote control', () => {
     const piketUser: AuthUser = {
       id: 'u_piket',
       username: 'piket1',
@@ -56,7 +54,6 @@ describe('resolveMobileKioskCapabilities', () => {
     expect(cap.canViewTeachers).toBe(true);
     expect(cap.canMonitorRemotePc).toBe(false);
     expect(cap.canControlRemoteGate).toBe(false);
-    expect(cap.canPreviewOtherModes).toBe(false);
   });
 
   it('routes kesiswaan to kesiswaan_student and NEVER grants teacher view', () => {
@@ -73,7 +70,6 @@ describe('resolveMobileKioskCapabilities', () => {
     expect(cap.canViewTeachers).toBe(false);
     expect(cap.canMonitorRemotePc).toBe(false);
     expect(cap.canControlRemoteGate).toBe(false);
-    expect(cap.canPreviewOtherModes).toBe(false);
   });
 
   it('falls back to parent when non-admin staff has access_kiosk explicitly revoked', () => {

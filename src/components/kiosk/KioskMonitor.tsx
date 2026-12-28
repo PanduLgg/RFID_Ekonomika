@@ -22,7 +22,7 @@ import { KioskPinModal } from './KioskPinModal';
 import { OfflineSyncModal } from '../modals/OfflineSyncManager';
 import { subscribeTodayEarlyCheckoutTickets } from '../../services/earlyCheckoutService';
 import {
-  getOrCreateKioskDeviceId,
+  getGateTerminalDeviceId,
   mergeRemoteControlIntoSchedule,
   sendKioskHeartbeat,
   subscribeKioskRemoteControl,
@@ -282,7 +282,6 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
 
   // Ref tracking remote timestamp to distinguish our own updates from new remote commands
   const lastAppliedRemoteAtRef = useRef<string | undefined>(currentSchedule.kioskRemoteUpdatedAt);
-  const kioskDeviceIdRef = useRef<string>(getOrCreateKioskDeviceId());
   const latestRemoteControlRef = useRef<KioskRemoteCommandState | null>(null);
   const [remoteControlState, setRemoteControlState] = useState<KioskRemoteCommandState | null>(null);
   const lastAppliedCommandIdRef = useRef<string>('');
@@ -754,7 +753,7 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
         return;
       }
       void sendKioskHeartbeat({
-        deviceId: kioskDeviceIdRef.current,
+        deviceId: getGateTerminalDeviceId(gateLocation),
         deviceLabel,
         gateLocation,
         lastAppliedCommandId: lastAppliedCommandIdRef.current,

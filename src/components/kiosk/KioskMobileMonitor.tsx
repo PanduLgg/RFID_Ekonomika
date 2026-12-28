@@ -53,7 +53,7 @@ export interface KioskMobileMonitorProps {
  *
  * Memetakan tampilan secara aman sesuai role & capabilities:
  * - Tidak login / role 'kiosk' -> ParentMobileKiosk (Portal Orang Tua publik, zero PII leak)
- * - 'admin' -> AdminMobileKiosk (Remote PC Kiosk Monitor + 1-Tap Control + Preview Switcher)
+ * - 'admin' -> AdminMobileKiosk (Remote PC Kiosk Monitor + 1-Tap Control)
  * - 'guru_piket' -> PiketMobileKiosk (Pemantauan KBM: Siswa + Guru, read-only)
  * - 'kesiswaan' -> KesiswaanMobileKiosk (Pemantauan Siswa Only, tanpa data guru, read-only)
  */
@@ -92,10 +92,8 @@ export const KioskMobileMonitor: React.FC<KioskMobileMonitorProps> = ({
         allTodayLogs={allTodayLogs}
         allStudents={allStudents}
         allTeachers={allTeachers}
-        todayTickets={todayTickets}
         remoteControlState={remoteControlState}
         onOpenDashboard={onOpenDashboard}
-        onOpenLogin={onOpenLogin}
         onPreviewLog={onPreviewLog}
         onOpenDbInfoModal={onOpenDbInfoModal}
       />

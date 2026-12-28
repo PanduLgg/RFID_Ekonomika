@@ -19,7 +19,7 @@ import { hasPermission, TAB_PERMISSION_MAP } from '../../lib/permissions';
 import { DashboardShell } from '../layout/DashboardShell';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { subscribeTodayEarlyCheckoutTickets } from '../../services/earlyCheckoutService';
-import { fetchSchoolPrintAssets } from '../../services/schoolProfileService';
+import { fetchSchoolPrintAssets, subscribeSchoolPrintAssets } from '../../services/schoolProfileService';
 import { EarlyCheckoutTicket } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { useActionLock } from '../../hooks/useActionLock';
@@ -280,6 +280,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     refreshAllData();
     void fetchSchoolPrintAssets();
+    const unsubPrintAssets = subscribeSchoolPrintAssets(() => {
+      // Keeps in-memory print assets synced in real-time from Firebase Cloud
+    });
 
     const updateOffline = () => {
       setOfflinePendingCount(AttendanceStorage.getPendingSyncQueue().length);
@@ -310,6 +313,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       window.removeEventListener('online', updateOffline);
       window.removeEventListener('offline', updateOffline);
       unsubscribe();
+      unsubPrintAssets();
     };
   }, []);
 

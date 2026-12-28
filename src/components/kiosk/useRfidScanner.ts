@@ -122,13 +122,13 @@ export function useRfidScanner({
           // Timeout reached: Auto-cancel and notify
           if (!isMuted) {
             soundEngine.playError();
-            soundEngine.speakText('Waktu otorisasi izin pulang habis. Silakan hubungi Guru Piket.');
+            soundEngine.speakText('Waktu Tap izin pulang habis. Silakan hubungi Guru Piket.');
           }
 
           pendingEarlyAuthRef.current = null;
           setActiveOverlay({
             success: false,
-            message: 'Waktu Otorisasi Habis: Silakan Hubungi Guru Piket',
+            message: 'Waktu Tap Habis: Silakan Hubungi Guru Piket',
             reason: 'EARLY_AUTH_TIMEOUT',
             student: prev.student,
             scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`
@@ -307,7 +307,7 @@ export function useRfidScanner({
 
       setActiveOverlay({
         success: false,
-        message: 'Presensi Ditolak: Kartu RFID Belum Terdaftar di Sistem',
+        message: 'Presensi Ditolak: Kartu RFID tidak terdaftar',
         reason: 'UNREGISTERED_CARD',
         rfidUid: cleanUid,
         scanTime: `${new Date().toLocaleTimeString('id-ID')} WIB`,
@@ -316,7 +316,7 @@ export function useRfidScanner({
       if (!isMuted) {
         soundEngine.playError();
         scheduleDeferredSideEffects(() => {
-          soundEngine.speakText('Presensi ditolak. Kartu presensi belum terdaftar di sistem.');
+          soundEngine.speakText('Presensi ditolak. Kartu presensi tidak terdaftar.');
         });
       }
       return;
@@ -487,24 +487,24 @@ export function useRfidScanner({
               gender: result.teacher.gender
             });
             if (result.type === 'PULANG' || result.record?.type === 'PULANG') {
-              soundEngine.speakText(`Terima kasih, ${teacherName}. Presensi pulang Anda berhasil. Selamat beristirahat.`);
+              soundEngine.speakText(`Terima kasih, ${teacherName}. Presensi berhasil. Selamat beristirahat.`);
             } else {
-              soundEngine.speakText(`Selamat bertugas, ${teacherName}. Presensi masuk Anda berhasil.`);
+              soundEngine.speakText(`Selamat bertugas, ${teacherName}. Presensi Anda berhasil.`);
             }
           } else if (result.status === 'TERLAMBAT') {
             if (result.student) {
               const studentName = formatNameForSpeech(result.student.name, { gender: result.student.gender });
-              soundEngine.speakText(`Perhatian. ${studentName}, Anda terlambat.`);
+              soundEngine.speakText(`Perhatian. ${studentName}, absen terlambat.`);
             }
           } else if (result.record?.type === 'PULANG') {
             if (result.student) {
               const studentName = formatNameForSpeech(result.student.name, { gender: result.student.gender });
-              soundEngine.speakText(`${greeting}, ${studentName}. Presensi pulang berhasil. Hati-hati di jalan.`);
+              soundEngine.speakText(`${greeting}, ${studentName}. Presensi berhasil. Hati-hati di jalan.`);
             }
           } else {
             if (result.student) {
               const studentName = formatNameForSpeech(result.student.name, { gender: result.student.gender });
-              soundEngine.speakText(`${greeting}, ${studentName}. Presensi masuk berhasil.`);
+              soundEngine.speakText(`${greeting}, ${studentName}. Presensi berhasil.`);
             }
           }
         }
@@ -525,20 +525,20 @@ export function useRfidScanner({
           } else if (result.reason === 'KIOSK_CLOSED') {
             soundEngine.speakText('Presensi ditolak. Mesin presensi sedang ditutup.');
           } else if (result.reason === 'COOLDOWN_ACTIVE') {
-            soundEngine.speakText('Presensi ditolak. Mohon tunggu beberapa detik sebelum menempelkan kartu kembali.');
+            soundEngine.speakText('Presensi ditolak. Mohon tunggu beberapa detik.');
           } else if (result.reason === 'NO_CHECKIN_FOUND') {
-            soundEngine.speakText('Perhatian. Data presensi masuk pagi tidak ditemukan. Silakan lapor Guru Piket.');
+            soundEngine.speakText('Perhatian. Data presensi pagi tidak ditemukan.');
           } else if (result.reason === 'ALREADY_COMPLETED_TODAY') {
             if (result.userType === 'TEACHER' || result.teacher) {
               const teacherName = result.teacher
                 ? formatNameForSpeech(result.teacher.name, { isTeacher: true, gender: result.teacher.gender })
                 : (teacherSalutation || 'Anda');
-              soundEngine.speakText(`Presensi ditolak. Presensi ${teacherName} hari ini sudah lengkap.`);
+              soundEngine.speakText(`Presensi ditolak. Presensi ${teacherName} sudah lengkap.`);
             } else {
               const studentName = result.student
                 ? formatNameForSpeech(result.student.name, { gender: result.student.gender })
                 : studentLabel;
-              soundEngine.speakText(`Presensi ditolak. Presensi ${studentName} hari ini sudah lengkap.`);
+              soundEngine.speakText(`Presensi ditolak. Presensi ${studentName} sudah lengkap.`);
             }
           } else if (result.reason === 'ALREADY_CHECKED_IN') {
             if (result.userType === 'TEACHER' || result.teacher) {
@@ -549,12 +549,12 @@ export function useRfidScanner({
             }
           } else if (result.reason === 'ALREADY_CHECKED_OUT') {
             if (result.userType === 'TEACHER' || result.teacher) {
-              soundEngine.speakText('Presensi ditolak. Anda sudah presensi pulang hari ini.');
+              soundEngine.speakText('Presensi ditolak. Anda sudah presensi pulang.');
             } else {
-              soundEngine.speakText(`Presensi ditolak. ${studentLabel} sudah pulang hari ini.`);
+              soundEngine.speakText(`Presensi ditolak. ${studentLabel} sudah pulang.`);
             }
           } else if (result.reason === 'UNREGISTERED_CARD') {
-            soundEngine.speakText('Presensi ditolak. Kartu presensi belum terdaftar di sistem.');
+            soundEngine.speakText('Presensi ditolak. Kartu presensi tidak terdaftar.');
           } else {
             soundEngine.speakText('Presensi ditolak.');
           }

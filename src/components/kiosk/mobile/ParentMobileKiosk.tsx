@@ -40,8 +40,6 @@ export interface ParentMobileKioskProps {
   onOpenLogin: () => void;
   isOnline: boolean;
   sessionTheme?: { sessionBadgeText?: string };
-  /** True ketika sedang dipratinjau dari mode Admin Preview Switcher */
-  isAdminPreview?: boolean;
 }
 
 /**
@@ -62,8 +60,7 @@ export const ParentMobileKiosk: React.FC<ParentMobileKioskProps> = ({
   onOpenDashboard,
   onOpenLogin,
   isOnline,
-  sessionTheme,
-  isAdminPreview = false
+  sessionTheme
 }) => {
   const [nisnInput, setNisnInput] = useState<string>('');
   const [birthDateInput, setBirthDateInput] = useState<string>('');
@@ -116,7 +113,6 @@ export const ParentMobileKiosk: React.FC<ParentMobileKioskProps> = ({
   }, [rateLimitSecs]);
 
   const handleLogoSecretTap = () => {
-    if (isAdminPreview) return;
     logoTapCountRef.current += 1;
     if (logoTapTimerRef.current) clearTimeout(logoTapTimerRef.current);
     if (logoTapCountRef.current >= 5) {
@@ -231,13 +227,10 @@ export const ParentMobileKiosk: React.FC<ParentMobileKioskProps> = ({
 
   const compactTime = timeStr ? `${timeStr.slice(0, 5)} WIB` : '--.-- WIB';
   const sessionBadge = getCompactSessionBadge(isLocked, isCheckoutSession, sessionTheme);
-  const isStaffLoggedIn = Boolean(!isAdminPreview && currentUser && currentUser.role !== 'kiosk');
+  const isStaffLoggedIn = Boolean(currentUser && currentUser.role !== 'kiosk');
 
   return (
-    <div
-      className={`flex lg:hidden flex-col flex-1 min-h-0 h-full bg-[#F8FAFC] text-slate-900 overflow-y-auto ${isAdminPreview ? 'pb-16' : ''
-        }`}
-    >
+    <div className="flex lg:hidden flex-col flex-1 min-h-0 h-full bg-[#F8FAFC] text-slate-900 overflow-y-auto">
       {/* Header 2-Baris Bersih (Zero Truncation) */}
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200/80 px-5 pt-3.5 pb-3 space-y-2.5">
         {/* Baris 1: Logo + Nama Sekolah Penuh */}
@@ -443,7 +436,7 @@ export const ParentMobileKiosk: React.FC<ParentMobileKioskProps> = ({
           )}
         </section>
 
-        {/* Tombol kembali ke Dashboard jika staf biasa jatuh ke mode ini (bukan Admin Preview) */}
+        {/* Tombol kembali ke Dashboard jika staf biasa jatuh ke mode ini */}
         {isStaffLoggedIn && currentUser && (
           <button
             type="button"
@@ -461,7 +454,7 @@ export const ParentMobileKiosk: React.FC<ParentMobileKioskProps> = ({
         <div className="text-xs text-slate-400">
           {currentSchedule.schoolName || 'SMK Ekonomika Depok'} • TA {currentSchedule.academicYear || '2026/2027'}
         </div>
-        {!isStaffLoggedIn && !isAdminPreview && (
+        {!isStaffLoggedIn && (
           <button
             type="button"
             onClick={onOpenLogin}

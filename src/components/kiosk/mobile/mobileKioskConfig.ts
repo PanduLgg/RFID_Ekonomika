@@ -7,8 +7,6 @@ export type MobileKioskMode =
   | 'piket_kbm'
   | 'kesiswaan_student';
 
-export type AdminPreviewMode = 'parent' | 'piket_kbm' | 'kesiswaan_student';
-
 export interface MobileKioskCapabilities {
   mode: MobileKioskMode;
   roleBadgeLabel: string;
@@ -17,7 +15,6 @@ export interface MobileKioskCapabilities {
   canControlRemoteGate: boolean;
   canViewStudents: boolean;
   canViewTeachers: boolean;
-  canPreviewOtherModes: boolean;
 }
 
 export interface CompactSessionBadge {
@@ -70,7 +67,7 @@ export function getCompactSessionBadge(
 /**
  * Single source of truth untuk memetakan user & role ke mode Mobile Kiosk.
  * - Tidak login / role 'kiosk' -> Portal Orang Tua (zero staff capability)
- * - 'admin' -> Remote PC Kiosk Monitor + Preview Switcher
+ * - 'admin' -> Remote PC Kiosk Monitor & 1-Tap Control
  * - 'guru_piket' -> Pemantauan KBM (Siswa + Guru, read-only)
  * - 'kesiswaan' -> Pemantauan Siswa Only (tanpa data guru, read-only)
  * - Role kustom masa depan -> evaluasi dinamis berbasis permission
@@ -86,8 +83,7 @@ export function resolveMobileKioskCapabilities(
       canMonitorRemotePc: false,
       canControlRemoteGate: false,
       canViewStudents: false,
-      canViewTeachers: false,
-      canPreviewOtherModes: false
+      canViewTeachers: false
     };
   }
 
@@ -101,8 +97,7 @@ export function resolveMobileKioskCapabilities(
       canMonitorRemotePc: true,
       canControlRemoteGate: true,
       canViewStudents: true,
-      canViewTeachers: true,
-      canPreviewOtherModes: true
+      canViewTeachers: true
     };
   }
 
@@ -115,8 +110,7 @@ export function resolveMobileKioskCapabilities(
       canMonitorRemotePc: false,
       canControlRemoteGate: false,
       canViewStudents: false,
-      canViewTeachers: false,
-      canPreviewOtherModes: false
+      canViewTeachers: false
     };
   }
 
@@ -128,8 +122,7 @@ export function resolveMobileKioskCapabilities(
       canMonitorRemotePc: false,
       canControlRemoteGate: false,
       canViewStudents: true,
-      canViewTeachers: true,
-      canPreviewOtherModes: false
+      canViewTeachers: true
     };
   }
 
@@ -141,8 +134,7 @@ export function resolveMobileKioskCapabilities(
       canMonitorRemotePc: false,
       canControlRemoteGate: false,
       canViewStudents: true,
-      canViewTeachers: false,
-      canPreviewOtherModes: false
+      canViewTeachers: false
     };
   }
 
@@ -159,8 +151,7 @@ export function resolveMobileKioskCapabilities(
       canMonitorRemotePc: false,
       canControlRemoteGate: false,
       canViewStudents: true,
-      canViewTeachers: true,
-      canPreviewOtherModes: false
+      canViewTeachers: true
     };
   }
 
@@ -171,7 +162,6 @@ export function resolveMobileKioskCapabilities(
     canMonitorRemotePc: false,
     canControlRemoteGate: false,
     canViewStudents: true,
-    canViewTeachers: false,
-    canPreviewOtherModes: false
+    canViewTeachers: false
   };
 }

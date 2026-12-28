@@ -3769,6 +3769,32 @@ export class AttendanceStorage {
     this.syncScheduleToCloud(normalizedSchedule);
   }
 
+  /**
+   * Cloud-First Strict Save untuk Profil Sekolah & Identitas (settings/school_schedule).
+   * Menunggu konfirmasi penulisan ke Firebase Cloud Firestore terlebih dahulu sebelum
+   * memperbarui cache lokal, sehingga kegagalan cloud tidak pernah dianggap sukses.
+   */
+  static async saveScheduleAndAwaitCloud(schedule: SchoolSchedule): Promise<SchoolSchedule> {
+    const normalizedSchedule = this.normalizeSchedule(schedule);
+
+    if (isFirebaseConfigured) {
+      if (!this.isNetworkOnline()) {
+        throw new Error('Koneksi internet sedang offline. Perubahan Profil Sekolah wajib terhubung ke Firebase Cloud.');
+      }
+      await setDoc(
+        doc(db, 'settings', 'school_schedule'),
+        sanitizeForFirestore(normalizedSchedule),
+        { merge: true }
+      );
+    }
+
+    if (typeof window !== 'undefined') {
+      safeStorageSet(STORAGE_KEYS.SCHEDULE, JSON.stringify(normalizedSchedule));
+      this.broadcastSync('SCHEDULE_UPDATED', normalizedSchedule);
+    }
+    return normalizedSchedule;
+  }
+
   // --- DEVICE AUTHORIZATION (DEPRECATED / REMOVED) ---
   static isDeviceVerifiedToday(): boolean {
     return true;

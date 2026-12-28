@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { PageHeader } from '../ui/PageHeader';
 import { KioskHeartbeat, KioskRemoteCommandState, SchoolSchedule } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
@@ -23,6 +23,8 @@ import { useConfirm } from '../../context/ConfirmContext';
 import { evaluateOperationalState, parseTimeToMinutes } from '../../services/scheduleService';
 import { useActionLock } from '../../hooks/useActionLock';
 import {
+  cleanupStaleKioskHeartbeats,
+  consolidateKioskHeartbeats,
   formatLastSeenRelative,
   isKioskCommandAcknowledged,
   isKioskHeartbeatOnline,
@@ -76,6 +78,10 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
     });
     const unsubHeartbeats = subscribeKioskHeartbeats((list) => {
       setKioskHeartbeats(list);
+      if (!hasCleanedStaleRef.current && list.length > 1) {
+        hasCleanedStaleRef.current = true;
+        void cleanupStaleKioskHeartbeats(list);
+      }
     });
     const tick = setInterval(() => setHeartbeatNowMs(Date.now()), 5000);
     return () => {
@@ -85,12 +91,18 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
     };
   }, []);
 
+  const hasCleanedStaleRef = useRef<boolean>(false);
+  const consolidatedHeartbeats = useMemo(
+    () => consolidateKioskHeartbeats(kioskHeartbeats, heartbeatNowMs),
+    [kioskHeartbeats, heartbeatNowMs]
+  );
+
   const effectiveScheduleForState = mergeRemoteControlIntoSchedule(scheduleForm, remoteControlState);
   const currentOpState = evaluateOperationalState(effectiveScheduleForState);
   const isModeClose = Boolean(effectiveScheduleForState.manualScannerLock);
   const isModeOverride = Boolean(effectiveScheduleForState.manualGateOverride && !effectiveScheduleForState.manualScannerLock);
   const isModeAuto = !isModeClose && !isModeOverride;
-  const onlineKioskCount = kioskHeartbeats.filter((hb) => isKioskHeartbeatOnline(hb, heartbeatNowMs)).length;
+  const onlineKioskCount = consolidatedHeartbeats.filter((hb) => isKioskHeartbeatOnline(hb, heartbeatNowMs)).length;
 
   const handleSetKioskGateMode = async (mode: 'close' | 'auto' | 'override', customNote?: string) => {
     const noteToSave = (customNote !== undefined ? customNote : remoteNote).trim();
@@ -447,13 +459,13 @@ export const KioskScheduleSettings: React.FC<KioskScheduleSettingsProps> = ({
             </span>
           </div>
 
-          {kioskHeartbeats.length === 0 ? (
+          {consolidatedHeartbeats.length === 0 ? (
             <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 rounded-lg px-3 py-2">
               Belum ada sinyal heartbeat dari PC Kiosk. Pastikan layar <code className="font-mono">/kiosk</code> sedang terbuka dan terhubung internet.
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {kioskHeartbeats.slice(0, 4).map((hb) => {
+              {consolidatedHeartbeats.map((hb) => {
                 const online = isKioskHeartbeatOnline(hb, heartbeatNowMs);
                 const acked = isKioskCommandAcknowledged(hb, remoteControlState);
                 return (

@@ -26,7 +26,6 @@ export interface KesiswaanMobileKioskProps {
   onPreviewLog?: (log: AttendanceRecord) => void;
   roleBadgeLabel?: string;
   roleBadgeClass?: string;
-  isAdminPreview?: boolean;
 }
 
 /**
@@ -46,8 +45,7 @@ export const KesiswaanMobileKiosk: React.FC<KesiswaanMobileKioskProps> = ({
   onBackToDashboard,
   onPreviewLog,
   roleBadgeLabel = 'KESISWAAN • SISWA',
-  roleBadgeClass = 'bg-violet-50 text-violet-700 border-violet-200',
-  isAdminPreview = false
+  roleBadgeClass = 'bg-violet-50 text-violet-700 border-violet-200'
 }) => {
   const [activeTab, setActiveTab] = useState<KesiswaanTab>('present');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -157,7 +155,7 @@ export const KesiswaanMobileKiosk: React.FC<KesiswaanMobileKioskProps> = ({
       onBackToDashboard={onBackToDashboard}
       subHeader={subHeader}
     >
-      <div className={`px-3.5 py-3 max-w-md mx-auto w-full ${isAdminPreview ? 'pb-20' : 'pb-6'}`}>
+      <div className="px-3.5 py-3 max-w-md mx-auto w-full pb-6">
         <StudentQuickList
           mode={activeTab}
           data={studentData}

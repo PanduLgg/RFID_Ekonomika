@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KioskHeartbeat,
   KioskRemoteCommandState,
@@ -6,6 +6,8 @@ import {
   SchoolSchedule
 } from '../../../../types';
 import {
+  cleanupStaleKioskHeartbeats,
+  consolidateKioskHeartbeats,
   formatLastSeenRelative,
   isKioskCommandAcknowledged,
   isKioskHeartbeatOnline,
@@ -31,16 +33,21 @@ export const RemoteTerminalCard: React.FC<RemoteTerminalCardProps> = ({
   updatedByName
 }) => {
   const { toast } = useToast();
-  const [heartbeats, setHeartbeats] = useState<KioskHeartbeat[]>([]);
+  const [rawHeartbeats, setRawHeartbeats] = useState<KioskHeartbeat[]>([]);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [isSending, setIsSending] = useState<boolean>(false);
   const [remoteNoteDraft, setRemoteNoteDraft] = useState<string>(
     () => remoteControlState?.remoteNote || currentSchedule.kioskRemoteNote || ''
   );
+  const hasCleanedStaleRef = useRef<boolean>(false);
 
   useEffect(() => {
     const unsub = subscribeKioskHeartbeats((list) => {
-      setHeartbeats(list);
+      setRawHeartbeats(list);
+      if (!hasCleanedStaleRef.current && list.length > 1) {
+        hasCleanedStaleRef.current = true;
+        void cleanupStaleKioskHeartbeats(list);
+      }
     });
     const timer = setInterval(() => setNowTick(Date.now()), 5000);
     return () => {
@@ -48,6 +55,11 @@ export const RemoteTerminalCard: React.FC<RemoteTerminalCardProps> = ({
       clearInterval(timer);
     };
   }, []);
+
+  const heartbeats = useMemo(
+    () => consolidateKioskHeartbeats(rawHeartbeats, nowTick),
+    [rawHeartbeats, nowTick]
+  );
 
   const activeMode: KioskRemoteMode =
     remoteControlState?.mode ||
@@ -115,7 +127,7 @@ export const RemoteTerminalCard: React.FC<RemoteTerminalCardProps> = ({
             terbuka di komputer gerbang.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2">
+          <div className={`grid gap-2 ${heartbeats.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
             {heartbeats.map((hb) => {
               const online = isKioskHeartbeatOnline(hb, nowTick);
               const acked = isKioskCommandAcknowledged(hb, remoteControlState);

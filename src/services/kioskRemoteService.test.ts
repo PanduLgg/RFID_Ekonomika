@@ -1,13 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import {
+  consolidateKioskHeartbeats,
   formatLastSeenRelative,
+  getGateTerminalDeviceId,
   isKioskCommandAcknowledged,
   isKioskHeartbeatOnline,
   KIOSK_HEARTBEAT_INTERVAL_MS,
   KIOSK_ONLINE_THRESHOLD_MS,
   mergeRemoteControlIntoSchedule
 } from './kioskRemoteService';
-import { KioskRemoteCommandState, SchoolSchedule } from '../types';
+import { KioskHeartbeat, KioskRemoteCommandState, SchoolSchedule } from '../types';
 
 const baseSchedule: SchoolSchedule = {
   entryStartTime: '06:00',
@@ -81,5 +83,45 @@ describe('kioskRemoteService', () => {
     expect(formatLastSeenRelative(now - 25_000, now)).toBe('25 dtk lalu');
     expect(formatLastSeenRelative(now - 180_000, now)).toBe('3 mnt lalu');
     expect(formatLastSeenRelative(now - 7_200_000, now)).toBe('2 jam lalu');
+  });
+
+  it('returns deterministic terminal device IDs per gate location', () => {
+    expect(getGateTerminalDeviceId('pintu_depan')).toBe('kiosk_pintu_depan');
+    expect(getGateTerminalDeviceId('pintu_belakang')).toBe('kiosk_pintu_belakang');
+  });
+
+  it('consolidates duplicate heartbeats into at most 1 entry per gate prioritizing online & latest', () => {
+    const now = 1_700_000_000_000;
+    const makeHb = (overrides: Partial<KioskHeartbeat>): KioskHeartbeat => ({
+      deviceId: 'kiosk_rand_1',
+      deviceLabel: 'Kiosk Gerbang Depan',
+      gateLocation: 'pintu_depan',
+      lastSeenAt: now - 3_600_000,
+      lastSeenIso: new Date(now - 3_600_000).toISOString(),
+      lastAppliedCommandId: 'cmd_1',
+      effectivePhase: 'masuk',
+      isKioskClosed: false,
+      isKioskLocked: false,
+      manualScannerLock: false,
+      manualGateOverride: false,
+      localUnlockOverride: false,
+      isOnline: true,
+      ...overrides
+    });
+
+    const list: KioskHeartbeat[] = [
+      makeHb({ deviceId: 'kiosk_old_1', gateLocation: 'pintu_depan', lastSeenAt: now - 600_000 }),
+      makeHb({ deviceId: 'kiosk_pintu_depan', gateLocation: 'pintu_depan', lastSeenAt: now - 5_000 }),
+      makeHb({ deviceId: 'kiosk_old_2', gateLocation: 'pintu_depan', lastSeenAt: now - 3_600_000 }),
+      makeHb({ deviceId: 'kiosk_back_old', gateLocation: 'pintu_belakang', lastSeenAt: now - 1_200_000 }),
+      makeHb({ deviceId: 'kiosk_back_newer', gateLocation: 'pintu_belakang', lastSeenAt: now - 600_000 })
+    ];
+
+    const consolidated = consolidateKioskHeartbeats(list, now);
+    expect(consolidated).toHaveLength(2);
+    expect(consolidated[0].deviceId).toBe('kiosk_pintu_depan');
+    expect(consolidated[0].gateLocation).toBe('pintu_depan');
+    expect(consolidated[1].deviceId).toBe('kiosk_back_newer');
+    expect(consolidated[1].gateLocation).toBe('pintu_belakang');
   });
 });
