@@ -1,10 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Landmark,
-  Users,
-  UserCheck,
-  GraduationCap,
-  CalendarDays,
   Building2,
   MapPin,
   FileSignature,
@@ -15,12 +11,11 @@ import {
   CheckCircle2,
   Stamp,
   Image as ImageIcon,
-  FileText,
-  Sparkles,
-  Filter
+  FileText
 } from 'lucide-react';
 import { PageHeader } from '../ui/PageHeader';
 import { SchoolLogo } from '../ui/SchoolLogo';
+import { SchoolProfileAnalyticsSection } from './profile-charts/SchoolProfileAnalyticsSection';
 import { SchoolPrintAssets, SchoolSchedule, Student, Teacher } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import { processPrintAssetImage } from '../../lib/imageUtils';
@@ -48,15 +43,6 @@ export interface SchoolProfilePageProps {
   onScheduleUpdated: (updated: SchoolSchedule) => void;
 }
 
-/**
- * Ekstrak tingkat kelas (X, XI, XII, VII, VIII, IX, dll.) dari nama rombel.
- */
-function extractGradeLevel(className: string): string {
-  const trimmed = (className || '').trim().toUpperCase();
-  const match = trimmed.match(/^(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I|\d+)\b/);
-  return match ? match[1] : 'LAINNYA';
-}
-
 export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
   schedule,
   students,
@@ -77,10 +63,6 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
   // Form state — Private Print Assets (saved to settings/school_print_assets)
   const [printAssets, setPrintAssets] = useState<SchoolPrintAssets>(() => getSchoolPrintAssetsLocal());
   const [isLoadingAssets, setIsLoadingAssets] = useState(false);
-
-  // Live Statistics Filter state
-  const [gradeFilter, setGradeFilter] = useState<string>('ALL');
-  const [classFilter, setClassFilter] = useState<string>('ALL');
 
   // Live A4 Preview Orientation
   const [previewOrientation, setPreviewOrientation] = useState<'portrait' | 'landscape'>('portrait');
@@ -107,87 +89,6 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
       mounted = false;
     };
   }, []);
-
-  // Derive unique grade levels & filtered classes
-  const allClassNames = useMemo(() => {
-    const set = new Set<string>(classes.filter(Boolean));
-    students.forEach((s) => {
-      if (s.class) set.add(s.class);
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'id'));
-  }, [classes, students]);
-
-  const gradeLevels = useMemo(() => {
-    const order = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-    const set = new Set<string>();
-    allClassNames.forEach((c) => set.add(extractGradeLevel(c)));
-    return Array.from(set).sort((a, b) => {
-      const ia = order.indexOf(a);
-      const ib = order.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
-  }, [allClassNames]);
-
-  const classesInSelectedGrade = useMemo(() => {
-    if (gradeFilter === 'ALL') return allClassNames;
-    return allClassNames.filter((c) => extractGradeLevel(c) === gradeFilter);
-  }, [allClassNames, gradeFilter]);
-
-  useEffect(() => {
-    if (classFilter !== 'ALL' && !classesInSelectedGrade.includes(classFilter)) {
-      setClassFilter('ALL');
-    }
-  }, [classFilter, classesInSelectedGrade]);
-
-  // Auto-computed live statistics (never drifts out of sync with master data)
-  const filteredStudents = useMemo(() => {
-    return students.filter((s) => {
-      if (gradeFilter !== 'ALL' && extractGradeLevel(s.class) !== gradeFilter) return false;
-      if (classFilter !== 'ALL' && s.class !== classFilter) return false;
-      return true;
-    });
-  }, [students, gradeFilter, classFilter]);
-
-  const stats = useMemo(() => {
-    const maleStudents = filteredStudents.filter((s) => s.gender === 'L').length;
-    const femaleStudents = filteredStudents.filter((s) => s.gender === 'P').length;
-    const rfidStudents = filteredStudents.filter((s) => Boolean(s.rfidUid && s.rfidUid.trim())).length;
-
-    const maleTeachers = teachers.filter((t) => t.gender === 'L').length;
-    const femaleTeachers = teachers.filter((t) => t.gender === 'P').length;
-    const rfidTeachers = teachers.filter((t) => Boolean(t.rfidUid && t.rfidUid.trim())).length;
-
-    const activeClassCount =
-      classFilter !== 'ALL' ? 1 : classesInSelectedGrade.length;
-
-    const perClass = classesInSelectedGrade.map((cls) => {
-      const list = students.filter((s) => s.class === cls);
-      return {
-        className: cls,
-        grade: extractGradeLevel(cls),
-        total: list.length,
-        male: list.filter((s) => s.gender === 'L').length,
-        female: list.filter((s) => s.gender === 'P').length,
-        rfid: list.filter((s) => Boolean(s.rfidUid && s.rfidUid.trim())).length
-      };
-    });
-
-    return {
-      totalStudents: filteredStudents.length,
-      maleStudents,
-      femaleStudents,
-      rfidStudents,
-      totalTeachers: teachers.length,
-      maleTeachers,
-      femaleTeachers,
-      rfidTeachers,
-      activeClassCount,
-      perClass: classFilter !== 'ALL' ? perClass.filter((x) => x.className === classFilter) : perClass
-    };
-  }, [filteredStudents, teachers, classesInSelectedGrade, classFilter, students]);
 
   // Image upload handlers
   const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -369,159 +270,14 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
         description="Sumber tunggal identitas sekolah, statistik guru & siswa real-time, logo, kop surat, serta tanda tangan & stempel Kepala Sekolah untuk seluruh aplikasi dan hasil export."
       />
 
-      {/* 1. LIVE PANGKALAN DATA STATISTICS (AUTO-COMPUTED + FILTER TINGKAT & KELAS) */}
-      <div className="ui-card p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span>Statistik Pangkalan Data Sekolah (Otomatis Real-Time)</span>
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Dihitung otomatis dari Master Data Siswa, Guru, dan Kelas agar selalu sinkron. Gunakan filter di samping untuk melihat sebaran per tingkat atau kelas.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-              <Filter className="w-3.5 h-3.5" />
-              <span>Filter:</span>
-            </div>
-            <select
-              value={gradeFilter}
-              onChange={(e) => setGradeFilter(e.target.value)}
-              aria-label="Filter Tingkat"
-              className="ui-input h-9 text-xs font-semibold cursor-pointer min-w-[130px]"
-            >
-              <option value="ALL">Semua Tingkat</option>
-              {gradeLevels.map((g) => (
-                <option key={g} value={g}>
-                  Tingkat {g}
-                </option>
-              ))}
-            </select>
-            <select
-              value={classFilter}
-              onChange={(e) => setClassFilter(e.target.value)}
-              aria-label="Filter Kelas"
-              className="ui-input h-9 text-xs font-semibold cursor-pointer min-w-[150px]"
-            >
-              <option value="ALL">Semua Kelas ({classesInSelectedGrade.length})</option>
-              {classesInSelectedGrade.map((cls) => (
-                <option key={cls} value={cls}>
-                  {cls}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* 4 KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Jumlah Siswa
-              </span>
-              <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            </div>
-            <div className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white mt-1.5">
-              {stats.totalStudents}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2">
-              <span>L: <strong className="text-slate-700 dark:text-slate-200">{stats.maleStudents}</strong></span>
-              <span>•</span>
-              <span>P: <strong className="text-slate-700 dark:text-slate-200">{stats.femaleStudents}</strong></span>
-              <span>•</span>
-              <span>RFID: <strong className="text-emerald-600 dark:text-emerald-400">{stats.rfidStudents}</strong></span>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Jumlah Rombel / Kelas
-              </span>
-              <GraduationCap className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-            </div>
-            <div className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white mt-1.5">
-              {stats.activeClassCount}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              {gradeFilter === 'ALL' ? `${gradeLevels.length} tingkatan aktif` : `Khusus Tingkat ${gradeFilter}`}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Jumlah Guru & PTK
-              </span>
-              <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white mt-1.5">
-              {stats.totalTeachers}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2">
-              <span>L: <strong className="text-slate-700 dark:text-slate-200">{stats.maleTeachers}</strong></span>
-              <span>•</span>
-              <span>P: <strong className="text-slate-700 dark:text-slate-200">{stats.femaleTeachers}</strong></span>
-              <span>•</span>
-              <span>RFID: <strong className="text-emerald-600 dark:text-emerald-400">{stats.rfidTeachers}</strong></span>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Tahun Ajaran Aktif
-              </span>
-              <CalendarDays className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-            </div>
-            <div className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white mt-1.5">
-              {form.academicYear || '2026/2027'}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Semester <strong className="text-slate-700 dark:text-slate-200">{form.academicSemester || 'Ganjil'}</strong> • NPSN{' '}
-              <strong className="font-mono text-slate-700 dark:text-slate-200">{form.npsn || '-'}</strong>
-            </div>
-          </div>
-        </div>
-
-        {/* Compact Class Distribution Table */}
-        {stats.perClass.length > 0 && (
-          <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-            <div className="max-h-52 overflow-y-auto slim-scrollbar">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-slate-50 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 uppercase text-[11px] font-semibold border-b border-slate-200 dark:border-slate-800 sticky top-0">
-                  <tr>
-                    <th className="py-2.5 px-3.5">Kelas / Rombel</th>
-                    <th className="py-2.5 px-3 text-center">Tingkat</th>
-                    <th className="py-2.5 px-3 text-center">Total Siswa</th>
-                    <th className="py-2.5 px-3 text-center">Laki-laki</th>
-                    <th className="py-2.5 px-3 text-center">Perempuan</th>
-                    <th className="py-2.5 px-3 text-center">Kartu RFID Aktif</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 bg-white dark:bg-[#151F32]">
-                  {stats.perClass.map((row) => (
-                    <tr key={row.className} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td className="py-2 px-3.5 font-bold text-slate-900 dark:text-white">{row.className}</td>
-                      <td className="py-2 px-3 text-center font-mono text-slate-600 dark:text-slate-300">{row.grade}</td>
-                      <td className="py-2 px-3 text-center font-mono font-bold text-slate-900 dark:text-white">{row.total}</td>
-                      <td className="py-2 px-3 text-center font-mono text-slate-600 dark:text-slate-300">{row.male}</td>
-                      <td className="py-2 px-3 text-center font-mono text-slate-600 dark:text-slate-300">{row.female}</td>
-                      <td className="py-2 px-3 text-center font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                        {row.rfid}/{row.total}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </div>
+      {/* 1. LIVE PANGKALAN DATA VISUALIZATION (2x2 ANIMATED INTERACTIVE CHARTS) */}
+      <SchoolProfileAnalyticsSection
+        students={students}
+        teachers={teachers}
+        classes={classes}
+        academicYear={form.academicYear}
+        academicSemester={form.academicSemester}
+      />
 
       {/* 2. MASTER FORM: IDENTITAS, ALAMAT, PEJABAT & ASET CETAK */}
       <form onSubmit={handleSaveAll} className="space-y-5">
