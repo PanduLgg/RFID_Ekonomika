@@ -56,6 +56,12 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
 
   // 2. Data Master
   {
+    id: 'manage_school_profile',
+    label: 'Profil & Pangkalan Data Sekolah',
+    description: 'Mengelola identitas sekolah, yayasan, NPSN, logo, pejabat penandatangan, TTD, stempel, dan kop surat.',
+    category: 'Data Master'
+  },
+  {
     id: 'manage_students',
     label: 'Kelola Master Data Siswa',
     description: 'Menambah, mengedit biodata, menghapus siswa, serta pairing kartu RFID siswa.',
@@ -157,6 +163,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<'admin' | 'guru_piket' | 'kesiswaa
     'followup_actions',
     'access_kiosk',
     'manage_early_checkout',
+    'manage_school_profile',
     'manage_students',
     'manage_teachers',
     'manage_classes',
@@ -192,6 +199,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<'admin' | 'guru_piket' | 'kesiswaa
     'followup_actions',
     'access_kiosk',
     'manage_early_checkout',
+    'manage_school_profile',
     'manage_students',
     'view_reports',
     'view_monthly_matrix',
@@ -281,6 +289,7 @@ export function getDefaultPermissionsForRole(role: string): PermissionKey[] {
  */
 export const ROUTE_PERMISSION_MAP: Record<string, PermissionKey> = {
   '/dashboard': 'view_overview',
+  '/profil-sekolah': 'manage_school_profile',
   '/siswa': 'manage_students',
   '/guru': 'manage_teachers',
   '/kelas': 'manage_classes',
@@ -307,6 +316,7 @@ export const ROUTE_PERMISSION_MAP: Record<string, PermissionKey> = {
  */
 export const TAB_PERMISSION_MAP: Record<string, PermissionKey> = {
   overview: 'view_overview',
+  school_profile: 'manage_school_profile',
   students: 'manage_students',
   teachers: 'manage_teachers',
   classes: 'manage_classes',

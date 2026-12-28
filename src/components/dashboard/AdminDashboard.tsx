@@ -19,6 +19,7 @@ import { hasPermission, TAB_PERMISSION_MAP } from '../../lib/permissions';
 import { DashboardShell } from '../layout/DashboardShell';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { subscribeTodayEarlyCheckoutTickets } from '../../services/earlyCheckoutService';
+import { fetchSchoolPrintAssets } from '../../services/schoolProfileService';
 import { EarlyCheckoutTicket } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { useActionLock } from '../../hooks/useActionLock';
@@ -44,6 +45,7 @@ const TeacherMonthlyMatrixReport = React.lazy(() => import('../reports/TeacherMo
 const EarlyCheckoutPage = React.lazy(() => import('../reports/EarlyCheckoutPage').then(m => ({ default: m.EarlyCheckoutPage })));
 
 // Settings Components (Lazy-loaded)
+const SchoolProfilePage = React.lazy(() => import('../settings/SchoolProfilePage').then(m => ({ default: m.SchoolProfilePage })));
 const KioskScheduleSettings = React.lazy(() => import('../settings/KioskScheduleSettings').then(m => ({ default: m.KioskScheduleSettings })));
 const KioskAppearanceSettings = React.lazy(() => import('../settings/KioskAppearanceSettings').then(m => ({ default: m.KioskAppearanceSettings })));
 const CloudBackupTab = React.lazy(() => import('../settings/CloudBackupTab').then(m => ({ default: m.CloudBackupTab })));
@@ -79,6 +81,7 @@ interface AdminDashboardProps {
 
 type AdminTab =
   | 'overview'
+  | 'school_profile'
   | 'students'
   | 'teachers'
   | 'classes'
@@ -276,6 +279,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   useEffect(() => {
     refreshAllData();
+    void fetchSchoolPrintAssets();
 
     const updateOffline = () => {
       setOfflinePendingCount(AttendanceStorage.getPendingSyncQueue().length);
@@ -714,12 +718,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               )}
 
+              {/* TAB: PROFIL SEKOLAH (KHUSUS ADMIN) */}
+              {activeTab === 'school_profile' && (
+                <ErrorBoundary fallbackTitle="Profil Sekolah Belum Dapat Ditampilkan">
+                  <SchoolProfilePage
+                    schedule={schedule}
+                    students={students}
+                    teachers={teachers}
+                    classes={classes}
+                    currentUsername={currentUser?.username}
+                    onScheduleUpdated={(updated) => {
+                      setSchedule(updated);
+                    }}
+                  />
+                </ErrorBoundary>
+              )}
+
               {/* TAB 10: TAMPILAN KIOSK & RUNNING TEXT (REFACTORED 1C) */}
               {activeTab === 'announcements' && (
                 <KioskAppearanceSettings
                   schedule={schedule}
                   onScheduleUpdated={(updated) => {
                     setSchedule(updated);
+                  }}
+                  onNavigateToSchoolProfile={() => {
+                    setActiveTab('school_profile');
+                    navigate(getPathFromTab('school_profile') || '/profil-sekolah');
                   }}
                   showToast={showToast}
                 />

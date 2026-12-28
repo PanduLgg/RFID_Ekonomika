@@ -44,8 +44,19 @@ rules_version = '2';
 //   - name: string (optional, 1..100)
 //
 // Collection: settings
-// Document IDs: 'school_schedule' (public read for Kiosk & LoginPage branding),
-//               'alumni_data', 'academic_archives', etc. (staff-only read/write)
+// Document IDs:
+//   - 'school_schedule': public read for Kiosk, LoginPage & ParentMobileKiosk branding; Admin-only create/update/delete
+//   - 'school_print_assets': staff-only read (NEVER public — protects principal digital signature & school stamp); Admin-only validated create/update/delete
+//     Fields (strictly whitelisted with hasOnly):
+//       - principalSignatureImage: string | null (optional, <= 400000 chars, base64 PNG/WebP data URI)
+//       - schoolStampImage: string | null (optional, <= 400000 chars, base64 PNG/WebP data URI)
+//       - letterheadHeaderImage: string | null (optional, <= 400000 chars, base64 PNG/WebP data URI)
+//       - letterheadFooterImage: string | null (optional, <= 400000 chars, base64 PNG/WebP data URI)
+//       - showDigitalSignature: bool | null (optional)
+//       - showDigitalStamp: bool | null (optional)
+//       - updatedAt: string | null (optional, <= 64)
+//       - updatedBy: string | null (optional, <= 128)
+//   - 'alumni_data', 'academic_archives', etc.: staff-only read/write/delete
 //
 // Collection: attendance_records (Append-only for Kiosk; staff-only update; immutable delete)
 // Document ID: recordId (string, 1..128, matches data.id)
@@ -475,6 +486,27 @@ service cloud.firestore {
         && isValidString(data.updatedAt, 1, 64);
     }
 
+    function isValidSchoolPrintAssets(data) {
+      return data.keys().hasOnly([
+          'principalSignatureImage',
+          'schoolStampImage',
+          'letterheadHeaderImage',
+          'letterheadFooterImage',
+          'showDigitalSignature',
+          'showDigitalStamp',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && isValidOptionalString(data, 'principalSignatureImage', 400000)
+        && isValidOptionalString(data, 'schoolStampImage', 400000)
+        && isValidOptionalString(data, 'letterheadHeaderImage', 400000)
+        && isValidOptionalString(data, 'letterheadFooterImage', 400000)
+        && (!('showDigitalSignature' in data) || data.showDigitalSignature == null || data.showDigitalSignature is bool)
+        && (!('showDigitalStamp' in data) || data.showDigitalStamp == null || data.showDigitalStamp is bool)
+        && isValidOptionalString(data, 'updatedAt', 64)
+        && isValidOptionalString(data, 'updatedBy', 128);
+    }
+
     // ===============================================================
     // Default Deny All
     // ===============================================================
@@ -507,10 +539,22 @@ service cloud.firestore {
       allow delete: if isStaff() && isValidId(classId);
     }
 
-    // Settings Collection (school_schedule is public read for Kiosk & LoginPage; all other docs are staff-only)
+    // Settings Collection:
+    // - school_schedule: public read for Kiosk, LoginPage & ParentMobileKiosk; Admin-only create/update/delete
+    // - school_print_assets: staff-only read (NEVER public — protects principal signature & school stamp); Admin-only validated create/update/delete
+    // - other settings docs (e.g. alumni_data, academic_archives): staff-only read/write/delete
     match /settings/{settingId} {
       allow read: if settingId == 'school_schedule' || isStaff();
-      allow create, update, delete: if isStaff() && isValidId(settingId);
+      allow create, update: if isValidId(settingId) && (
+        settingId == 'school_print_assets'
+          ? (isAdmin() && isValidSchoolPrintAssets(request.resource.data))
+          : (settingId == 'school_schedule' ? isAdmin() : isStaff())
+      );
+      allow delete: if isValidId(settingId) && (
+        (settingId == 'school_schedule' || settingId == 'school_print_assets')
+          ? isAdmin()
+          : isStaff()
+      );
     }
 
     // Attendance Records Collection (Kiosk append-only create; staff-only update; immutable delete)

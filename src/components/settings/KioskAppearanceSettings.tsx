@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { PageHeader } from '../ui/PageHeader';
 import { SchoolSchedule } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
-import { processAndCompressImage } from '../../lib/imageUtils';
 import { SchoolLogo } from '../ui/SchoolLogo';
 import {
   MARQUEE_THEMES_CONFIG,
@@ -12,14 +11,13 @@ import {
   Palette,
   Sliders,
   Building2,
-  Image as ImageIcon,
-  UploadCloud,
   AlignCenter,
   AlignLeft,
   Check,
   Gauge,
   Type,
-  Save
+  Save,
+  ArrowRight
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { useActionLock } from '../../hooks/useActionLock';
@@ -28,12 +26,14 @@ import { getLocalRemoteControlState, mergeRemoteControlIntoSchedule } from '../.
 export interface KioskAppearanceSettingsProps {
   schedule: SchoolSchedule;
   onScheduleUpdated: (updated: SchoolSchedule) => void;
+  onNavigateToSchoolProfile?: () => void;
   showToast?: (msg: string) => void;
 }
 
 export const KioskAppearanceSettings: React.FC<KioskAppearanceSettingsProps> = ({
   schedule,
   onScheduleUpdated,
+  onNavigateToSchoolProfile,
   showToast
 }) => {
   const { toast } = useToast();
@@ -96,120 +96,37 @@ export const KioskAppearanceSettings: React.FC<KioskAppearanceSettingsProps> = (
         </div>
 
         <form onSubmit={handleSaveSchedule} className="space-y-6">
-          {/* OPSI 1: IDENTITAS SEKOLAH & LOGO KIOSK */}
+          {/* OPSI 1: RINGKASAN IDENTITAS SEKOLAH (DIKELOLA DI PROFIL SEKOLAH) */}
           <div className="space-y-3 pb-5 border-b border-slate-200 dark:border-slate-700/80">
-            <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>1. Identitas Sekolah & Logo Kiosk</span>
-            </label>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Nama Sekolah */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Nama Instansi / Sekolah (Tampil di Navbar & Kiosk)
-                </label>
-                <input
-                  type="text"
-                  value={scheduleForm.schoolName}
-                  onChange={(e) => setScheduleForm({ ...scheduleForm, schoolName: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-[#0B1120] border border-slate-300 dark:border-slate-700 rounded-lg px-3.5 h-10 font-bold uppercase text-xs text-slate-900 dark:text-slate-100 outline-none focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
-                  placeholder="Contoh: SMK EKONOMIKA DEPOK"
-                  required
-                />
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 block">
-                  Nama utama yang terbaca oleh siswa/guru saat tap kartu di monitor.
-                </span>
-              </div>
-
-              {/* Sub-judul / Slogan */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Sub-Judul / Jenjang Sekolah (Keterangan di Bawah Nama)
-                </label>
-                <input
-                  type="text"
-                  value={scheduleForm.schoolSubtitle || ''}
-                  onChange={(e) => setScheduleForm({ ...scheduleForm, schoolSubtitle: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-[#0B1120] border border-slate-300 dark:border-slate-700 rounded-lg px-3.5 h-10 font-medium text-xs text-slate-900 dark:text-slate-100 outline-none focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
-                  placeholder="Contoh: SMART SYSTEM RFID ATTENDANCE / Sistem Presensi Terpadu"
-                />
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 block">
-                  Sub-teks penjelas di bawah nama sekolah pada header monitor Kiosk.
-                </span>
-              </div>
-            </div>
-
-            {/* Logo Sekolah */}
-            <div className="space-y-3 mt-2 bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700/80 rounded-xl p-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-16 h-16 rounded-xl bg-white p-1.5 border border-slate-300 dark:border-slate-600 shadow-xs flex items-center justify-center shrink-0 overflow-hidden relative">
-                    <SchoolLogo size="xs" customUrl={scheduleForm.schoolLogo} className="w-full h-full max-w-full max-h-full" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <ImageIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                      <span>Logo Identitas Kiosk</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      {scheduleForm.schoolLogo?.trim() ? 'Logo kustom aktif (tersimpan di cloud).' : 'Menggunakan logo default aplikasi.'}
-                    </p>
-                  </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700/80 rounded-xl p-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-12 h-12 rounded-xl bg-white p-1.5 border border-slate-300 dark:border-slate-600 shadow-2xs flex items-center justify-center shrink-0 overflow-hidden">
+                  <SchoolLogo size="xs" customUrl={scheduleForm.schoolLogo} className="w-full h-full max-w-full max-h-full" />
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <label className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 shadow-sm">
-                    <UploadCloud className="w-4 h-4" />
-                    <span>Unggah Logo (PNG/JPG)</span>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          try {
-                            const compressedBase64 = await processAndCompressImage(file, 256, 256, 0.88);
-                            setScheduleForm((prev) => ({ ...prev, schoolLogo: compressedBase64 }));
-                            toast.success('Logo Sekolah Diunggah', 'Logo berhasil diunggah! Klik Simpan Pengaturan untuk menyiarkan ke Kiosk.');
-                          } catch (err: any) {
-                            toast.error('Gagal Memproses Gambar', err.message || 'Format gambar tidak didukung atau rusak.');
-                          }
-                        }
-                      }}
-                    />
-                  </label>
-
-                  {scheduleForm.schoolLogo && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setScheduleForm((prev) => ({ ...prev, schoolLogo: '' }));
-                        toast.info('Logo Kustom Direset', 'Kembali menggunakan logo default aplikasi.');
-                      }}
-                      className="h-10 px-3 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                      title="Hapus logo kustom & kembali ke logo default"
-                    >
-                      Reset Logo
-                    </button>
-                  )}
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Identitas & Logo Sekolah (Sumber Tunggal)</span>
+                  </div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white truncate mt-0.5">
+                    {scheduleForm.schoolName || 'SMK EKONOMIKA DEPOK'}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {scheduleForm.schoolSubtitle || 'SMART SYSTEM RFID ATTENDANCE'}
+                  </p>
                 </div>
               </div>
 
-              {/* Optional Direct URL Input */}
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Atau Masukkan URL Logo Eksternal (Opsional):
-                </label>
-                <input
-                  type="url"
-                  value={scheduleForm.schoolLogo || ''}
-                  onChange={(e) => setScheduleForm({ ...scheduleForm, schoolLogo: e.target.value })}
-                  placeholder="https://contoh-sekolah.sch.id/logo.png"
-                  className="w-full bg-slate-50 dark:bg-[#0B1120] border border-slate-300 dark:border-slate-700 rounded-lg px-3.5 h-10 font-mono text-[11px] text-slate-900 dark:text-slate-100 outline-none focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
-                />
-              </div>
+              {onNavigateToSchoolProfile && (
+                <button
+                  type="button"
+                  onClick={onNavigateToSchoolProfile}
+                  className="h-9 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer shrink-0"
+                >
+                  <span>Ubah di Profil Sekolah</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 

@@ -2,6 +2,14 @@ import * as XLSX from 'xlsx';
 import { AttendanceRecord, PairedDailyAttendance, Student, Teacher, SchoolSchedule, AlumniStudent } from '../types';
 import { AttendanceStorage, isStudentAttendance, isTeacherAttendance } from './storage';
 import { formatToDDMMYYYY, formatToIndonesianDate, formatToDayDate } from './dateUtils';
+import {
+  buildOfficialFooterHtml,
+  buildOfficialLetterheadHtml,
+  buildOfficialPrintBaseCss,
+  buildOfficialSignatureBlockHtml,
+  getResolvedSchoolIdentity,
+  getSchoolPrintAssetsLocal
+} from '../services/schoolProfileService';
 
 export const pairAttendanceRecords = (
   records: AttendanceRecord[], 
@@ -1082,13 +1090,7 @@ export const printAttendanceReport = (
     `).join('');
 
     reportHtml = `
-      <div class="school-kop">
-        <div class="yayasan">YAYASAN PENDIDIKAN EKONOMIKA DEPOK</div>
-        <div class="school-name">${schoolName || 'SMK EKONOMIKA KOTA DEPOK'}</div>
-        <div class="school-sub">TERAKREDITASI &ldquo;A&rdquo; (UNGGUL) &middot; NPSN: 20268492 &middot; KODE SEKOLAH: 4321</div>
-        <div class="school-addr">Jl. Raya Sawangan No. 45, Pancoran Mas, Kota Depok, Jawa Barat 16436 &middot; Telp: (021) 7720-1122 &middot; Email: info@smkekonomika.sch.id</div>
-      </div>
-      <div class="kop-divider"></div>
+      ${buildOfficialLetterheadHtml()}
 
       <div class="doc-title-container">
         <h2 class="doc-title">REKAPITULASI PRESENSI SISWA PERIODE</h2>
@@ -1180,13 +1182,7 @@ export const printAttendanceReport = (
     `).join('');
 
     reportHtml = `
-      <div class="school-kop">
-        <div class="yayasan">YAYASAN PENDIDIKAN EKONOMIKA DEPOK</div>
-        <div class="school-name">${schoolName || 'SMK EKONOMIKA KOTA DEPOK'}</div>
-        <div class="school-sub">TERAKREDITASI &ldquo;A&rdquo; (UNGGUL) &middot; NPSN: 20268492 &middot; KODE SEKOLAH: 4321</div>
-        <div class="school-addr">Jl. Raya Sawangan No. 45, Pancoran Mas, Kota Depok, Jawa Barat 16436 &middot; Telp: (021) 7720-1122 &middot; Email: info@smkekonomika.sch.id</div>
-      </div>
-      <div class="kop-divider"></div>
+      ${buildOfficialLetterheadHtml()}
 
       <div class="doc-title-container">
         <h2 class="doc-title">${title}</h2>
@@ -1285,28 +1281,17 @@ export const printAttendanceReport = (
             table { break-inside: auto; }
             tr { break-inside: avoid; page-break-inside: avoid; }
           }
+          ${buildOfficialPrintBaseCss('landscape')}
         </style>
       </head>
       <body>
         ${reportHtml}
 
-        <div class="footer">
-          <div class="sign-box">
-            <p style="margin: 0;">Mengetahui,</p>
-            <p style="margin: 2px 0 0 0;"><strong>Wali Kelas / Guru Piket</strong></p>
-            <div class="sign-line"></div>
-            <div class="sign-name">( ............................................ )</div>
-            <div class="sign-nip">NIP. ........................................</div>
-          </div>
-
-          <div class="sign-box">
-            <p style="margin: 0;">Kota Depok, ${printDateStr}</p>
-            <p style="margin: 2px 0 0 0;"><strong>Kepala Sekolah SMK Ekonomika</strong></p>
-            <div class="sign-line"></div>
-            <div class="sign-name">Drs. H. Bambang Sujarwo, M.Pd.</div>
-            <div class="sign-nip">NIP. 196805121994031005</div>
-          </div>
-        </div>
+        ${buildOfficialSignatureBlockHtml(undefined, undefined, {
+          leftRoleTitle: 'Wali Kelas / Guru Piket',
+          dateStr: printDateStr
+        })}
+        ${buildOfficialFooterHtml()}
       </body>
     </html>
   `;
@@ -1352,13 +1337,7 @@ export const printTeacherAttendanceReport = (
     `).join('');
 
     reportHtml = `
-      <div class="school-kop">
-        <div class="yayasan">YAYASAN PENDIDIKAN EKONOMIKA DEPOK</div>
-        <div class="school-name">${schoolName || 'SMK EKONOMIKA KOTA DEPOK'}</div>
-        <div class="school-sub">TERAKREDITASI &ldquo;A&rdquo; (UNGGUL) &middot; NPSN: 20268492 &middot; KODE SEKOLAH: 4321</div>
-        <div class="school-addr">Jl. Raya Sawangan No. 45, Pancoran Mas, Kota Depok, Jawa Barat 16436 &middot; Telp: (021) 7720-1122 &middot; Email: info@smkekonomika.sch.id</div>
-      </div>
-      <div class="kop-divider"></div>
+      ${buildOfficialLetterheadHtml()}
 
       <div class="doc-title-container">
         <h2 class="doc-title">${title}</h2>
@@ -1441,13 +1420,7 @@ export const printTeacherAttendanceReport = (
     `).join('');
 
     reportHtml = `
-      <div class="school-kop">
-        <div class="yayasan">YAYASAN PENDIDIKAN EKONOMIKA DEPOK</div>
-        <div class="school-name">${schoolName || 'SMK EKONOMIKA KOTA DEPOK'}</div>
-        <div class="school-sub">TERAKREDITASI &ldquo;A&rdquo; (UNGGUL) &middot; NPSN: 20268492 &middot; KODE SEKOLAH: 4321</div>
-        <div class="school-addr">Jl. Raya Sawangan No. 45, Pancoran Mas, Kota Depok, Jawa Barat 16436 &middot; Telp: (021) 7720-1122 &middot; Email: info@smkekonomika.sch.id</div>
-      </div>
-      <div class="kop-divider"></div>
+      ${buildOfficialLetterheadHtml()}
 
       <div class="doc-title-container">
         <h2 class="doc-title">${title}</h2>
@@ -1525,27 +1498,17 @@ export const printTeacherAttendanceReport = (
             table { break-inside: auto; }
             tr { break-inside: avoid; page-break-inside: avoid; }
           }
+          ${buildOfficialPrintBaseCss('landscape')}
         </style>
       </head>
       <body>
         ${reportHtml}
 
-        <div class="footer">
-          <div class="sign-box">
-            <p style="margin: 0;">Mengetahui,</p>
-            <p style="margin: 2px 0 0 0;"><strong>Admin Presensi / TU</strong></p>
-            <div class="sign-line"></div>
-            <div class="sign-name">( ............................................ )</div>
-            <div class="sign-nip">NIP. ........................................</div>
-          </div>
-          <div class="sign-box">
-            <p style="margin: 0;">Kota Depok, ${printDateStr}</p>
-            <p style="margin: 2px 0 0 0;"><strong>Kepala Sekolah SMK Ekonomika</strong></p>
-            <div class="sign-line"></div>
-            <div class="sign-name">Drs. H. Bambang Sujarwo, M.Pd.</div>
-            <div class="sign-nip">NIP. 196805121994031005</div>
-          </div>
-        </div>
+        ${buildOfficialSignatureBlockHtml(undefined, undefined, {
+          leftRoleTitle: 'Admin Presensi / TU',
+          dateStr: printDateStr
+        })}
+        ${buildOfficialFooterHtml()}
       </body>
     </html>
   `;
@@ -2370,16 +2333,11 @@ export const printAbsentStudentsReport = (
           .sign-line { margin-top: 60px; border-bottom: 1px solid #0f172a; }
           .sign-name { font-weight: 700; margin-top: 4px; }
           .sign-nip { font-size: 10px; color: #475569; }
+          ${buildOfficialPrintBaseCss('portrait')}
         </style>
       </head>
       <body>
-        <div class="school-kop">
-          <div class="yayasan">YAYASAN PENDIDIKAN EKONOMIKA DEPOK</div>
-          <div class="school-name">${schoolName || 'SMK EKONOMIKA KOTA DEPOK'}</div>
-          <div class="school-sub">TERAKREDITASI &ldquo;A&rdquo; (UNGGUL) &middot; NPSN: 20268492 &middot; KODE SEKOLAH: 4321</div>
-          <div class="school-addr">Jl. Raya Sawangan No. 45, Pancoran Mas, Kota Depok, Jawa Barat 16436 &middot; Telp: (021) 7720-1122</div>
-        </div>
-        <div class="kop-divider"></div>
+        ${buildOfficialLetterheadHtml()}
 
         <div class="doc-title-container">
           <h2 class="doc-title">${title}</h2>
@@ -2415,22 +2373,13 @@ export const printAbsentStudentsReport = (
           </tbody>
         </table>
 
-        <div class="signature-section">
-          <div class="signature-box">
-            <div>Mengetahui,</div>
-            <div style="font-weight: 700;">Kepala SMK Ekonomika Depok</div>
-            <div class="sign-line"></div>
-            <div class="sign-name">Drs. H. Bambang Sujarwo, M.Pd.</div>
-            <div class="sign-nip">NIP. 196805121994031005</div>
-          </div>
-          <div class="signature-box">
-            <div>Kota Depok, ${printDateStr}</div>
-            <div style="font-weight: 700;">Koordinator Guru Piket</div>
-            <div class="sign-line"></div>
-            <div class="sign-name">Tim Guru Piket Harian</div>
-            <div class="sign-nip">SMK Ekonomika Depok</div>
-          </div>
-        </div>
+        ${buildOfficialSignatureBlockHtml(undefined, undefined, {
+          leftRoleTitle: 'Koordinator Guru Piket',
+          leftName: getResolvedSchoolIdentity().vicePrincipalStudentAffairsName || 'Tim Guru Piket Harian',
+          leftNip: getResolvedSchoolIdentity().vicePrincipalStudentAffairsNip || undefined,
+          dateStr: printDateStr
+        })}
+        ${buildOfficialFooterHtml()}
       </body>
     </html>
   `;
@@ -2495,16 +2444,11 @@ export const printArrivalRankingReport = (
           .sign-line { margin-top: 60px; border-bottom: 1px solid #0f172a; }
           .sign-name { font-weight: 700; margin-top: 4px; }
           .sign-nip { font-size: 10px; color: #475569; }
+          ${buildOfficialPrintBaseCss('portrait')}
         </style>
       </head>
       <body>
-        <div class="school-kop">
-          <div class="yayasan">YAYASAN PENDIDIKAN EKONOMIKA DEPOK</div>
-          <div class="school-name">${schoolName || 'SMK EKONOMIKA KOTA DEPOK'}</div>
-          <div class="school-sub">TERAKREDITASI &ldquo;A&rdquo; (UNGGUL) &middot; NPSN: 20268492 &middot; KODE SEKOLAH: 4321</div>
-          <div class="school-addr">Jl. Raya Sawangan No. 45, Pancoran Mas, Kota Depok, Jawa Barat 16436 &middot; Telp: (021) 7720-1122</div>
-        </div>
-        <div class="kop-divider"></div>
+        ${buildOfficialLetterheadHtml()}
 
         <div class="doc-title-container">
           <h2 class="doc-title">${title}</h2>
@@ -2543,22 +2487,13 @@ export const printArrivalRankingReport = (
           </tbody>
         </table>
 
-        <div class="signature-section">
-          <div class="signature-box">
-            <div>Mengetahui,</div>
-            <div style="font-weight: 700;">Kepala SMK Ekonomika Depok</div>
-            <div class="sign-line"></div>
-            <div class="sign-name">Drs. H. Bambang Sujarwo, M.Pd.</div>
-            <div class="sign-nip">NIP. 196805121994031005</div>
-          </div>
-          <div class="signature-box">
-            <div>Kota Depok, ${printDateStr}</div>
-            <div style="font-weight: 700;">Koordinator Guru Piket</div>
-            <div class="sign-line"></div>
-            <div class="sign-name">Tim Guru Piket Harian</div>
-            <div class="sign-nip">SMK Ekonomika Depok</div>
-          </div>
-        </div>
+        ${buildOfficialSignatureBlockHtml(undefined, undefined, {
+          leftRoleTitle: 'Koordinator Guru Piket',
+          leftName: getResolvedSchoolIdentity().vicePrincipalStudentAffairsName || 'Tim Guru Piket Harian',
+          leftNip: getResolvedSchoolIdentity().vicePrincipalStudentAffairsNip || undefined,
+          dateStr: printDateStr
+        })}
+        ${buildOfficialFooterHtml()}
       </body>
     </html>
   `;

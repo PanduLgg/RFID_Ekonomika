@@ -1,6 +1,7 @@
 import { LucideIcon } from 'lucide-react';
 import { 
   Building2, 
+  Landmark,
   Users, 
   UserCheck, 
   GraduationCap, 
@@ -146,6 +147,16 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
 
   // 3. Data Master
   {
+    id: 'school_profile',
+    label: 'Profil Sekolah',
+    subtitle: 'Identitas, Statistik & Aset Cetak',
+    path: '/profil-sekolah',
+    icon: Landmark,
+    section: 'Data Master',
+    requiredPermission: 'manage_school_profile',
+    allowedRoles: ['admin']
+  },
+  {
     id: 'students',
     label: 'Data Siswa',
     subtitle: 'Kelola Siswa & NISN',
@@ -247,6 +258,7 @@ export function getTabFromPath(pathname: string, defaultTab: string = 'overview'
   if (!pathname) return defaultTab;
   const clean = pathname.toLowerCase().replace(/\/+$/, '');
 
+  if (clean === '/profil-sekolah') return 'school_profile';
   if (clean === '/siswa') return 'students';
   if (clean === '/guru') return 'teachers';
   if (clean === '/kelas') return 'classes';

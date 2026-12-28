@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Teacher, AttendanceRecord, SchoolSchedule } from '../../types';
 import { AttendanceStorage, isTeacherAttendance } from '../../lib/storage';
 import { exportTeacherMonthlyMatrixToExcel, executePrintHtml } from '../../lib/exportUtils';
+import { getResolvedSchoolIdentity, getSchoolPrintAssetsLocal } from '../../services/schoolProfileService';
 import { useActionLock } from '../../hooks/useActionLock';
 import { PageHeader } from '../ui/PageHeader';
 import { BaseModal } from '../ui/BaseModal';
@@ -818,23 +819,54 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                 </table>
 
                 {/* SIGNATURES SECTION */}
-                <div className="signatures-container mt-8 pt-4 flex items-start justify-between text-xs text-slate-900">
-                  <div className="signature-box text-center w-64">
-                    <p className="font-medium">Mengetahui,</p>
-                    <p className="font-bold">Kepala Sekolah</p>
-                    <div className="h-16" />
-                    <p className="font-bold text-slate-900">( .................................................. )</p>
-                    <p className="text-[10px] text-slate-700 font-mono mt-1">NIP. .........................................</p>
-                  </div>
+                {(() => {
+                  const id = getResolvedSchoolIdentity(schedule);
+                  const assets = getSchoolPrintAssetsLocal();
+                  const showTtd = Boolean(assets.showDigitalSignature && assets.principalSignatureImage);
+                  const showStamp = Boolean(assets.showDigitalStamp && assets.schoolStampImage);
+                  return (
+                    <div className="signatures-container mt-8 pt-4 flex items-start justify-between text-xs text-slate-900">
+                      <div className="signature-box text-center w-64">
+                        <p className="font-medium">Mengetahui,</p>
+                        <p className="font-bold">Petugas Presensi / Guru Piket</p>
+                        <div className="h-16" />
+                        <p className="font-bold text-slate-900 underline underline-offset-2">
+                          {id.vicePrincipalStudentAffairsName || '( .................................................. )'}
+                        </p>
+                        <p className="text-[10px] text-slate-700 font-mono mt-1">
+                          {id.vicePrincipalStudentAffairsNip ? `NIP. ${id.vicePrincipalStudentAffairsNip}` : 'NIP / NUPTK. .........................................'}
+                        </p>
+                      </div>
 
-                  <div className="signature-box text-center w-64">
-                    <p className="font-medium">Kota Depok, {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
-                    <p className="font-bold">Petugas Presensi / Guru Piket</p>
-                    <div className="h-16" />
-                    <p className="font-bold text-slate-900">( .................................................. )</p>
-                    <p className="text-[10px] text-slate-700 font-mono mt-1">NIP / NUPTK. .........................................</p>
-                  </div>
-                </div>
+                      <div className="signature-box text-center w-64">
+                        <p className="font-medium">{id.schoolCity}, {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                        <p className="font-bold">Kepala Sekolah</p>
+                        <div className="relative h-16 flex items-center justify-center my-1">
+                          {showStamp && (
+                            <img
+                              src={assets.schoolStampImage}
+                              alt="Stempel Sekolah"
+                              className="absolute left-8 top-1/2 -translate-y-1/2 -rotate-6 max-h-16 max-w-16 object-contain opacity-85 mix-blend-multiply pointer-events-none"
+                            />
+                          )}
+                          {showTtd && (
+                            <img
+                              src={assets.principalSignatureImage}
+                              alt="TTD Kepala Sekolah"
+                              className="relative max-h-14 max-w-40 object-contain mix-blend-multiply"
+                            />
+                          )}
+                        </div>
+                        <p className="font-bold text-slate-900 underline underline-offset-2">
+                          {id.principalName || '( .................................................. )'}
+                        </p>
+                        <p className="text-[10px] text-slate-700 font-mono mt-1">
+                          {id.principalNip ? `NIP. ${id.principalNip}` : 'NIP. .........................................'}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })()}
 
               </div>
       </BaseModal>

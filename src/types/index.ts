@@ -2,6 +2,7 @@ export type Role = 'kiosk' | 'guru_piket' | 'kesiswaan' | 'admin';
 
 export type PermissionKey =
   | 'view_overview'
+  | 'manage_school_profile'
   | 'manage_students'
   | 'manage_teachers'
   | 'manage_classes'
@@ -278,9 +279,25 @@ export interface SchoolSchedule {
   antiSpamCooldownSeconds?: number; // Alias for double tap cooldown in seconds
   activeDays: string[]; // ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"]
   schoolName: string;
+  foundationName?: string; // Nama Yayasan / Penyelenggara Pendidikan
+  schoolLevel?: string; // Jenjang (SMK, SMA, SMP, SD, MA, dll.)
+  npsn?: string; // Nomor Pokok Sekolah Nasional (8 digit)
+  nss?: string; // NSS / Kode Sekolah (opsional)
+  accreditation?: string; // Status Akreditasi (e.g. 'Terakreditasi "A" (Unggul)')
   schoolAddress: string;
+  schoolCity?: string; // Kota / Kabupaten untuk baris tanggal TTD (e.g. "Kota Depok")
+  schoolProvince?: string;
+  schoolPostalCode?: string;
+  schoolPhone?: string;
+  schoolEmail?: string;
+  schoolWebsite?: string;
   schoolSubtitle?: string; // Sub-judul instansi (e.g. "Sistem Presensi RFID Terpadu")
-  schoolLogo?: string; // URL / Base64 logo instansi untuk Kiosk
+  schoolLogo?: string; // URL / Base64 logo instansi untuk Kiosk & Kop Surat
+  academicSemester?: 'Ganjil' | 'Genap';
+  principalName?: string; // Nama Lengkap + Gelar Kepala Sekolah
+  principalNip?: string; // NIP / NUPTK Kepala Sekolah
+  vicePrincipalStudentAffairsName?: string; // Nama Wakasek Kesiswaan / Koordinator BK (opsional)
+  vicePrincipalStudentAffairsNip?: string; // NIP Wakasek Kesiswaan (opsional)
   announcementText: string;
   announcementTextEntry?: string; // Teks Berjalan khusus Sesi Masuk Pagi
   announcementTextExit?: string; // Teks Berjalan khusus Sesi Pulang Siang/Sore
@@ -306,6 +323,17 @@ export interface SchoolSchedule {
   kioskRemoteNote?: string; // Pesan opsional yang tampil di layar kunci Kiosk saat ditutup remote
   kioskRemoteUpdatedAt?: string; // ISO timestamp terakhir kali status buka/tutup Kiosk diubah
   kioskRemoteUpdatedBy?: string; // Nama akun Admin/petugas yang mengubah status
+}
+
+export interface SchoolPrintAssets {
+  letterheadHeaderImage?: string; // Gambar Kop Surat Header (opsional; fallback ke teks+logo jika kosong)
+  letterheadFooterImage?: string; // Gambar Kop Surat Footer (opsional)
+  principalSignatureImage?: string; // Gambar TTD Kepala Sekolah (PNG transparan)
+  schoolStampImage?: string; // Gambar Stempel Sekolah (PNG transparan)
+  showDigitalSignature: boolean; // Saklar global tampilkan TTD digital pada cetakan PDF
+  showDigitalStamp: boolean; // Saklar global tampilkan Stempel pada cetakan PDF
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 export type KioskRemoteMode = 'auto' | 'close' | 'override';

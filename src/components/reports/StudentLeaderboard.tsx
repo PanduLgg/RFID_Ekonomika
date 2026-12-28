@@ -14,6 +14,13 @@ import { StudentEarlyRankItem, StudentLateRankItem, SchoolSchedule } from '../..
 import { AttendanceStorage } from '../../lib/storage';
 import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../../lib/dateUtils';
 import { executePrintHtml } from '../../lib/exportUtils';
+import {
+  buildOfficialFooterHtml,
+  buildOfficialLetterheadHtml,
+  buildOfficialPrintBaseCss,
+  buildOfficialSignatureBlockHtml,
+  getResolvedSchoolIdentity
+} from '../../services/schoolProfileService';
 import { StatusBadge } from '../ui/StatusBadge';
 import { BaseModal } from '../ui/BaseModal';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
@@ -444,17 +451,12 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
                 .join('')}
             </tbody>
           </table>
-          <div class="footer">
-            <div style="text-align: center; width: 220px;">
-              Mengetahui,<br>Kepala Sekolah<br><br><br><br>
-              <strong>_____________________</strong>
-            </div>
-            <div style="text-align: center; width: 220px;">
-              Depok, ${new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}<br>
-              Kesiswaan / Guru Piket<br><br><br><br>
-              <strong>_____________________</strong>
-            </div>
-          </div>
+          ${buildOfficialSignatureBlockHtml(schedule, undefined, {
+            leftRoleTitle: 'Kesiswaan / Guru Piket',
+            leftName: getResolvedSchoolIdentity(schedule).vicePrincipalStudentAffairsName || undefined,
+            leftNip: getResolvedSchoolIdentity(schedule).vicePrincipalStudentAffairsNip || undefined
+          })}
+          ${buildOfficialFooterHtml(schedule)}
           <script>window.onload = function() { window.print(); }</script>
         </body>
         </html>
@@ -483,11 +485,12 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
             .critical { color: #dc2626; font-weight: 700; }
             .warning { color: #d97706; font-weight: 700; }
             .footer { margin-top: 40px; display: flex; justify-content: space-between; page-break-inside: avoid; }
+            ${buildOfficialPrintBaseCss('portrait')}
           </style>
         </head>
         <body>
-          <div class="header">
-            <h1>${schedule.schoolName}</h1>
+          ${buildOfficialLetterheadHtml(schedule)}
+          <div class="header" style="border-bottom: none; padding-bottom: 4px; margin-bottom: 10px;">
             <h2>LAPORAN REKAPITULASI SISWA SERING TERLAMBAT</h2>
             <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Periode: ${periodLabel} | Filter Kelas: ${selectedClass === 'ALL' ? 'Semua Kelas' : selectedClass}</div>
           </div>
@@ -535,16 +538,12 @@ export const StudentLeaderboard: React.FC<StudentLeaderboardProps> = ({
                 .join('')}
             </tbody>
           </table>
-          <div class="footer">
-            <div style="text-align: center; width: 220px;">
-              Mengetahui,<br>Guru Piket / BK<br><br><br><br>
-              <strong>( ......................................... )</strong>
-            </div>
-            <div style="text-align: center; width: 220px;">
-              Depok, ${new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}<br>Kepala Sekolah<br><br><br><br>
-              <strong>( ......................................... )</strong>
-            </div>
-          </div>
+          ${buildOfficialSignatureBlockHtml(schedule, undefined, {
+            leftRoleTitle: 'Guru Piket / BK',
+            leftName: getResolvedSchoolIdentity(schedule).vicePrincipalStudentAffairsName || undefined,
+            leftNip: getResolvedSchoolIdentity(schedule).vicePrincipalStudentAffairsNip || undefined
+          })}
+          ${buildOfficialFooterHtml(schedule)}
           <script>window.onload = function() { window.print(); }</script>
         </body>
         </html>

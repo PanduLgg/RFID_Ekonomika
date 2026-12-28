@@ -18,6 +18,13 @@ import {
 import { Student, AttendanceRecord, SchoolSchedule } from '../../types';
 import { TablePagination } from '../ui/TablePagination';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import {
+  buildOfficialFooterHtml,
+  buildOfficialLetterheadHtml,
+  buildOfficialPrintBaseCss,
+  buildOfficialSignatureBlockHtml,
+  getResolvedSchoolIdentity
+} from '../../services/schoolProfileService';
 import { PageHeader } from '../ui/PageHeader';
 import { BaseModal } from '../ui/BaseModal';
 import { useActionLock } from '../../hooks/useActionLock';
@@ -415,14 +422,11 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
           th { background: #f1f5f9; padding: 8px; text-align: left; font-size: 11px; font-weight: 700; border-bottom: 2px solid #cbd5e1; }
           .signatures { display: grid; grid-template-columns: 1fr 1fr; margin-top: 48px; text-align: center; font-size: 12px; }
           .sig-box { min-height: 70px; }
+          ${buildOfficialPrintBaseCss('portrait')}
         </style>
       </head>
       <body>
-        <div class="header">
-          <div class="school-title">${schedule.schoolName || 'Sistem Presensi Sekolah'}</div>
-          <div class="school-sub">SISTEM MONITORING PRESENSI & KEDISIPLINAN SISWA (SMART RFID SYSTEM)</div>
-          <div class="school-sub">Jl. Raya Sawangan No. 45, Pancoran Mas, Kota Depok, Jawa Barat</div>
-        </div>
+        ${buildOfficialLetterheadHtml(schedule)}
 
         <div class="notice-title">REKAPITULASI CATATAN KETERLAMBATAN SISWA</div>
 
@@ -456,18 +460,12 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
           </tbody>
         </table>
 
-        <div class="signatures">
-          <div>
-            <p>Mengetahui,<br><strong>Guru Bimbingan Konseling / Piket</strong></p>
-            <div class="sig-box"></div>
-            <p>( .................................................... )</p>
-          </div>
-          <div>
-            <p>Depok, ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}<br><strong>Orang Tua / Wali Siswa</strong></p>
-            <div class="sig-box"></div>
-            <p>( .................................................... )</p>
-          </div>
-        </div>
+        ${buildOfficialSignatureBlockHtml(schedule, undefined, {
+          leftRoleTitle: 'Guru Bimbingan Konseling / Piket',
+          leftName: getResolvedSchoolIdentity(schedule).vicePrincipalStudentAffairsName || undefined,
+          leftNip: getResolvedSchoolIdentity(schedule).vicePrincipalStudentAffairsNip || undefined
+        })}
+        ${buildOfficialFooterHtml(schedule)}
 
         <script>
           window.onload = function() { window.print(); }

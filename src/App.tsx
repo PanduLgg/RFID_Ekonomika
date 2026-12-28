@@ -755,6 +755,7 @@ function AppInner() {
               {/* Protected Routes for Dashboards & Sub-Pages */}
               {[
                 '/dashboard',
+                '/profil-sekolah',
                 '/riwayat-guru',
                 '/laporan',
                 '/laporan/*',
@@ -781,7 +782,7 @@ function AppInner() {
                       <Navigate to="/login" replace />
                     ) : currentUser.role === 'kiosk' ? (
                       <Navigate to="/kiosk" replace />
-                    ) : (currentUser.role === 'admin' || currentUser.role === 'kesiswaan' || hasPermission(currentUser, 'manage_students') || hasPermission(currentUser, 'manage_teachers') || hasPermission(currentUser, 'manage_classes') || hasPermission(currentUser, 'manage_users') || hasPermission(currentUser, 'manage_backup') || hasPermission(currentUser, 'manage_schedule') || hasPermission(currentUser, 'manage_announcements') || hasPermission(currentUser, 'test_simulator')) ? (
+                    ) : (currentUser.role === 'admin' || currentUser.role === 'kesiswaan' || hasPermission(currentUser, 'manage_school_profile') || hasPermission(currentUser, 'manage_students') || hasPermission(currentUser, 'manage_teachers') || hasPermission(currentUser, 'manage_classes') || hasPermission(currentUser, 'manage_users') || hasPermission(currentUser, 'manage_backup') || hasPermission(currentUser, 'manage_schedule') || hasPermission(currentUser, 'manage_announcements') || hasPermission(currentUser, 'test_simulator')) ? (
                       <div key="admin" className="h-full w-full overflow-hidden animate-view-fade">
                         <AdminDashboard
                           schedule={schedule}
