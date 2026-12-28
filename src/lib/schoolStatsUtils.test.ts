@@ -6,6 +6,11 @@ import {
   extractMajor
 } from './schoolStatsUtils';
 import { Student, Teacher } from '../types';
+import {
+  DARK_CHART_PALETTE,
+  LIGHT_CHART_PALETTE,
+  resolveMajorColor
+} from '../hooks/useChartTheme';
 
 describe('schoolStatsUtils', () => {
   it('extractGradeLevel parses Roman and numeric grades accurately', () => {
@@ -73,5 +78,21 @@ describe('schoolStatsUtils', () => {
     expect(filteredByMajor.totalStudents).toBe(2);
     expect(filteredByMajor.perClass).toHaveLength(1);
     expect(filteredByMajor.perClass[0].className).toBe('X MPLB 1');
+  });
+
+  it('resolveMajorColor maps MPLB, AKL, PH, DKV, and combined majors accurately in light & dark mode', () => {
+    expect(resolveMajorColor('MPLB', LIGHT_CHART_PALETTE)).toBe('#a855f7');
+    expect(resolveMajorColor('AKL', LIGHT_CHART_PALETTE)).toBe('#22c55e');
+    expect(resolveMajorColor('PH', LIGHT_CHART_PALETTE)).toBe('#0ea5e9');
+    expect(resolveMajorColor('DKV', LIGHT_CHART_PALETTE)).toBe('#f97316');
+
+    expect(resolveMajorColor('MPLB', DARK_CHART_PALETTE)).toBe('#c084fc');
+    expect(resolveMajorColor('AKL', DARK_CHART_PALETTE)).toBe('#4ade80');
+    expect(resolveMajorColor('PH', DARK_CHART_PALETTE)).toBe('#38bdf8');
+    expect(resolveMajorColor('DKV', DARK_CHART_PALETTE)).toBe('#fb923c');
+
+    // Kelas gabungan mengikuti jurusan yang muncul pertama
+    expect(resolveMajorColor('DKV & AKL', DARK_CHART_PALETTE)).toBe('#fb923c');
+    expect(resolveMajorColor('AKL & DKV', DARK_CHART_PALETTE)).toBe('#4ade80');
   });
 });

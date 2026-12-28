@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Filter, RotateCcw, Sparkles, X } from 'lucide-react';
 import { Student, Teacher } from '../../../types';
-import { useChartTheme } from '../../../hooks/useChartTheme';
+import { resolveMajorColor, useChartTheme } from '../../../hooks/useChartTheme';
 import { computeSchoolProfileAnalytics } from '../../../lib/schoolStatsUtils';
 import { FloatingChartTooltip, useFloatingTooltip } from './FloatingChartTooltip';
 import { StudentsByGradeChart } from './StudentsByGradeChart';
@@ -49,14 +49,14 @@ export const SchoolProfileAnalyticsSection: React.FC<SchoolProfileAnalyticsSecti
     }
   }, [classFilter, analytics.classesInFilter]);
 
-  // Pemetaan warna konsisten per jurusan across Donut & Bar Rombel
+  // Pemetaan warna identitas konsisten per jurusan (MPLB ungu muda, AKL hijau muda, PH biru muda, DKV oranye muda)
   const majorColorMap = useMemo(() => {
     const map: Record<string, string> = {};
     analytics.majors.forEach((major, idx) => {
-      map[major] = palette.series[idx % palette.series.length];
+      map[major] = resolveMajorColor(major, palette, idx);
     });
     return map;
-  }, [analytics.majors, palette.series]);
+  }, [analytics.majors, palette]);
 
   const hasActiveFilter = gradeFilter !== 'ALL' || majorFilter !== 'ALL' || classFilter !== 'ALL';
 
