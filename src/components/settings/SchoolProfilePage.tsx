@@ -293,7 +293,7 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
     const baseCss = buildOfficialPrintBaseCss(previewOrientation);
     const kopHtml = buildOfficialLetterheadHtml(resolved, printAssets);
     const signHtml = buildOfficialSignatureBlockHtml(resolved, printAssets, {
-      leftRoleTitle: resolved.vicePrincipalStudentAffairsName ? 'Wakasek Kesiswaan' : undefined,
+      leftRoleTitle: resolved.vicePrincipalStudentAffairsName ? 'Waka Bid. Kesiswaan' : undefined,
       leftName: resolved.vicePrincipalStudentAffairsName || undefined,
       leftNip: resolved.vicePrincipalStudentAffairsNip || undefined
     });
@@ -865,7 +865,7 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
 
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-900 dark:text-white">Wakasek Kesiswaan / Koordinator Piket (Opsional)</span>
+                <span className="text-xs font-bold text-slate-900 dark:text-white">Waka Bid. Kesiswaan / Koordinator Piket (Opsional)</span>
                 {teachers.length > 0 && (
                   <select
                     defaultValue=""

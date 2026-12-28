@@ -296,8 +296,8 @@ export interface SchoolSchedule {
   academicSemester?: 'Ganjil' | 'Genap';
   principalName?: string; // Nama Lengkap + Gelar Kepala Sekolah
   principalNip?: string; // NIP / NUPTK Kepala Sekolah
-  vicePrincipalStudentAffairsName?: string; // Nama Wakasek Kesiswaan / Koordinator BK (opsional)
-  vicePrincipalStudentAffairsNip?: string; // NIP Wakasek Kesiswaan (opsional)
+  vicePrincipalStudentAffairsName?: string; // Nama Waka Bid. Kesiswaan / Koordinator BK (opsional)
+  vicePrincipalStudentAffairsNip?: string; // NIP Waka Bid. Kesiswaan (opsional)
   announcementText: string;
   announcementTextEntry?: string; // Teks Berjalan khusus Sesi Masuk Pagi
   announcementTextExit?: string; // Teks Berjalan khusus Sesi Pulang Siang/Sore
