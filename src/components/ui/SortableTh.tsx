@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import { ArrowUp, ArrowDown, ChevronsUpDown } from 'lucide-react';
 
 export interface SortableThProps {
   label?: string;
@@ -62,49 +62,45 @@ export const SortableTh: React.FC<SortableThProps> = ({
 
   const alignBtnClass = 
     align === 'center' ? 'justify-center mx-auto' : 
-    align === 'right' ? 'justify-end ml-auto' : 
-    'justify-start';
+    align === 'right' ? 'justify-end ml-auto -mr-2' : 
+    'justify-start -ml-2';
 
   return (
     <th
       scope="col"
       aria-sort={isActive ? (effectiveDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-      className={`py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] font-semibold uppercase tracking-wider select-none ${alignThClass} ${className}`}
+      className={`py-2.5 px-3 sm:py-3 sm:px-4 text-[11px] font-semibold uppercase tracking-wider select-none ${alignThClass} ${className}`}
     >
       <button
         type="button"
         onClick={() => onSort(sortKey)}
-        className={`group inline-flex items-center gap-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500/40 rounded py-0.5 transition-colors cursor-pointer ${alignBtnClass}`}
-        title={`Urutkan berdasarkan ${labelText} (${isActive ? (effectiveDir === 'asc' ? 'A-Z' : 'Z-A') : 'Klik untuk urutkan'})`}
+        className={`group inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border uppercase tracking-wider focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 transition-all cursor-pointer ${alignBtnClass} ${
+          isActive
+            ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-400/40 text-blue-700 dark:text-blue-300 font-bold shadow-2xs'
+            : 'bg-transparent border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:text-slate-900 dark:hover:text-white'
+        }`}
+        title={`Urutkan berdasarkan ${labelText} (${isActive ? (effectiveDir === 'asc' ? 'A-Z / Naik' : 'Z-A / Turun') : 'Klik untuk urutkan'})`}
       >
-        <span
-          className={`transition-colors whitespace-nowrap ${
-            isActive
-              ? 'text-blue-600 dark:text-blue-400 font-bold'
-              : 'text-slate-600 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-slate-100'
-          }`}
-        >
+        <span className="whitespace-nowrap">
           {effectiveLabel}
         </span>
-        <span className="inline-flex flex-col shrink-0" aria-hidden="true">
-          <ChevronUp
-            className={`w-3 h-3 -mb-1 transition-colors ${
-              isActive && effectiveDir === 'asc'
-                ? 'text-blue-600 dark:text-blue-400'
-                : isActive && effectiveDir === 'desc'
-                  ? 'text-slate-300 dark:text-slate-600'
-                  : 'text-slate-400/70 dark:text-slate-500/80 group-hover:text-slate-600 dark:group-hover:text-slate-300'
-            }`}
-          />
-          <ChevronDown
-            className={`w-3 h-3 -mt-1 transition-colors ${
-              isActive && effectiveDir === 'desc'
-                ? 'text-blue-600 dark:text-blue-400'
-                : isActive && effectiveDir === 'asc'
-                  ? 'text-slate-300 dark:text-slate-600'
-                  : 'text-slate-400/70 dark:text-slate-500/80 group-hover:text-slate-600 dark:group-hover:text-slate-300'
-            }`}
-          />
+        <span
+          aria-hidden="true"
+          className={`inline-flex items-center justify-center w-4 h-4 rounded shrink-0 transition-colors ${
+            isActive
+              ? 'bg-blue-600 text-white dark:bg-blue-500 dark:text-slate-950'
+              : 'bg-slate-200/80 text-slate-500 dark:bg-slate-800/90 dark:text-slate-400 group-hover:bg-slate-300 group-hover:text-slate-800 dark:group-hover:bg-slate-700 dark:group-hover:text-slate-200'
+          }`}
+        >
+          {isActive ? (
+            effectiveDir === 'asc' ? (
+              <ArrowUp className="w-3 h-3 stroke-[2.6]" />
+            ) : (
+              <ArrowDown className="w-3 h-3 stroke-[2.6]" />
+            )
+          ) : (
+            <ChevronsUpDown className="w-3 h-3 stroke-[2.2]" />
+          )}
         </span>
       </button>
     </th>
