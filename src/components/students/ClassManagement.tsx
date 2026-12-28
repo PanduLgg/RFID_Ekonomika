@@ -15,7 +15,7 @@ import {
 import { Student, SchoolSchedule, Role } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import { hasPermission } from '../../lib/permissions';
-import { TablePagination } from '../TablePagination';
+import { TablePagination } from '../ui/TablePagination';
 import { BaseModal } from '../ui/BaseModal';
 import { StatusBadge } from '../ui/StatusBadge';
 import { useActionLock } from '../../hooks/useActionLock';

@@ -7,8 +7,8 @@ import { Role, GateLocation, SchoolSchedule, Student, AuthUser, DailyAttendanceR
 import { AttendanceStorage } from './lib/storage';
 import { hasPermission, getDefaultPermissionsForRole } from './lib/permissions';
 import { formatToDDMMYYYY } from './lib/dateUtils';
-import { KioskMonitor } from './components/KioskMonitor';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { KioskMonitor } from './components/kiosk/KioskMonitor';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { CalendarCheck2, Database, X, ArrowRight, ShieldCheck, WifiOff } from 'lucide-react';
 import { getTabFromPath, getPathFromTab } from './config/sidebarMenu';
 import { ToastProvider, useToast } from './context/ToastContext';
@@ -19,16 +19,16 @@ import { useActionLock } from './hooks/useActionLock';
 import { hasOpenOverlays } from './lib/overlayStack';
 
 // Lazy-loaded components to eliminate HTTP 429 and isolate Kiosk initial load
-const Navbar = React.lazy(() => import('./components/Navbar').then(m => ({ default: m.Navbar })));
-const GuruPiketDashboard = React.lazy(() => import('./components/GuruPiketDashboard').then(m => ({ default: m.GuruPiketDashboard })));
-const AdminDashboard = React.lazy(() => import('./components/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
-const ManualCheckinModal = React.lazy(() => import('./components/ManualCheckinModal').then(m => ({ default: m.ManualCheckinModal })));
-const CardPairingModal = React.lazy(() => import('./components/CardPairingModal').then(m => ({ default: m.CardPairingModal })));
-const LoginPage = React.lazy(() => import('./components/LoginPage').then(m => ({ default: m.LoginPage })));
-const DayRolloverModal = React.lazy(() => import('./components/DayRolloverModal').then(m => ({ default: m.DayRolloverModal })));
+const Navbar = React.lazy(() => import('./components/layout/Navbar').then(m => ({ default: m.Navbar })));
+const GuruPiketDashboard = React.lazy(() => import('./components/dashboard/GuruPiketDashboard').then(m => ({ default: m.GuruPiketDashboard })));
+const AdminDashboard = React.lazy(() => import('./components/dashboard/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const ManualCheckinModal = React.lazy(() => import('./components/modals/ManualCheckinModal').then(m => ({ default: m.ManualCheckinModal })));
+const CardPairingModal = React.lazy(() => import('./components/modals/CardPairingModal').then(m => ({ default: m.CardPairingModal })));
+const LoginPage = React.lazy(() => import('./components/auth/LoginPage').then(m => ({ default: m.LoginPage })));
+const DayRolloverModal = React.lazy(() => import('./components/modals/DayRolloverModal').then(m => ({ default: m.DayRolloverModal })));
 const OfflineSyncModal = React.lazy(() => import('./components/modals/OfflineSyncManager').then(m => ({ default: m.OfflineSyncModal })));
 const OfflineSyncPromptModal = React.lazy(() => import('./components/modals/OfflineSyncManager').then(m => ({ default: m.OfflineSyncPromptModal })));
-const LogoutConfirmModal = React.lazy(() => import('./components/LogoutConfirmModal').then(m => ({ default: m.LogoutConfirmModal })));
+const LogoutConfirmModal = React.lazy(() => import('./components/modals/LogoutConfirmModal').then(m => ({ default: m.LogoutConfirmModal })));
 
 function LoadingFallback() {
   return (

@@ -3,7 +3,7 @@ import { PageHeader } from '../ui/PageHeader';
 import { SchoolSchedule } from '../../types';
 import { AttendanceStorage } from '../../lib/storage';
 import { processAndCompressImage } from '../../lib/imageUtils';
-import { SchoolLogo } from '../SchoolLogo';
+import { SchoolLogo } from '../ui/SchoolLogo';
 import {
   MARQUEE_THEMES_CONFIG,
   CORE_MARQUEE_THEMES

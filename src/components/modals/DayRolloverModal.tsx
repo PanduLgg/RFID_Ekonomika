@@ -11,8 +11,8 @@ import {
   GraduationCap,
   Briefcase
 } from 'lucide-react';
-import { DailyAttendanceRecap } from '../types';
-import { formatToDDMMYYYY } from '../lib/dateUtils';
+import { DailyAttendanceRecap } from '../../types';
+import { formatToDDMMYYYY } from '../../lib/dateUtils';
 
 interface DayRolloverModalProps {
   isOpen: boolean;

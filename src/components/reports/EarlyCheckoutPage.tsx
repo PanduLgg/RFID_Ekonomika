@@ -47,7 +47,7 @@ import {
 } from '../../services/earlyCheckoutService';
 import { getLocalTodayDateString, formatToHHMMSS } from '../../lib/dateUtils';
 import { StatusBadge } from '../ui/StatusBadge';
-import { TablePagination } from '../TablePagination';
+import { TablePagination } from '../ui/TablePagination';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
 import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';

@@ -30,7 +30,7 @@ import {
   ExportFilterMeta 
 } from '../../lib/exportUtils';
 import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../../lib/dateUtils';
-import { TablePagination } from '../TablePagination';
+import { TablePagination } from '../ui/TablePagination';
 import { BaseModal } from '../ui/BaseModal';
 import { StatusBadge } from '../ui/StatusBadge';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';

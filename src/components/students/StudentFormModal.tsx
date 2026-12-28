@@ -13,7 +13,7 @@ import { AttendanceStorage } from '../../lib/storage';
 import { checkStudentDuplicate, DuplicateValidationResult, normalizeCode } from '../../lib/duplicateValidator';
 import { normalizeBirthDate } from '../../services/parentStatusService';
 import { processAndCompressImage } from '../../lib/imageUtils';
-import { UserAvatar } from '../UserAvatar';
+import { UserAvatar } from '../ui/UserAvatar';
 import { BaseModal } from '../ui/BaseModal';
 import { useToast } from '../../context/ToastContext';
 import { useActionLock } from '../../hooks/useActionLock';

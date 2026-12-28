@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { SchoolSchedule, Student } from '../types';
-import { AttendanceStorage } from '../lib/storage';
-import { useActionLock } from '../hooks/useActionLock';
-import { useToast } from '../context/ToastContext';
+import { SchoolSchedule, Student } from '../../types';
+import { AttendanceStorage } from '../../lib/storage';
+import { useActionLock } from '../../hooks/useActionLock';
+import { useToast } from '../../context/ToastContext';
 import { 
   GraduationCap, 
   ArrowRight, 

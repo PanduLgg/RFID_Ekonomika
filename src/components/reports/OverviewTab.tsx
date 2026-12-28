@@ -20,7 +20,7 @@ import {
 import { Student, Teacher, SchoolSchedule, AttendanceRecord, AttendanceStats, EarlyCheckoutTicket } from '../../types';
 import { AttendanceStorage, isStudentAttendance, isTeacherAttendance } from '../../lib/storage';
 import { formatToDDMMYYYY } from '../../lib/dateUtils';
-import { WeeklyAttendanceBarChart } from '../WeeklyAttendanceBarChart';
+import { WeeklyAttendanceBarChart } from './WeeklyAttendanceBarChart';
 import { StatusBadge } from '../ui/StatusBadge';
 import { evaluateOperationalState } from '../../services/scheduleService';
 import { subscribeTodayEarlyCheckoutTickets } from '../../services/earlyCheckoutService';

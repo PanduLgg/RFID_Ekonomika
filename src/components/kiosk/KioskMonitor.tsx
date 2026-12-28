@@ -11,23 +11,23 @@ import {
   AuthUser,
   EarlyCheckoutTicket,
   KioskRemoteCommandState
-} from '../types';
-import { AttendanceStorage, isTeacherAttendance } from '../lib/storage';
-import { db, isFirebaseConfigured } from '../lib/firebase';
-import { hasOpenOverlays } from '../lib/overlayStack';
+} from '../../types';
+import { AttendanceStorage, isTeacherAttendance } from '../../lib/storage';
+import { db, isFirebaseConfigured } from '../../lib/firebase';
+import { hasOpenOverlays } from '../../lib/overlayStack';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { AlertTriangle, Lock, Maximize2, KeyRound } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { KioskPinModal } from './KioskPinModal';
-import { OfflineSyncModal } from './modals/OfflineSyncManager';
-import { subscribeTodayEarlyCheckoutTickets } from '../services/earlyCheckoutService';
+import { OfflineSyncModal } from '../modals/OfflineSyncManager';
+import { subscribeTodayEarlyCheckoutTickets } from '../../services/earlyCheckoutService';
 import {
   getOrCreateKioskDeviceId,
   mergeRemoteControlIntoSchedule,
   sendKioskHeartbeat,
   subscribeKioskRemoteControl,
   KIOSK_HEARTBEAT_INTERVAL_MS
-} from '../services/kioskRemoteService';
+} from '../../services/kioskRemoteService';
 import { 
   useRfidScanner, 
   KioskDesktopPanel, 
@@ -37,8 +37,8 @@ import {
   KioskRunningText, 
   getPopupResultType, 
   POPUP_RESULT_THEME 
-} from './kiosk';
-import { parseTimeToMinutes, isTimeInNightRange, evaluateOperationalState } from '../services/scheduleService';
+} from './';
+import { parseTimeToMinutes, isTimeInNightRange, evaluateOperationalState } from '../../services/scheduleService';
 
 // =========================================================================
 // STATIC THEME CONFIGURATIONS FOR KIOSK SESSION LAYOUT
@@ -750,6 +750,9 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       gateLocation === 'pintu_belakang' ? 'Kiosk Gerbang Belakang' : 'Kiosk Gerbang Depan';
 
     const pushHeartbeat = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
       void sendKioskHeartbeat({
         deviceId: kioskDeviceIdRef.current,
         deviceLabel,
@@ -765,9 +768,16 @@ export const KioskMonitor: React.FC<KioskMonitorProps> = ({
       });
     };
 
+    const pushPeriodicHeartbeat = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      pushHeartbeat();
+    };
+
     pushHeartbeat();
 
-    const interval = setInterval(pushHeartbeat, KIOSK_HEARTBEAT_INTERVAL_MS);
+    const interval = setInterval(pushPeriodicHeartbeat, KIOSK_HEARTBEAT_INTERVAL_MS);
     const handleVisibilityOrOnline = () => {
       if (document.visibilityState !== 'hidden') {
         pushHeartbeat();

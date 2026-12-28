@@ -3,6 +3,7 @@ import {
   formatLastSeenRelative,
   isKioskCommandAcknowledged,
   isKioskHeartbeatOnline,
+  KIOSK_HEARTBEAT_INTERVAL_MS,
   KIOSK_ONLINE_THRESHOLD_MS,
   mergeRemoteControlIntoSchedule
 } from './kioskRemoteService';
@@ -49,6 +50,11 @@ describe('kioskRemoteService', () => {
 
   it('returns original schedule when remote control state is null', () => {
     expect(mergeRemoteControlIntoSchedule(baseSchedule, null)).toEqual(baseSchedule);
+  });
+
+  it('keeps heartbeat interval quota-friendly with online threshold > 2x interval', () => {
+    expect(KIOSK_HEARTBEAT_INTERVAL_MS).toBe(120_000);
+    expect(KIOSK_ONLINE_THRESHOLD_MS).toBeGreaterThan(KIOSK_HEARTBEAT_INTERVAL_MS * 2);
   });
 
   it('evaluates kiosk heartbeat online status against threshold', () => {

@@ -1,7 +1,7 @@
 import React, { useEffect, useId } from 'react';
 import { LogOut, AlertTriangle, Loader2, User, X } from 'lucide-react';
-import { pushOverlay, popOverlay, isTopOverlay } from '../lib/overlayStack';
-import { useActionLock } from '../hooks/useActionLock';
+import { pushOverlay, popOverlay, isTopOverlay } from '../../lib/overlayStack';
+import { useActionLock } from '../../hooks/useActionLock';
 
 export interface LogoutConfirmModalProps {
   isOpen: boolean;

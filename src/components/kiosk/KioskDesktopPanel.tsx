@@ -13,8 +13,8 @@ import {
   AuthUser 
 } from '../../types';
 import { isTeacherAttendance } from '../../lib/storage';
-import { SchoolLogo } from '../SchoolLogo';
-import { UserAvatar } from '../UserAvatar';
+import { SchoolLogo } from '../ui/SchoolLogo';
+import { UserAvatar } from '../ui/UserAvatar';
 import { StatusBadge } from '../ui/StatusBadge';
 import { AnimatedDigitalClock } from './AnimatedDigitalClock';
 import { KioskTapPopup } from './KioskTapPopup';

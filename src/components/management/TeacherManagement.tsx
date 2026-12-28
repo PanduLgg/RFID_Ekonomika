@@ -1,24 +1,24 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { Teacher, Student, AuthUser } from '../types';
-import { AttendanceStorage } from '../lib/storage';
-import { hasPermission } from '../lib/permissions';
-import { checkTeacherDuplicate, normalizeCode, normalizeName, DuplicateValidationResult } from '../lib/duplicateValidator';
-import { TeacherBulkImportModal } from './modals/TeacherBulkImportModal';
-import { MifareScannerModal } from './modals/MifareScannerModal';
+import { Teacher, Student, AuthUser } from '../../types';
+import { AttendanceStorage } from '../../lib/storage';
+import { hasPermission } from '../../lib/permissions';
+import { checkTeacherDuplicate, normalizeCode, normalizeName, DuplicateValidationResult } from '../../lib/duplicateValidator';
+import { TeacherBulkImportModal } from '../modals/TeacherBulkImportModal';
+import { MifareScannerModal } from '../modals/MifareScannerModal';
 import { 
   downloadTeacherCsvTemplate, 
   downloadTeacherExcelTemplate, 
   exportTeachersToExcel, 
   exportTeachersToCSV 
-} from '../lib/exportUtils';
-import { processAndCompressImage } from '../lib/imageUtils';
-import { TablePagination } from './TablePagination';
-import { UserAvatar } from './UserAvatar';
-import { SortableTh, toggleSortState } from './ui/SortableTh';
-import { PageHeader } from './ui/PageHeader';
-import { useToast } from '../context/ToastContext';
-import { useConfirm } from '../context/ConfirmContext';
-import { useActionLock } from '../hooks/useActionLock';
+} from '../../lib/exportUtils';
+import { processAndCompressImage } from '../../lib/imageUtils';
+import { TablePagination } from '../ui/TablePagination';
+import { UserAvatar } from '../ui/UserAvatar';
+import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { PageHeader } from '../ui/PageHeader';
+import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
+import { useActionLock } from '../../hooks/useActionLock';
 import {
   UserCheck,
   Search,

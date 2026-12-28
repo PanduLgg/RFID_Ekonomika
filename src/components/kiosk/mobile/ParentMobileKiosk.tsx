@@ -7,7 +7,7 @@ import {
   ParentAttendanceStatusDoc,
   SavedParentChild
 } from '../../../types';
-import { SchoolLogo } from '../../SchoolLogo';
+import { SchoolLogo } from '../../ui/SchoolLogo';
 import { ParentAttendanceChecker } from '../ParentAttendanceChecker';
 import { getCompactSessionBadge } from './mobileKioskConfig';
 import {

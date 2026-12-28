@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { SchoolSchedule } from '../../types';
-import { SchoolLogo } from '../SchoolLogo';
+import { SchoolLogo } from '../ui/SchoolLogo';
 import { AnimatedDigitalClock } from './AnimatedDigitalClock';
 import { Lock, KeyRound } from 'lucide-react';
 

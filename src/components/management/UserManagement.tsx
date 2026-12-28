@@ -1,13 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { SystemUser, Role } from '../types';
-import { AttendanceStorage } from '../lib/storage';
-import { useActionLock, useKeyedActionLock } from '../hooks/useActionLock';
+import { SystemUser, Role } from '../../types';
+import { AttendanceStorage } from '../../lib/storage';
+import { useActionLock, useKeyedActionLock } from '../../hooks/useActionLock';
 import { 
   ALL_FEATURE_PERMISSIONS, 
   DEFAULT_ROLE_PERMISSIONS, 
   FeaturePermission, 
   getDefaultPermissionsForRole 
-} from '../lib/permissions';
+} from '../../lib/permissions';
 import {
   ShieldCheck,
   UserCheck,
@@ -42,13 +42,13 @@ import {
   Clock,
   Activity
 } from 'lucide-react';
-import { auth, db, isFirebaseConfigured } from '../lib/firebase';
+import { auth, db, isFirebaseConfigured } from '../../lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { TablePagination } from './TablePagination';
-import { SortableTh, toggleSortState } from './ui/SortableTh';
-import { PageHeader } from './ui/PageHeader';
-import { useToast } from '../context/ToastContext';
-import { useConfirm } from '../context/ConfirmContext';
+import { TablePagination } from '../ui/TablePagination';
+import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { PageHeader } from '../ui/PageHeader';
+import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 
 interface UserManagementProps {
   showToast?: (msg: string) => void;

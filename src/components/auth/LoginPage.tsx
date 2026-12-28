@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AuthUser } from '../types';
-import { SchoolLogo } from './SchoolLogo';
+import { AuthUser } from '../../types';
+import { SchoolLogo } from '../ui/SchoolLogo';
 import { ShieldCheck, Shield, Lock, Clock, Sun, Moon, ArrowLeft } from 'lucide-react';
-import { AttendanceStorage } from '../lib/storage';
-import { LoginForm } from './auth/LoginForm';
+import { AttendanceStorage } from '../../lib/storage';
+import { LoginForm } from './LoginForm';
 
 interface LoginPageProps {
   onLoginSuccess: (user: AuthUser) => void;

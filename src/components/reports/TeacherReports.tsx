@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Teacher, SchoolSchedule, AttendanceRecord } from '../types';
-import { AttendanceStorage, isTeacherAttendance } from '../lib/storage';
+import { Teacher, SchoolSchedule, AttendanceRecord } from '../../types';
+import { AttendanceStorage, isTeacherAttendance } from '../../lib/storage';
 import {
   exportTeacherAttendanceToExcel,
   exportTeacherAttendanceToCSV,
@@ -8,8 +8,8 @@ import {
   pairAttendanceRecords,
   aggregateTeacherPeriodAttendance,
   ExportFilterMeta
-} from '../lib/exportUtils';
-import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
+} from '../../lib/exportUtils';
+import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../../lib/dateUtils';
 import {
   FileSpreadsheet,
   Download,
@@ -25,9 +25,9 @@ import {
   LogOut,
   ChevronDown
 } from 'lucide-react';
-import { TablePagination } from './TablePagination';
-import { SortableTh, toggleSortState } from './ui/SortableTh';
-import { PageHeader } from './ui/PageHeader';
+import { TablePagination } from '../ui/TablePagination';
+import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { PageHeader } from '../ui/PageHeader';
 
 interface TeacherReportsProps {
   schedule: SchoolSchedule;

@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Student } from '../types';
-import { AttendanceStorage } from '../lib/storage';
-import { normalizeCode } from '../lib/duplicateValidator';
+import { Student } from '../../types';
+import { AttendanceStorage } from '../../lib/storage';
+import { normalizeCode } from '../../lib/duplicateValidator';
 import { CreditCard, X, Check, Wifi, AlertCircle } from 'lucide-react';
-import { UserAvatar } from './UserAvatar';
-import { useToast } from '../context/ToastContext';
-import { useActionLock } from '../hooks/useActionLock';
+import { UserAvatar } from '../ui/UserAvatar';
+import { useToast } from '../../context/ToastContext';
+import { useActionLock } from '../../hooks/useActionLock';
 
 interface CardPairingModalProps {
   student: Student | null;

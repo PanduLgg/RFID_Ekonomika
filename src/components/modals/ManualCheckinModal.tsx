@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Student, GateLocation, AttendanceStatus } from '../types';
-import { AttendanceStorage } from '../lib/storage';
-import { hasPermission } from '../lib/permissions';
-import { useActionLock } from '../hooks/useActionLock';
-import { useToast } from '../context/ToastContext';
+import { Student, GateLocation, AttendanceStatus } from '../../types';
+import { AttendanceStorage } from '../../lib/storage';
+import { hasPermission } from '../../lib/permissions';
+import { useActionLock } from '../../hooks/useActionLock';
+import { useToast } from '../../context/ToastContext';
 import { Sliders, X, CheckCircle2 } from 'lucide-react';
 
 interface ManualCheckinModalProps {

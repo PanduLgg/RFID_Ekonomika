@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Role, GateLocation } from '../types';
-import { SchoolLogo } from './SchoolLogo';
+import { Role, GateLocation } from '../../types';
+import { SchoolLogo } from '../ui/SchoolLogo';
 import { 
   Monitor, 
   UserCheck, 
@@ -20,7 +20,7 @@ import {
   Wifi,
   WifiOff
 } from 'lucide-react';
-import { AttendanceStorage } from '../lib/storage';
+import { AttendanceStorage } from '../../lib/storage';
 
 interface AuthUser {
   username: string;

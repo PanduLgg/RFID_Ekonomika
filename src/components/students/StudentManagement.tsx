@@ -29,13 +29,13 @@ import {
   exportStudentsToCSV 
 } from '../../lib/exportUtils';
 import { hasPermission } from '../../lib/permissions';
-import { TablePagination } from '../TablePagination';
-import { UserAvatar } from '../UserAvatar';
+import { TablePagination } from '../ui/TablePagination';
+import { UserAvatar } from '../ui/UserAvatar';
 import { StatusBadge } from '../ui/StatusBadge';
 import { StudentFormModal } from './StudentFormModal';
 import { BulkImportModal } from '../modals/BulkImportModal';
 import { MifareScannerModal } from '../modals/MifareScannerModal';
-import { CardPairingModal } from '../CardPairingModal';
+import { CardPairingModal } from '../modals/CardPairingModal';
 import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';
 

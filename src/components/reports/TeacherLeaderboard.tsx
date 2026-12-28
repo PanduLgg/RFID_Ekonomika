@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Teacher, TeacherWorkSummary } from '../types';
-import { AttendanceStorage } from '../lib/storage';
-import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
+import { Teacher, TeacherWorkSummary } from '../../types';
+import { AttendanceStorage } from '../../lib/storage';
+import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../../lib/dateUtils';
 import * as XLSX from 'xlsx';
-import { useActionLock } from '../hooks/useActionLock';
+import { useActionLock } from '../../hooks/useActionLock';
 import { 
   Award, 
   Clock, 
@@ -20,9 +20,9 @@ import {
   CheckCircle,
   HelpCircle
 } from 'lucide-react';
-import { UserAvatar } from './UserAvatar';
-import { SortableTh, toggleSortState } from './ui/SortableTh';
-import { PageHeader } from './ui/PageHeader';
+import { UserAvatar } from '../ui/UserAvatar';
+import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { PageHeader } from '../ui/PageHeader';
 
 interface TeacherLeaderboardProps {
   teachers: Teacher[];

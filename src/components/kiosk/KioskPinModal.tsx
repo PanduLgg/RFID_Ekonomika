@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef, useId } from 'react';
 import { motion } from 'motion/react';
 import { Lock, Unlock, KeyRound, ShieldAlert, X, Check } from 'lucide-react';
-import { AttendanceStorage } from '../lib/storage';
-import { useActionLock } from '../hooks/useActionLock';
-import { pushOverlay, popOverlay, isTopOverlay } from '../lib/overlayStack';
+import { AttendanceStorage } from '../../lib/storage';
+import { useActionLock } from '../../hooks/useActionLock';
+import { pushOverlay, popOverlay, isTopOverlay } from '../../lib/overlayStack';
 
 interface KioskPinModalProps {
   isOpen: boolean;

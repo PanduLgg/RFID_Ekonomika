@@ -15,14 +15,14 @@ import {
   CheckCircle2, 
   MapPin
 } from 'lucide-react';
-import { Student, AttendanceRecord, SchoolSchedule } from '../types';
-import { TablePagination } from './TablePagination';
-import { SortableTh, toggleSortState } from './ui/SortableTh';
-import { PageHeader } from './ui/PageHeader';
-import { useActionLock } from '../hooks/useActionLock';
-import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../lib/dateUtils';
-import { executePrintHtml } from '../lib/exportUtils';
-import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
+import { Student, AttendanceRecord, SchoolSchedule } from '../../types';
+import { TablePagination } from '../ui/TablePagination';
+import { SortableTh, toggleSortState } from '../ui/SortableTh';
+import { PageHeader } from '../ui/PageHeader';
+import { useActionLock } from '../../hooks/useActionLock';
+import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../../lib/dateUtils';
+import { executePrintHtml } from '../../lib/exportUtils';
+import { AttendanceStorage, isStudentAttendance } from '../../lib/storage';
 
 export interface LateRecordDetail {
   id: string;

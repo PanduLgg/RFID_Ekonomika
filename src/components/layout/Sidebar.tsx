@@ -5,10 +5,10 @@ import {
   LogOut, 
   Database
 } from 'lucide-react';
-import { SchoolLogo } from './SchoolLogo';
-import { hasPermission } from '../lib/permissions';
-import { getFilteredMenuCategories, SidebarCategory, SidebarMenuItem } from '../config/sidebarMenu';
-import { AuthUser, Role } from '../types';
+import { SchoolLogo } from '../ui/SchoolLogo';
+import { hasPermission } from '../../lib/permissions';
+import { getFilteredMenuCategories, SidebarCategory, SidebarMenuItem } from '../../config/sidebarMenu';
+import { AuthUser, Role } from '../../types';
 
 export interface SidebarProps {
   activeTab: string;

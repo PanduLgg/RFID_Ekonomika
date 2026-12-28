@@ -9,9 +9,9 @@ import {
   CartesianGrid,
   Legend
 } from 'recharts';
-import { AttendanceRecord, Student } from '../types';
-import { AttendanceStorage, isStudentAttendance } from '../lib/storage';
-import { formatChartDate, formatToDDMMYYYY } from '../lib/dateUtils';
+import { AttendanceRecord, Student } from '../../types';
+import { AttendanceStorage, isStudentAttendance } from '../../lib/storage';
+import { formatChartDate, formatToDDMMYYYY } from '../../lib/dateUtils';
 import { BarChart3, TrendingUp, Clock, Users } from 'lucide-react';
 
 interface WeeklyAttendanceBarChartProps {

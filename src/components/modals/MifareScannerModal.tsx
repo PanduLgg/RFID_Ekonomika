@@ -19,7 +19,7 @@ import {
   Lightbulb,
   FileSpreadsheet
 } from 'lucide-react';
-import { UserAvatar } from '../UserAvatar';
+import { UserAvatar } from '../ui/UserAvatar';
 import { BaseModal } from '../ui/BaseModal';
 import { useActionLock } from '../../hooks/useActionLock';
 import { useToast } from '../../context/ToastContext';

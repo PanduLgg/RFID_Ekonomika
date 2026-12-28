@@ -34,8 +34,8 @@ export const KIOSK_REMOTE_CONTROL_COLLECTION = 'kiosk_remote_control';
 export const KIOSK_REMOTE_ACTIVE_DOC_ID = 'active';
 export const KIOSK_HEARTBEATS_COLLECTION = 'kiosk_heartbeats';
 
-export const KIOSK_HEARTBEAT_INTERVAL_MS = 20_000; // 20 detik
-export const KIOSK_ONLINE_THRESHOLD_MS = 45_000; // 45 detik (> 2x interval heartbeat)
+export const KIOSK_HEARTBEAT_INTERVAL_MS = 120_000; // 2 menit (hemat kuota Firestore write ~83%)
+export const KIOSK_ONLINE_THRESHOLD_MS = 270_000; // 4,5 menit (2x interval + 30 detik buffer jitter jaringan)
 
 const LOCAL_REMOTE_CONTROL_KEY = resolveStorageKey('kiosk_remote_control_active');
 const LOCAL_DEVICE_ID_KEY = resolveStorageKey('kiosk_device_id');

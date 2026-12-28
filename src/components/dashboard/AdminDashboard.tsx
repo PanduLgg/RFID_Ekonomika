@@ -7,47 +7,47 @@ import {
   AttendanceRecord,
   Role,
   DailyAttendanceRecap
-} from '../types';
+} from '../../types';
 import {
   AttendanceStorage,
   safeStorageGet,
   safeStorageSet,
   isStudentAttendance,
   isTeacherAttendance
-} from '../lib/storage';
-import { hasPermission, TAB_PERMISSION_MAP } from '../lib/permissions';
-import { DashboardShell } from './DashboardShell';
-import { ErrorBoundary } from './ErrorBoundary';
-import { subscribeTodayEarlyCheckoutTickets } from '../services/earlyCheckoutService';
-import { EarlyCheckoutTicket } from '../types';
-import { useToast } from '../context/ToastContext';
-import { useActionLock } from '../hooks/useActionLock';
+} from '../../lib/storage';
+import { hasPermission, TAB_PERMISSION_MAP } from '../../lib/permissions';
+import { DashboardShell } from '../layout/DashboardShell';
+import { ErrorBoundary } from '../ui/ErrorBoundary';
+import { subscribeTodayEarlyCheckoutTickets } from '../../services/earlyCheckoutService';
+import { EarlyCheckoutTicket } from '../../types';
+import { useToast } from '../../context/ToastContext';
+import { useActionLock } from '../../hooks/useActionLock';
 
 // Modals (Lazy-loaded)
-const DayRolloverModal = React.lazy(() => import('./DayRolloverModal').then(m => ({ default: m.DayRolloverModal })));
-const AcademicRolloverModal = React.lazy(() => import('./AcademicRolloverModal').then(m => ({ default: m.AcademicRolloverModal })));
+const DayRolloverModal = React.lazy(() => import('../modals/DayRolloverModal').then(m => ({ default: m.DayRolloverModal })));
+const AcademicRolloverModal = React.lazy(() => import('../modals/AcademicRolloverModal').then(m => ({ default: m.AcademicRolloverModal })));
 
 // Tab Components (Lazy-loaded to eliminate upfront request flood and avoid 429)
-const OverviewTab = React.lazy(() => import('./reports/OverviewTab').then(m => ({ default: m.OverviewTab })));
-const StudentManagement = React.lazy(() => import('./students/StudentManagement').then(m => ({ default: m.StudentManagement })));
-const TeacherManagement = React.lazy(() => import('./TeacherManagement').then(m => ({ default: m.TeacherManagement })));
-const ClassManagement = React.lazy(() => import('./students/ClassManagement').then(m => ({ default: m.ClassManagement })));
-const StudentAttendanceRecap = React.lazy(() => import('./reports/StudentAttendanceRecap').then(m => ({ default: m.StudentAttendanceRecap })));
-const StudentLateRecapReport = React.lazy(() => import('./StudentLateRecapReport').then(m => ({ default: m.StudentLateRecapReport })));
-const TeacherReports = React.lazy(() => import('./TeacherReports').then(m => ({ default: m.TeacherReports })));
-const StudentLeaderboard = React.lazy(() => import('./reports/StudentLeaderboard').then(m => ({ default: m.StudentLeaderboard })));
-const TeacherLeaderboard = React.lazy(() => import('./TeacherLeaderboard').then(m => ({ default: m.TeacherLeaderboard })));
-const UserManagement = React.lazy(() => import('./UserManagement').then(m => ({ default: m.UserManagement })));
-const AlumniArchiveManagement = React.lazy(() => import('./AlumniArchiveManagement').then(m => ({ default: m.AlumniArchiveManagement })));
-const StudentMonthlyMatrixReport = React.lazy(() => import('./StudentMonthlyMatrixReport').then(m => ({ default: m.StudentMonthlyMatrixReport })));
-const TeacherMonthlyMatrixReport = React.lazy(() => import('./TeacherMonthlyMatrixReport').then(m => ({ default: m.TeacherMonthlyMatrixReport })));
-const EarlyCheckoutPage = React.lazy(() => import('./reports/EarlyCheckoutPage').then(m => ({ default: m.EarlyCheckoutPage })));
+const OverviewTab = React.lazy(() => import('../reports/OverviewTab').then(m => ({ default: m.OverviewTab })));
+const StudentManagement = React.lazy(() => import('../students/StudentManagement').then(m => ({ default: m.StudentManagement })));
+const TeacherManagement = React.lazy(() => import('../management/TeacherManagement').then(m => ({ default: m.TeacherManagement })));
+const ClassManagement = React.lazy(() => import('../students/ClassManagement').then(m => ({ default: m.ClassManagement })));
+const StudentAttendanceRecap = React.lazy(() => import('../reports/StudentAttendanceRecap').then(m => ({ default: m.StudentAttendanceRecap })));
+const StudentLateRecapReport = React.lazy(() => import('../reports/StudentLateRecapReport').then(m => ({ default: m.StudentLateRecapReport })));
+const TeacherReports = React.lazy(() => import('../reports/TeacherReports').then(m => ({ default: m.TeacherReports })));
+const StudentLeaderboard = React.lazy(() => import('../reports/StudentLeaderboard').then(m => ({ default: m.StudentLeaderboard })));
+const TeacherLeaderboard = React.lazy(() => import('../reports/TeacherLeaderboard').then(m => ({ default: m.TeacherLeaderboard })));
+const UserManagement = React.lazy(() => import('../management/UserManagement').then(m => ({ default: m.UserManagement })));
+const AlumniArchiveManagement = React.lazy(() => import('../students/AlumniArchiveManagement').then(m => ({ default: m.AlumniArchiveManagement })));
+const StudentMonthlyMatrixReport = React.lazy(() => import('../reports/StudentMonthlyMatrixReport').then(m => ({ default: m.StudentMonthlyMatrixReport })));
+const TeacherMonthlyMatrixReport = React.lazy(() => import('../reports/TeacherMonthlyMatrixReport').then(m => ({ default: m.TeacherMonthlyMatrixReport })));
+const EarlyCheckoutPage = React.lazy(() => import('../reports/EarlyCheckoutPage').then(m => ({ default: m.EarlyCheckoutPage })));
 
 // Settings Components (Lazy-loaded)
-const KioskScheduleSettings = React.lazy(() => import('./settings/KioskScheduleSettings').then(m => ({ default: m.KioskScheduleSettings })));
-const KioskAppearanceSettings = React.lazy(() => import('./settings/KioskAppearanceSettings').then(m => ({ default: m.KioskAppearanceSettings })));
-const CloudBackupTab = React.lazy(() => import('./settings/CloudBackupTab').then(m => ({ default: m.CloudBackupTab })));
-const RfidSimulatorTab = React.lazy(() => import('./settings/RfidSimulatorTab').then(m => ({ default: m.RfidSimulatorTab })));
+const KioskScheduleSettings = React.lazy(() => import('../settings/KioskScheduleSettings').then(m => ({ default: m.KioskScheduleSettings })));
+const KioskAppearanceSettings = React.lazy(() => import('../settings/KioskAppearanceSettings').then(m => ({ default: m.KioskAppearanceSettings })));
+const CloudBackupTab = React.lazy(() => import('../settings/CloudBackupTab').then(m => ({ default: m.CloudBackupTab })));
+const RfidSimulatorTab = React.lazy(() => import('../settings/RfidSimulatorTab').then(m => ({ default: m.RfidSimulatorTab })));
 
 function AdminTabFallback() {
   return (
@@ -57,7 +57,7 @@ function AdminTabFallback() {
   );
 }
 
-import { getTabFromPath, getPathFromTab, SIDEBAR_MENU_ITEMS } from '../config/sidebarMenu';
+import { getTabFromPath, getPathFromTab, SIDEBAR_MENU_ITEMS } from '../../config/sidebarMenu';
 import {
   Clock,
   Trophy,

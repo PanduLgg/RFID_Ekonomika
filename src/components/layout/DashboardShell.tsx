@@ -10,8 +10,8 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { Sidebar, SidebarProps } from './Sidebar';
-import { AuthUser, Role } from '../types';
-import { hasPermission } from '../lib/permissions';
+import { AuthUser, Role } from '../../types';
+import { hasPermission } from '../../lib/permissions';
 
 export interface DashboardShellProps {
   theme: 'dark' | 'light';
