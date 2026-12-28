@@ -188,18 +188,22 @@ export function subscribeSchoolPrintAssets(onChange: (assets: SchoolPrintAssets)
 }
 
 /**
- * Shared responsive A4 print CSS for Letterhead (Header/Footer) and Signature + Stamp overlap.
- * Adapts cleanly to both A4 Portrait and A4 Landscape without stretching uploaded images.
+ * Shared responsive A4 print CSS for Full-Bleed Letterhead (Header/Footer) and Signature + Stamp overlap.
+ * - Uploaded Kop Header & Footer span 100% full-bleed (0 left/right margin, width: 100%, height: auto)
+ *   across A4 Portrait, A4 Landscape, F4, and Letter without distortion.
+ * - Document body content (titles, tables, signatures) stays cleanly padded inside safe margins.
  */
 export function buildOfficialPrintBaseCss(orientation: 'portrait' | 'landscape' = 'portrait'): string {
-  const headerMaxHeight = orientation === 'landscape' ? '92px' : '116px';
-  const footerMaxHeight = orientation === 'landscape' ? '48px' : '64px';
+  const sideMargin = orientation === 'landscape' ? '12mm' : '14mm';
+  const sideMarginDouble = orientation === 'landscape' ? '24mm' : '28mm';
 
   return `
-    @page { size: A4 ${orientation}; margin: ${orientation === 'landscape' ? '10mm 12mm' : '12mm 14mm'}; }
-    .official-kop-wrap { width: 100%; border-bottom: 3px double #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
-    .official-kop-img-wrap { width: 100%; text-align: center; padding-bottom: 8px; border-bottom: 3px double #0f172a; margin-bottom: 14px; }
-    .official-kop-img { display: block; margin: 0 auto; max-width: 100%; max-height: ${headerMaxHeight}; width: auto; height: auto; object-fit: contain; }
+    @page { size: A4 ${orientation}; margin: 0; }
+    html, body { margin: 0 !important; padding: 0 !important; width: 100%; }
+    body { padding: 0 ${sideMargin} 12mm ${sideMargin} !important; box-sizing: border-box; }
+    .official-kop-wrap { width: 100%; border-bottom: 3px double #0f172a; padding-top: 12mm; padding-bottom: 10px; margin-bottom: 14px; }
+    .official-kop-img-wrap { width: calc(100% + ${sideMarginDouble}); margin: 0 -${sideMargin} 14px -${sideMargin}; padding: 0; line-height: 0; border-bottom: none; }
+    .official-kop-img { display: block; width: 100%; height: auto; margin: 0; }
     .official-kop-grid { display: flex; align-items: center; justify-content: center; gap: 14px; text-align: center; }
     .official-kop-logo { width: 64px; height: 64px; object-fit: contain; flex-shrink: 0; }
     .official-kop-text { flex: 1; min-width: 0; }
@@ -216,7 +220,8 @@ export function buildOfficialPrintBaseCss(orientation: 'portrait' | 'landscape' 
     .official-sign-name { font-weight: 800; text-decoration: underline; text-underline-offset: 2px; margin-top: 2px; }
     .official-sign-nip { font-size: 10px; color: #334155; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .official-footer-wrap { width: 100%; margin-top: 18px; padding-top: 8px; border-top: 1px solid #cbd5e1; page-break-inside: avoid; break-inside: avoid; }
-    .official-footer-img { display: block; margin: 0 auto; max-width: 100%; max-height: ${footerMaxHeight}; width: auto; height: auto; object-fit: contain; }
+    .official-footer-img-wrap { width: calc(100% + ${sideMarginDouble}); margin: 18px -${sideMargin} -12mm -${sideMargin}; padding: 0; line-height: 0; border-top: none; page-break-inside: avoid; break-inside: avoid; }
+    .official-footer-img { display: block; width: 100%; height: auto; margin: 0; }
     .official-footer-text { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 9px; color: #64748b; }
   `;
 }
@@ -356,7 +361,7 @@ export function buildOfficialFooterHtml(
 
   if (assets.letterheadFooterImage) {
     return `
-      <div class="official-footer-wrap">
+      <div class="official-footer-img-wrap">
         <img src="${escapeHtml(assets.letterheadFooterImage)}" alt="Footer ${escapeHtml(identity.schoolName)}" class="official-footer-img" />
       </div>
     `;

@@ -305,7 +305,7 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
   <meta charset="UTF-8" />
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 18px 22px; font-family: system-ui, -apple-system, sans-serif; color: #0f172a; background: #ffffff; }
+    body { margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; color: #0f172a; background: #ffffff; }
     ${baseCss}
     .doc-title { text-align: center; margin: 8px 0 12px 0; }
     .doc-title h2 { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; margin: 0; }
