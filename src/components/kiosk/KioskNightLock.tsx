@@ -45,8 +45,8 @@ export const KioskNightLock: React.FC<KioskNightLockProps> = ({
         >
           <div className="max-w-md w-full flex flex-col items-center gap-5 my-auto py-8">
             {/* School Logo */}
-            <div className="bg-white/10 p-3 rounded-2xl border border-white/20 backdrop-blur-md shadow-lg">
-              <SchoolLogo size="lg" variant="full" customUrl={schedule.schoolLogo} />
+            <div className="isolate bg-slate-100 px-5 py-3 rounded-2xl border border-white/25 ring-4 ring-white/10 shadow-xl shadow-black/40">
+              <SchoolLogo size="lg" variant="full" customUrl={schedule.schoolLogo} className="mix-blend-multiply" />
             </div>
 
             {/* School Name */}
@@ -95,7 +95,7 @@ export const KioskNightLock: React.FC<KioskNightLockProps> = ({
             <p className="text-xs sm:text-sm text-slate-300 max-w-sm leading-relaxed">
               {isManual
                 ? 'Pemindai kartu RFID dinonaktifkan sementara secara manual oleh pengelola sistem.'
-                : `Pemindai kartu RFID dinonaktifkan sementara (Mode Kunci Malam). Terbuka otomatis pukul ${schedule.nightLockEnd || '05:00'} WIB.`}
+                : `Pemindai kartu RFID dinonaktifkan sementara. Terbuka otomatis pukul ${schedule.nightLockEnd || '05:00'} WIB.`}
             </p>
 
             {/* Unlock Button triggering KioskPinModal (tabIndex=-1 + blur prevents RFID Enter accidental click) */}
