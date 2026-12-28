@@ -191,7 +191,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         </header>
 
         {/* Scrollable Content Area */}
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto dashboard-main-scroll">
           <div key={contentKey} className="p-4 sm:p-6 space-y-5 max-w-[1600px] mx-auto w-full animate-view-fade">
             {!hasAccess ? (
               <div className="ui-card p-8 sm:p-12 flex flex-col items-center justify-center text-center shadow-lg my-8 border-rose-500/30">

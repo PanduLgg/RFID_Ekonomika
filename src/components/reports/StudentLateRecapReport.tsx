@@ -19,6 +19,7 @@ import { Student, AttendanceRecord, SchoolSchedule } from '../../types';
 import { TablePagination } from '../ui/TablePagination';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
 import { PageHeader } from '../ui/PageHeader';
+import { BaseModal } from '../ui/BaseModal';
 import { useActionLock } from '../../hooks/useActionLock';
 import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../../lib/dateUtils';
 import { executePrintHtml } from '../../lib/exportUtils';
@@ -853,41 +854,50 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
       </div>
 
       {/* 6. MODAL DETAIL STATIS RIWAYAT HARIAN */}
-      {selectedStudent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
-          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden text-slate-900 dark:text-slate-100">
-            
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3">
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold border ${
-                  selectedStudent.student.gender === 'P'
-                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-300 border-rose-500/30'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                }`}>
-                  {selectedStudent.student.name.charAt(0).toUpperCase()}
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                    {selectedStudent.student.name}
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                    NISN: {selectedStudent.student.nisn || '-'}
-                    {selectedStudent.student.nis ? ` • NIS: ${selectedStudent.student.nis}` : ''}
-                    {' '}• Kelas: {selectedStudent.student.class}
-                  </p>
-                </div>
-              </div>
+      <BaseModal
+        isOpen={Boolean(selectedStudent)}
+        onClose={() => setSelectedStudent(null)}
+        title={selectedStudent?.student.name || 'Detail Keterlambatan'}
+        subtitle={
+          selectedStudent
+            ? `NISN: ${selectedStudent.student.nisn || '-'}${selectedStudent.student.nis ? ` • NIS: ${selectedStudent.student.nis}` : ''} • Kelas: ${selectedStudent.student.class}`
+            : undefined
+        }
+        icon={
+          selectedStudent ? (
+            <span className="text-sm font-bold">
+              {selectedStudent.student.name.charAt(0).toUpperCase()}
+            </span>
+          ) : undefined
+        }
+        size="2xl"
+        bodyClassName="flex-1 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
+        footer={
+          selectedStudent ? (
+            <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
+              <button
+                type="button"
+                onClick={() => void runPrintLocked(() => handlePrintStudentNotice(selectedStudent))}
+                disabled={isPrinting}
+                className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <Printer className="w-4 h-4 text-slate-400" />
+                <span>{isPrinting ? 'Menyiapkan...' : 'Cetak Lembar Peringatan'}</span>
+              </button>
 
               <button
                 type="button"
                 onClick={() => setSelectedStudent(null)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                Tutup Rincian
               </button>
             </div>
-
+          ) : undefined
+        }
+      >
+        {selectedStudent && (
+          <>
             {/* Modal Mini KPI Metrics */}
             <div className="px-6 py-3.5 bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 grid grid-cols-3 gap-3 shrink-0 text-center">
               <div className="p-2.5 rounded-lg bg-white dark:bg-[#151F32] border border-slate-200/90 dark:border-slate-700/60 shadow-xs">
@@ -911,7 +921,7 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
             </div>
 
             {/* Modal Body: Riwayat Harian Anak */}
-            <div className="px-6 py-5 overflow-y-auto flex-1 space-y-3">
+            <div className="px-6 py-5 overflow-y-auto flex-1 space-y-3 custom-scrollbar">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold uppercase text-slate-600 dark:text-slate-300 tracking-wider">
                   Daftar Riwayat Kejadian Keterlambatan
@@ -961,31 +971,9 @@ export const StudentLateRecapReport: React.FC<StudentLateRecapReportProps> = ({
                 </div>
               )}
             </div>
-
-            {/* Modal Footer Actions */}
-            <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => void runPrintLocked(() => handlePrintStudentNotice(selectedStudent))}
-                disabled={isPrinting}
-                className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <Printer className="w-4 h-4 text-slate-400" />
-                <span>{isPrinting ? 'Menyiapkan...' : 'Cetak Lembar Peringatan'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSelectedStudent(null)}
-                className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Tutup Rincian
-              </button>
-            </div>
-
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </BaseModal>
 
     </div>
   );

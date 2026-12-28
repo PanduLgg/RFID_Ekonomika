@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Trash2, Info, X } from 'lucide-react';
 import { useConfirmInternal, ConfirmVariant } from '../../context/ConfirmContext';
 import { pushOverlay, popOverlay, isTopOverlay } from '../../lib/overlayStack';
@@ -74,7 +75,7 @@ export const ConfirmDialog: React.FC = () => {
     requiredPhrase && typedText.trim().toUpperCase() !== requiredPhrase.toUpperCase()
   );
 
-  return (
+  const dialogContent = (
     <div
       role="alertdialog"
       aria-modal="true"
@@ -177,4 +178,9 @@ export const ConfirmDialog: React.FC = () => {
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(dialogContent, document.body);
+  }
+  return dialogContent;
 };

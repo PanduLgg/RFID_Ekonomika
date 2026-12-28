@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bookmark,
   BookmarkCheck,
@@ -81,9 +82,6 @@ export const ParentAttendanceChecker: React.FC<ParentAttendanceCheckerProps> = (
     setSavedChildren(getSavedParentChildren());
     pushOverlay(overlayId);
 
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isTopOverlay(overlayId)) {
         e.preventDefault();
@@ -95,10 +93,16 @@ export const ParentAttendanceChecker: React.FC<ParentAttendanceCheckerProps> = (
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = originalOverflow;
       popOverlay(overlayId);
     };
   }, [isOpen, onClose, overlayId]);
+
+  const sheetBodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isOpen && sheetBodyRef.current) {
+      sheetBodyRef.current.scrollTop = 0;
+    }
+  }, [isOpen]);
 
   if (!isOpen || !statusDoc) return null;
 
@@ -130,9 +134,9 @@ export const ParentAttendanceChecker: React.FC<ParentAttendanceCheckerProps> = (
     ? { label: 'Masih di Sekolah', cls: 'bg-slate-200 text-slate-700' }
     : { label: 'Belum Pulang', cls: 'bg-slate-200 text-slate-700' };
 
-  return (
+  const sheetContent = (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-[2px] animate-in fade-in duration-150"
+      className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-[2px] animate-in fade-in duration-150"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -187,7 +191,7 @@ export const ParentAttendanceChecker: React.FC<ParentAttendanceCheckerProps> = (
         </div>
 
         {/* Scrollable Sheet Body */}
-        <div className="p-5 space-y-4 overflow-y-auto">
+        <div ref={sheetBodyRef} className="p-5 space-y-4 overflow-y-auto custom-scrollbar">
           {/* Tanggal Aktif */}
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-500 font-medium">Status Hari Ini</span>
@@ -316,4 +320,9 @@ export const ParentAttendanceChecker: React.FC<ParentAttendanceCheckerProps> = (
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(sheetContent, document.body);
+  }
+  return sheetContent;
 };

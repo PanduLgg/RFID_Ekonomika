@@ -107,8 +107,12 @@ html:not(.dark) .custom-scrollbar,
 }
 
 .animate-view-fade {
-  animation: viewFadeIn 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: opacity, transform;
+  animation: viewFadeIn 250ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Freeze dashboard main scroll container without resetting scroll position while any modal is open */
+html[data-modal-open="true"] .dashboard-main-scroll {
+  overflow-y: hidden !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

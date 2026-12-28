@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useId } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { Lock, Unlock, KeyRound, ShieldAlert, X, Check } from 'lucide-react';
 import { AttendanceStorage } from '../../lib/storage';
@@ -242,15 +243,22 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
-      <div className="fixed inset-0" onClick={onClose} />
-
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={displayTitle}
+      className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        className="relative z-10 w-full max-w-sm p-6 text-slate-900 dark:text-slate-100 space-y-4 bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+        className="relative z-10 w-full max-w-sm max-h-[90vh] overflow-y-auto custom-scrollbar p-6 text-slate-900 dark:text-slate-100 space-y-4 bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl"
       >
         {/* Close Button */}
         <button
@@ -460,4 +468,9 @@ export const KioskPinModal: React.FC<KioskPinModalProps> = ({
       </motion.div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

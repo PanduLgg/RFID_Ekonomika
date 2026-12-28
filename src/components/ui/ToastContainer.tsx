@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useToast, ToastItem, ToastType } from '../../context/ToastContext';
 import { pushOverlay, popOverlay, isTopOverlay } from '../../lib/overlayStack';
@@ -236,7 +237,7 @@ export const ToastContainer: React.FC = () => {
     return null;
   }
 
-  return (
+  const toastContent = (
     <div
       aria-label="Notifikasi Sistem"
       className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/45 dark:bg-slate-950/70 backdrop-blur-[2px] animate-notif-backdrop"
@@ -253,4 +254,9 @@ export const ToastContainer: React.FC = () => {
       />
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(toastContent, document.body);
+  }
+  return toastContent;
 };

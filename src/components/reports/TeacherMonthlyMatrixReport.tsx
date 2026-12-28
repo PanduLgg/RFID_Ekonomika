@@ -4,6 +4,7 @@ import { AttendanceStorage, isTeacherAttendance } from '../../lib/storage';
 import { exportTeacherMonthlyMatrixToExcel, executePrintHtml } from '../../lib/exportUtils';
 import { useActionLock } from '../../hooks/useActionLock';
 import { PageHeader } from '../ui/PageHeader';
+import { BaseModal } from '../ui/BaseModal';
 import { 
   FileSpreadsheet, 
   Printer, 
@@ -594,53 +595,42 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
       </div>
 
       {/* INTERACTIVE PRINT PREVIEW MODAL */}
-      {isPrintModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm animate-view-fade overflow-y-auto">
-          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl max-w-6xl w-full max-h-[94vh] flex flex-col overflow-hidden text-slate-900 dark:text-slate-100">
-            
-            {/* Modal Top Bar */}
-            <div className="px-6 py-4 bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center">
-                  <Printer className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>Pratinjau Cetak Blangko Matriks Bulanan Guru & PTK</span>
-                    <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] rounded border border-slate-200 dark:border-slate-700 font-medium">
-                      A4 Landscape
-                    </span>
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Bulan: <strong className="text-slate-700 dark:text-slate-200">{monthName} {selectedYear}</strong> • Total PTK: <strong className="text-slate-700 dark:text-slate-200">{filteredTeachers.length} Orang</strong>
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handlePrintDocument}
-                  disabled={isPrinting}
-                  className="h-10 px-4 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
-                >
-                  <Printer className={`w-4 h-4 ${isPrinting ? 'animate-spin' : ''}`} />
-                  <span>{isPrinting ? 'Menyiapkan Dokumen...' : 'Cetak Dokumen Sekarang'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPrintModalOpen(false)}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                  title="Tutup Pratinjau"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Scrollable Sheet Preview */}
-            <div className="p-4 sm:p-6 overflow-y-auto flex-1 bg-slate-100 dark:bg-[#0B1120]">
-              <div className="mb-3 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
+      <BaseModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        title="Pratinjau Cetak Blangko Matriks Bulanan Guru & PTK (A4 Landscape)"
+        subtitle={`Bulan: ${monthName} ${selectedYear} • Total PTK: ${filteredTeachers.length} Orang`}
+        icon={<Printer className="w-5 h-5" />}
+        size="6xl"
+        headerExtra={
+          <button
+            type="button"
+            onClick={handlePrintDocument}
+            disabled={isPrinting}
+            className="h-9 px-3.5 rounded-lg text-xs sm:text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 transition-colors shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            <Printer className={`w-4 h-4 ${isPrinting ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">{isPrinting ? 'Menyiapkan Dokumen...' : 'Cetak Dokumen Sekarang'}</span>
+            <span className="sm:hidden">Cetak</span>
+          </button>
+        }
+        bodyClassName="p-4 sm:p-6 overflow-y-auto flex-1 bg-slate-100 dark:bg-[#0B1120] custom-scrollbar"
+        footer={
+          <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Tip: Pada dialog cetak peramban, pilih orientasi <strong className="text-slate-800 dark:text-slate-200">Landscape (Mendatar)</strong> dan ukuran kertas <strong className="text-slate-800 dark:text-slate-200">A4</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsPrintModalOpen(false)}
+              className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            >
+              Tutup
+            </button>
+          </div>
+        }
+      >
+        <div className="mb-3 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
                 <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-medium">
                   <Info className="w-4 h-4 shrink-0" />
                   <span>Pratinjau lembar cetak otomatis putih bersih dengan garis tanda tangan manual basah:</span>
@@ -847,27 +837,7 @@ export const TeacherMonthlyMatrixReport: React.FC<TeacherMonthlyMatrixReportProp
                 </div>
 
               </div>
-            </div>
-
-            {/* Modal Bottom Actions */}
-            <div className="px-6 py-4 bg-slate-50/70 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Tip: Pada dialog cetak peramban, pilih orientasi <strong className="text-slate-800 dark:text-slate-200">Landscape (Mendatar)</strong> dan ukuran kertas <strong className="text-slate-800 dark:text-slate-200">A4</strong>.
-              </p>
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsPrintModalOpen(false)}
-                  className="h-10 px-4 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  Tutup
-                </button>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      )}
+      </BaseModal>
 
     </div>
   );

@@ -8,7 +8,6 @@ import {
   ArrowRight, 
   Calendar, 
   CheckCircle2, 
-  X, 
   Search, 
   Users, 
   Archive, 
@@ -16,6 +15,7 @@ import {
   Info,
   ShieldAlert
 } from 'lucide-react';
+import { BaseModal } from '../ui/BaseModal';
 
 interface AcademicRolloverModalProps {
   isOpen: boolean;
@@ -153,42 +153,25 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
-      <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100">
-        
-        {/* Header Modal */}
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40 flex items-center justify-center shrink-0">
-              <GraduationCap className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold">
-                  Kenaikan Kelas & Tahun Ajaran Baru
-                </h3>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/40 uppercase">
-                  Wizard TA
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Otomatis rombel X → XI, XI → XII, kelulusan Kelas XII, dan pembekuan rekapitulasi.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isProcessing}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Step Progress Tracker */}
-        <div className="px-6 py-2.5 bg-slate-50/60 dark:bg-[#0B1120]/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs shrink-0">
+    <BaseModal
+      isOpen={isOpen}
+      onClose={() => {
+        if (!isProcessing) onClose();
+      }}
+      title="Kenaikan Kelas & Tahun Ajaran Baru"
+      subtitle="Otomatis rombel X -> XI, XI -> XII, kelulusan Kelas XII, dan pembekuan rekapitulasi."
+      icon={<GraduationCap className="w-5 h-5" />}
+      size="4xl"
+      closeOnBackdrop={!isProcessing}
+      headerExtra={
+        <span className="hidden sm:inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/40 uppercase">
+          Wizard TA
+        </span>
+      }
+      bodyClassName="flex-1 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
+    >
+      {/* Step Progress Tracker */}
+      <div className="px-6 py-2.5 bg-slate-50/60 dark:bg-[#0B1120]/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs shrink-0">
           <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto no-scrollbar">
             <div className={`flex items-center gap-1.5 font-bold ${step >= 1 ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'}`}>
               <span className={`w-5 h-5 rounded-full font-mono flex items-center justify-center text-[11px] ${step === 1 ? 'bg-blue-600 text-white' : step > 1 ? 'bg-blue-100 dark:bg-blue-950 text-blue-600' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}`}>
@@ -642,7 +625,6 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
           )}
 
         </div>
-      </div>
-    </div>
-  );
-};
+      </BaseModal>
+    );
+  };

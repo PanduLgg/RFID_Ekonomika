@@ -43,6 +43,7 @@ import {
   Activity
 } from 'lucide-react';
 import { auth, db, isFirebaseConfigured } from '../../lib/firebase';
+import { BaseModal } from '../ui/BaseModal';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { TablePagination } from '../ui/TablePagination';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
@@ -1059,651 +1060,624 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       </div>
 
       {/* ADD / EDIT USER MODAL WITH FEATURE PERMISSIONS */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade overflow-y-auto">
-          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 text-slate-900 dark:text-slate-100 max-w-2xl w-full rounded-2xl shadow-2xl relative my-8 max-h-[90vh] flex flex-col overflow-hidden text-left">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-                  {editingUser ? <Edit3 className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                    {editingUser ? 'Edit Akun & Kontrol Hak Akses Fitur' : 'Tambah Akun Pengguna Baru'}
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {editingUser
-                      ? 'Perbarui profil, kata sandi, dan atur izin fitur yang boleh diakses akun ini'
-                      : 'Daftarkan akun login baru dan konfigurasikan hak akses fiturnya'}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {formError && (
-              <div className="mx-6 mt-4 p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-500/30 rounded-lg text-rose-700 dark:text-rose-300 text-xs font-semibold leading-relaxed flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSaveForm} className="flex flex-col flex-1 overflow-hidden">
-              <div className="px-6 py-5 space-y-4 overflow-y-auto">
-                {/* Full Name */}
-                <div>
-                  <label className="ui-label block mb-1.5">
-                    Nama Lengkap & Gelar <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      required
-                      placeholder="Contoh: Ahmad Fauzi, S.Kom. atau Petugas Piket 1"
-                      value={formName}
-                      onChange={(e) => setFormName(e.target.value)}
-                      className="ui-input w-full pl-10 pr-3 text-xs"
-                    />
-                  </div>
-                </div>
-
-                {/* Username & Role Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="ui-label block mb-1.5">
-                      Nama Pengguna <span className="text-rose-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <span className="text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-xs">@</span>
-                      <input
-                        type="text"
-                        required
-                        disabled={Boolean(editingUser && isFirebaseConfigured)}
-                        placeholder="nama_pengguna"
-                        value={formUsername}
-                        onChange={(e) => setFormUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
-                        className="ui-input w-full pl-8 pr-3 text-xs font-mono disabled:opacity-60 disabled:cursor-not-allowed"
-                      />
-                    </div>
-                    {editingUser && isFirebaseConfigured && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                        Username terkunci di mode Firebase Auth agar tetap sinkron dengan akun login.
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="ui-label block mb-1.5">
-                      Peran (Role) Utama <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      value={formRole}
-                      onChange={(e) => handleRoleChange(e.target.value as 'admin' | 'guru_piket' | 'kesiswaan')}
-                      className="ui-input w-full text-xs font-semibold cursor-pointer"
-                    >
-                      <option value="guru_piket">Guru Piket (Monitoring & Absen)</option>
-                      <option value="kesiswaan">Kesiswaan & BK (Tindak Lanjut & Rekap)</option>
-                      {isCurrentUserAdmin && (
-                        <option value="admin">Super Administrator (Akses Penuh)</option>
-                      )}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Password */}
-                {(!editingUser || !isFirebaseConfigured) ? (
-                  <div>
-                    <label className="ui-label block mb-1.5">
-                      Kata Sandi {editingUser ? <span className="text-slate-400 font-normal">(Kosongkan jika tidak ingin mengubah)</span> : <span className="text-rose-500">*</span>}
-                    </label>
-                    <div className="relative">
-                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder={editingUser ? 'Ketik kata sandi baru (min. 6 karakter)...' : 'Masukkan kata sandi minimal 6 karakter'}
-                        value={formPassword}
-                        onChange={(e) => setFormPassword(e.target.value)}
-                        required={!editingUser}
-                        minLength={editingUser ? undefined : 6}
-                        className="ui-input w-full pl-10 pr-10 text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-md text-xs text-slate-600 dark:text-slate-400">
-                    {isOwnAccount(editingUser)
-                      ? 'Untuk mengganti kata sandi akun Anda sendiri, gunakan tombol "Ubah Kata Sandi" (ikon kunci) pada tabel pengguna agar terverifikasi ke Firebase Auth.'
-                      : 'Kata sandi akun pengguna lain tidak dapat diubah langsung dari browser (batasan Firebase Auth Client SDK). Ubah melalui Firebase Console (Authentication -> Users).'}
-                  </div>
-                )}
-
-                {/* Phone & Email Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="ui-label block mb-1.5">
-                      No. WhatsApp / HP <span className="text-slate-400 font-normal">(Opsional)</span>
-                    </label>
-                    <div className="relative">
-                      <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        placeholder="081234567890"
-                        value={formPhone}
-                        onChange={(e) => setFormPhone(e.target.value)}
-                        className="ui-input w-full pl-10 pr-3 text-xs font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="ui-label block mb-1.5">
-                      Alamat Email <span className="text-slate-400 font-normal">(Opsional)</span>
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="email"
-                        placeholder="nama@sekolah.sch.id"
-                        value={formEmail}
-                        onChange={(e) => setFormEmail(e.target.value)}
-                        className="ui-input w-full pl-10 pr-3 text-xs"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Status Toggle */}
-                <div>
-                  <label className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={formIsActive}
-                      onChange={(e) => setFormIsActive(e.target.checked)}
-                      className="ui-checkbox cursor-pointer"
-                    />
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">Status Akun Aktif</p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Pengguna dapat login dan mengakses fitur sesuai izin yang diberikan.</p>
-                    </div>
-                  </label>
-                </div>
-
-                {/* FEATURE PERMISSIONS CONTROL SECTION */}
-                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-blue-500" />
-                      <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                        Kontrol Hak Akses Fitur ({formAllowedFeatures.length} Dipilih)
-                      </h4>
-                    </div>
-
-                    {/* Preset Buttons */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={applyAllPermissions}
-                        className="px-2 py-1 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 dark:hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 text-[10px] font-bold rounded-md border border-blue-200 dark:border-blue-500/30 transition-colors cursor-pointer"
-                      >
-                        Pilih Semua
-                      </button>
-                      <button
-                        type="button"
-                        onClick={applyPiketPermissions}
-                        className="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold rounded-md border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-                      >
-                        Default Piket
-                      </button>
-                      <button
-                        type="button"
-                        onClick={applyKesiswaanPermissions}
-                        className="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold rounded-md border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-                      >
-                        Default Kesiswaan
-                      </button>
-                      <button
-                        type="button"
-                        onClick={clearAllPermissions}
-                        className="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 text-[10px] font-bold rounded-md border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-                      >
-                        Kosongkan
-                      </button>
-                    </div>
-                  </div>
-
-                  {formRole === 'admin' ? (
-                    <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/30 rounded-xl text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2.5">
-                      <ShieldCheck className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <span>Akun Administrator otomatis memiliki akses tanpa batas ke semua fitur sistem.</span>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto p-1">
-                      {ALL_FEATURE_PERMISSIONS.map((permission) => {
-                        const isChecked = formAllowedFeatures.includes(permission.id);
-                        return (
-                          <div
-                            key={permission.id}
-                            onClick={() => handleTogglePermission(permission.id)}
-                            className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
-                              isChecked
-                                ? 'bg-blue-50/60 dark:bg-blue-950/30 border-blue-300 dark:border-blue-500/50 text-slate-900 dark:text-white'
-                                : 'bg-slate-50/50 dark:bg-slate-800/30 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600'
-                            }`}
-                          >
-                            <div className="mt-0.5 shrink-0">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => {}}
-                                className="ui-checkbox cursor-pointer"
-                              />
-                            </div>
-                            <div className="min-w-0">
-                              <p className={`text-xs font-bold truncate ${isChecked ? 'text-blue-700 dark:text-blue-300' : 'text-slate-800 dark:text-slate-200'}`}>
-                                {permission.label}
-                              </p>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
-                                {permission.description}
-                              </p>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  disabled={isSavingForm}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingForm}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm transition-colors cursor-pointer"
-                >
-                  {isSavingForm ? 'Menyimpan...' : editingUser ? 'Simpan Perubahan' : 'Simpan Akun Baru'}
-                </button>
-              </div>
-            </form>
+      <BaseModal
+        isOpen={isAddModalOpen}
+        onClose={() => {
+          if (!isSavingForm) setIsAddModalOpen(false);
+        }}
+        title={editingUser ? 'Edit Akun & Kontrol Hak Akses Fitur' : 'Tambah Akun Pengguna Baru'}
+        subtitle={
+          editingUser
+            ? 'Perbarui profil, kata sandi, dan atur izin fitur yang boleh diakses akun ini'
+            : 'Daftarkan akun login baru dan konfigurasikan hak akses fiturnya'
+        }
+        icon={editingUser ? <Edit3 className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
+        size="2xl"
+        closeOnBackdrop={!isSavingForm}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setIsAddModalOpen(false)}
+              disabled={isSavingForm}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="user-management-form"
+              disabled={isSavingForm}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm transition-colors cursor-pointer"
+            >
+              {isSavingForm ? 'Menyimpan...' : editingUser ? 'Simpan Perubahan' : 'Simpan Akun Baru'}
+            </button>
+          </>
+        }
+      >
+        {formError && (
+          <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-500/30 rounded-lg text-rose-700 dark:text-rose-300 text-xs font-semibold leading-relaxed flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
+            <span>{formError}</span>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* DELETE CONFIRMATION MODAL */}
-      {deleteConfirmUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
-          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 max-w-sm w-full p-6 space-y-4 rounded-2xl shadow-2xl text-center text-slate-900 dark:text-slate-100">
-            <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center mx-auto">
-              <AlertTriangle className="w-6 h-6" />
+        <form id="user-management-form" onSubmit={handleSaveForm} className="space-y-4">
+          {/* Full Name */}
+          <div>
+            <label className="ui-label block mb-1.5">
+              Nama Lengkap & Gelar <span className="text-rose-500">*</span>
+            </label>
+            <div className="relative">
+              <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                required
+                placeholder="Contoh: Ahmad Fauzi, S.Kom. atau Petugas Piket 1"
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                className="ui-input w-full pl-10 pr-3 text-xs"
+              />
             </div>
+          </div>
+
+          {/* Username & Role Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Hapus Akun Pengguna?</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-                Apakah Anda yakin ingin menghapus akun <span className="font-bold text-slate-900 dark:text-white">"{deleteConfirmUser.name}"</span> (@{deleteConfirmUser.username})?
-              </p>
-              {isFirebaseConfigured && (
-                <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 rounded-md p-2.5 mt-3 text-left leading-relaxed">
-                  Akun akan langsung dihapus dari daftar aktif dan seluruh sesi loginnya diputus. Untuk membebaskan username secara permanen agar bisa didaftarkan ulang, hapus juga akun ini di Firebase Console (Authentication).
+              <label className="ui-label block mb-1.5">
+                Nama Pengguna <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <span className="text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-xs">@</span>
+                <input
+                  type="text"
+                  required
+                  disabled={Boolean(editingUser && isFirebaseConfigured)}
+                  placeholder="nama_pengguna"
+                  value={formUsername}
+                  onChange={(e) => setFormUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
+                  className="ui-input w-full pl-8 pr-3 text-xs font-mono disabled:opacity-60 disabled:cursor-not-allowed"
+                />
+              </div>
+              {editingUser && isFirebaseConfigured && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Username terkunci di mode Firebase Auth agar tetap sinkron dengan akun login.
                 </p>
               )}
             </div>
-            <div className="flex items-center justify-center gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setDeleteConfirmUser(null)}
-                disabled={isDeletingUser}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+
+            <div>
+              <label className="ui-label block mb-1.5">
+                Peran (Role) Utama <span className="text-rose-500">*</span>
+              </label>
+              <select
+                value={formRole}
+                onChange={(e) => handleRoleChange(e.target.value as 'admin' | 'guru_piket' | 'kesiswaan')}
+                className="ui-input w-full text-xs font-semibold cursor-pointer"
               >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                disabled={isDeletingUser}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg shadow-sm transition-colors cursor-pointer"
-              >
-                {isDeletingUser ? 'Menghapus...' : 'Ya, Hapus Akun'}
-              </button>
+                <option value="guru_piket">Guru Piket (Monitoring & Absen)</option>
+                <option value="kesiswaan">Kesiswaan & BK (Tindak Lanjut & Rekap)</option>
+                {isCurrentUserAdmin && (
+                  <option value="admin">Super Administrator (Akses Penuh)</option>
+                )}
+              </select>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* ACTIVE SESSIONS & DEVICE DETECTION MODAL */}
-      {selectedUserForSessions && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
-          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 max-w-lg w-full rounded-2xl shadow-2xl text-slate-900 dark:text-slate-100 overflow-hidden flex flex-col max-h-[90vh] text-left">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
-                  <Monitor className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Deteksi Perangkat & Sesi Login</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Akun: <span className="font-bold text-slate-900 dark:text-white">{selectedUserForSessions.name}</span> (@{selectedUserForSessions.username})
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedUserForSessions(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="px-6 py-5 space-y-4 overflow-y-auto">
-              {/* Rule Policy Banner */}
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-bold text-slate-900 dark:text-white">Kebijakan Multi-Device & Sesi 1 Jam:</p>
-                  <p className="text-slate-600 dark:text-slate-400 text-xs leading-relaxed">
-                    Setiap akun dibatasi maksimal <span className="text-emerald-600 dark:text-emerald-400 font-bold">2 perangkat aktif</span> bersamaan dengan durasi sesi <span className="text-emerald-600 dark:text-emerald-400 font-bold">maksimal 1 jam</span>. Jika pengguna login dari perangkat ke-3, perangkat dengan sesi terlama akan otomatis ditutup (FIFO).
-                  </p>
-                </div>
-              </div>
-
-              {/* Device List */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">Daftar Perangkat Terdeteksi:</span>
-                  <span className="px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-slate-700">
-                    {((selectedUserForSessions.activeSessions || []).filter(s => {
-                      const t = new Date(s.loginAt).getTime();
-                      return (Date.now() - t) < (60 * 60 * 1000);
-                    })).length} / 2 Perangkat Aktif
-                  </span>
-                </div>
-
-                {(() => {
-                  const validSessions = (selectedUserForSessions.activeSessions || []).filter(s => {
-                    const t = new Date(s.loginAt).getTime();
-                    return (Date.now() - t) < (60 * 60 * 1000);
-                  });
-
-                  if (validSessions.length === 0) {
-                    return (
-                      <div className="p-8 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-center space-y-2">
-                        <Radio className="w-8 h-8 text-slate-400 mx-auto" />
-                        <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Tidak Ada Perangkat Aktif</p>
-                        <p className="text-xs text-slate-500">Pengguna belum login atau semua sesi sebelumnya telah habis.</p>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                      {validSessions.map((session, idx) => {
-                        const remainingMins = calculateRemainingMinutes(session.loginAt);
-
-                        return (
-                          <div
-                            key={session.sessionId || idx}
-                            className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 hover:border-slate-300 dark:hover:border-slate-600 transition-all"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-9 h-9 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 text-slate-600 dark:text-slate-300">
-                                {getDeviceIcon(session.deviceType)}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                                    {session.deviceName || `${session.browser || 'Browser'} di ${session.os || 'Perangkat'}`}
-                                  </p>
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 font-mono">
-                                    Online
-                                  </span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono tabular-nums">
-                                  <span>OS: <b className="text-slate-700 dark:text-slate-300 font-sans">{session.os || 'Unknown'}</b></span>
-                                  <span>Browser: <b className="text-slate-700 dark:text-slate-300 font-sans">{session.browser || 'Unknown'}</b></span>
-                                  <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-                                    <Clock className="w-3 h-3" />
-                                    Sisa Sesi: {remainingMins} mnt
-                                  </span>
-                                </div>
-                                <p className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
-                                  Login: {new Date(session.loginAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB · {new Date(session.loginAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
-                                </p>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleRevokeSession(selectedUserForSessions.id, session.sessionId, session.deviceName)}
-                              disabled={isSessionRevoking(session.sessionId)}
-                              className="px-3 py-1.5 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-not-allowed text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
-                              title="Putus sesi dan keluarkan perangkat ini"
-                            >
-                              <PowerOff className="w-3.5 h-3.5" />
-                              <span>{isSessionRevoking(session.sessionId) ? 'Memutus...' : 'Kick Sesi'}</span>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-
-            <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between">
-              <button
-                onClick={reloadData}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center gap-1.5"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Refresh Sesi</span>
-              </button>
-              <button
-                onClick={() => setSelectedUserForSessions(null)}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-              >
-                Tutup
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Ubah / Reset Password dengan Verifikasi Admin */}
-      {resetModalUser && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 animate-view-fade">
-          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col text-left">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                  <KeyRound className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Ubah / Reset Kata Sandi</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Akun: <span className="text-slate-900 dark:text-white font-semibold">{resetModalUser.name}</span> (@{resetModalUser.username})
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setResetModalUser(null)}
-                disabled={isSubmittingReset}
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleResetPasswordSubmit} className="flex flex-col flex-1">
-              <div className="px-6 py-5 space-y-4">
-                {resetError && (
-                  <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-500/30 rounded-lg text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                    <span>{resetError}</span>
-                  </div>
-                )}
-
-                {isFirebaseConfigured && !isOwnAccount(resetModalUser) ? (
-                  <div className="p-3.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/40 rounded-md text-xs text-amber-800 dark:text-amber-200 space-y-2">
-                    <div className="flex items-center gap-2 font-bold">
-                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
-                      <span>Reset Sandi Akun Lain Memerlukan Firebase Console</span>
-                    </div>
-                    <p className="text-[11px] leading-relaxed">
-                      Karena batasan keamanan Firebase Auth Client SDK, browser hanya dapat mengubah kata sandi akun yang sedang login. Untuk mereset sandi <strong>@{resetModalUser.username}</strong>, silakan buka <strong>Firebase Console -&gt; Authentication -&gt; Users</strong> atau nonaktifkan akun ini dan buat akun baru.
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    {/* Verifikasi Kata Sandi Saat Ini / Admin */}
-                    <div>
-                      <label className="ui-label block mb-1.5">
-                        {isFirebaseConfigured ? 'Kata Sandi Anda Saat Ini' : 'Kata Sandi Administrator Aktif'} <span className="text-rose-500">*</span>
-                      </label>
-                      <div className="relative">
-                        <ShieldCheck className="w-4 h-4 text-blue-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type={showAdminPassword ? 'text' : 'password'}
-                          placeholder="Ketik kata sandi Anda saat ini..."
-                          value={adminVerifyPassword}
-                          onChange={(e) => setAdminVerifyPassword(e.target.value)}
-                          required
-                          className="ui-input w-full pl-10 pr-10 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowAdminPassword(!showAdminPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
-                        >
-                          {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                        Verifikasi kata sandi saat ini diperlukan untuk memperbarui kredensial secara aman.
-                      </p>
-                    </div>
-
-                    {/* Kata Sandi Baru */}
-                    <div>
-                      <label className="ui-label block mb-1.5">
-                        Kata Sandi Baru <span className="text-rose-500">*</span>
-                      </label>
-                      <div className="relative">
-                        <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type={showNewPassword ? 'text' : 'password'}
-                          placeholder="Masukkan kata sandi baru (minimal 6 karakter)..."
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          required
-                          minLength={6}
-                          className="ui-input w-full pl-10 pr-10 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowNewPassword(!showNewPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
-                        >
-                          {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Konfirmasi Kata Sandi Baru */}
-                    <div>
-                      <label className="ui-label block mb-1.5">
-                        Ulangi Kata Sandi Baru <span className="text-rose-500">*</span>
-                      </label>
-                      <div className="relative">
-                        <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type={showConfirmPassword ? 'text' : 'password'}
-                          placeholder="Ulangi kata sandi baru..."
-                          value={confirmNewPassword}
-                          onChange={(e) => setConfirmNewPassword(e.target.value)}
-                          required
-                          minLength={6}
-                          className="ui-input w-full pl-10 pr-10 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
-                        >
-                          {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-md text-xs text-slate-600 dark:text-slate-400 space-y-1">
-                      <div className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-semibold">
-                        <ShieldCheck className="w-4 h-4" />
-                        <span>{isFirebaseConfigured ? 'Sinkronisasi Langsung ke Firebase Auth' : 'Enkripsi Hash SHA-256 Lokal'}</span>
-                      </div>
-                      <p className="text-[11px] leading-relaxed">
-                        {isFirebaseConfigured
-                          ? 'Kata sandi baru diperbarui langsung di Firebase Authentication setelah verifikasi ulang kredensial Anda.'
-                          : 'Kata sandi baru di-hash dengan SHA-256 pada penyimpanan lokal.'}
-                      </p>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-end gap-2.5">
+          {/* Password */}
+          {(!editingUser || !isFirebaseConfigured) ? (
+            <div>
+              <label className="ui-label block mb-1.5">
+                Kata Sandi {editingUser ? <span className="text-slate-400 font-normal">(Kosongkan jika tidak ingin mengubah)</span> : <span className="text-rose-500">*</span>}
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder={editingUser ? 'Ketik kata sandi baru (min. 6 karakter)...' : 'Masukkan kata sandi minimal 6 karakter'}
+                  value={formPassword}
+                  onChange={(e) => setFormPassword(e.target.value)}
+                  required={!editingUser}
+                  minLength={editingUser ? undefined : 6}
+                  className="ui-input w-full pl-10 pr-10 text-xs"
+                />
                 <button
                   type="button"
-                  onClick={() => setResetModalUser(null)}
-                  disabled={isSubmittingReset}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 >
-                  Batal
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
-                {(!isFirebaseConfigured || isOwnAccount(resetModalUser)) && (
-                  <button
-                    type="submit"
-                    disabled={isSubmittingReset}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {isSubmittingReset ? (
-                      <>
-                        <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>Menyimpan...</span>
-                      </>
-                    ) : (
-                      <>
-                        <KeyRound className="w-4 h-4" />
-                        <span>Simpan Kata Sandi</span>
-                      </>
-                    )}
-                  </button>
-                )}
               </div>
-            </form>
+            </div>
+          ) : (
+            <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-md text-xs text-slate-600 dark:text-slate-400">
+              {isOwnAccount(editingUser)
+                ? 'Untuk mengganti kata sandi akun Anda sendiri, gunakan tombol "Ubah Kata Sandi" (ikon kunci) pada tabel pengguna agar terverifikasi ke Firebase Auth.'
+                : 'Kata sandi akun pengguna lain tidak dapat diubah langsung dari browser (batasan Firebase Auth Client SDK). Ubah melalui Firebase Console (Authentication -> Users).'}
+            </div>
+          )}
+
+          {/* Phone & Email Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="ui-label block mb-1.5">
+                No. WhatsApp / HP <span className="text-slate-400 font-normal">(Opsional)</span>
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="081234567890"
+                  value={formPhone}
+                  onChange={(e) => setFormPhone(e.target.value)}
+                  className="ui-input w-full pl-10 pr-3 text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="ui-label block mb-1.5">
+                Alamat Email <span className="text-slate-400 font-normal">(Opsional)</span>
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="email"
+                  placeholder="nama@sekolah.sch.id"
+                  value={formEmail}
+                  onChange={(e) => setFormEmail(e.target.value)}
+                  className="ui-input w-full pl-10 pr-3 text-xs"
+                />
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+
+          {/* Status Toggle */}
+          <div>
+            <label className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+              <input
+                type="checkbox"
+                checked={formIsActive}
+                onChange={(e) => setFormIsActive(e.target.checked)}
+                className="ui-checkbox cursor-pointer"
+              />
+              <div>
+                <p className="text-xs font-bold text-slate-900 dark:text-white">Status Akun Aktif</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Pengguna dapat login dan mengakses fitur sesuai izin yang diberikan.</p>
+              </div>
+            </label>
+          </div>
+
+          {/* FEATURE PERMISSIONS CONTROL SECTION */}
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-blue-500" />
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                  Kontrol Hak Akses Fitur ({formAllowedFeatures.length} Dipilih)
+                </h4>
+              </div>
+
+              {/* Preset Buttons */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={applyAllPermissions}
+                  className="px-2 py-1 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 dark:hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 text-[10px] font-bold rounded-md border border-blue-200 dark:border-blue-500/30 transition-colors cursor-pointer"
+                >
+                  Pilih Semua
+                </button>
+                <button
+                  type="button"
+                  onClick={applyPiketPermissions}
+                  className="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold rounded-md border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                >
+                  Default Piket
+                </button>
+                <button
+                  type="button"
+                  onClick={applyKesiswaanPermissions}
+                  className="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold rounded-md border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                >
+                  Default Kesiswaan
+                </button>
+                <button
+                  type="button"
+                  onClick={clearAllPermissions}
+                  className="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 text-[10px] font-bold rounded-md border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                >
+                  Kosongkan
+                </button>
+              </div>
+            </div>
+
+            {formRole === 'admin' ? (
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/30 rounded-xl text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2.5">
+                <ShieldCheck className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>Akun Administrator otomatis memiliki akses tanpa batas ke semua fitur sistem.</span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto p-1">
+                {ALL_FEATURE_PERMISSIONS.map((permission) => {
+                  const isChecked = formAllowedFeatures.includes(permission.id);
+                  return (
+                    <div
+                      key={permission.id}
+                      onClick={() => handleTogglePermission(permission.id)}
+                      className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
+                        isChecked
+                          ? 'bg-blue-50/60 dark:bg-blue-950/30 border-blue-300 dark:border-blue-500/50 text-slate-900 dark:text-white'
+                          : 'bg-slate-50/50 dark:bg-slate-800/30 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="mt-0.5 shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {}}
+                          className="ui-checkbox cursor-pointer"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className={`text-xs font-bold truncate ${isChecked ? 'text-blue-700 dark:text-blue-300' : 'text-slate-800 dark:text-slate-200'}`}>
+                          {permission.label}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                          {permission.description}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </form>
+      </BaseModal>
+
+      {/* DELETE CONFIRMATION MODAL */}
+      <BaseModal
+        isOpen={Boolean(deleteConfirmUser)}
+        onClose={() => {
+          if (!isDeletingUser) setDeleteConfirmUser(null);
+        }}
+        title="Hapus Akun Pengguna?"
+        subtitle={deleteConfirmUser ? `Akun @${deleteConfirmUser.username}` : undefined}
+        icon={<AlertTriangle className="w-5 h-5 text-rose-500" />}
+        size="sm"
+        closeOnBackdrop={!isDeletingUser}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDeleteConfirmUser(null)}
+              disabled={isDeletingUser}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDelete}
+              disabled={isDeletingUser}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg shadow-sm transition-colors cursor-pointer"
+            >
+              {isDeletingUser ? 'Menghapus...' : 'Ya, Hapus Akun'}
+            </button>
+          </>
+        }
+      >
+        {deleteConfirmUser && (
+          <>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Apakah Anda yakin ingin menghapus akun <span className="font-bold text-slate-900 dark:text-white">"{deleteConfirmUser.name}"</span> (@{deleteConfirmUser.username})?
+            </p>
+            {isFirebaseConfigured && (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 rounded-lg p-3 leading-relaxed">
+                Akun akan langsung dihapus dari daftar aktif dan seluruh sesi loginnya diputus. Untuk membebaskan username secara permanen agar bisa didaftarkan ulang, hapus juga akun ini di Firebase Console (Authentication).
+              </p>
+            )}
+          </>
+        )}
+      </BaseModal>
+
+      {/* ACTIVE SESSIONS & DEVICE DETECTION MODAL */}
+      <BaseModal
+        isOpen={Boolean(selectedUserForSessions)}
+        onClose={() => setSelectedUserForSessions(null)}
+        title="Deteksi Perangkat & Sesi Login"
+        subtitle={
+          selectedUserForSessions
+            ? `Akun: ${selectedUserForSessions.name} (@${selectedUserForSessions.username})`
+            : undefined
+        }
+        icon={<Monitor className="w-5 h-5" />}
+        size="lg"
+        footer={
+          <div className="w-full flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={reloadData}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Refresh Sesi</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedUserForSessions(null)}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        }
+      >
+        {selectedUserForSessions && (
+          <>
+            {/* Rule Policy Banner */}
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-bold text-slate-900 dark:text-white">Kebijakan Multi-Device & Sesi 1 Jam:</p>
+                <p className="text-slate-600 dark:text-slate-400 text-xs leading-relaxed">
+                  Setiap akun dibatasi maksimal <span className="text-emerald-600 dark:text-emerald-400 font-bold">2 perangkat aktif</span> bersamaan dengan durasi sesi <span className="text-emerald-600 dark:text-emerald-400 font-bold">maksimal 1 jam</span>. Jika pengguna login dari perangkat ke-3, perangkat dengan sesi terlama akan otomatis ditutup (FIFO).
+                </p>
+              </div>
+            </div>
+
+            {/* Device List */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">Daftar Perangkat Terdeteksi:</span>
+                <span className="px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 border border-slate-200 dark:border-slate-700">
+                  {((selectedUserForSessions.activeSessions || []).filter(s => {
+                    const t = new Date(s.loginAt).getTime();
+                    return (Date.now() - t) < (60 * 60 * 1000);
+                  })).length} / 2 Perangkat Aktif
+                </span>
+              </div>
+
+              {(() => {
+                const validSessions = (selectedUserForSessions.activeSessions || []).filter(s => {
+                  const t = new Date(s.loginAt).getTime();
+                  return (Date.now() - t) < (60 * 60 * 1000);
+                });
+
+                if (validSessions.length === 0) {
+                  return (
+                    <div className="p-8 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-center space-y-2">
+                      <Radio className="w-8 h-8 text-slate-400 mx-auto" />
+                      <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Tidak Ada Perangkat Aktif</p>
+                      <p className="text-xs text-slate-500">Pengguna belum login atau semua sesi sebelumnya telah habis.</p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                    {validSessions.map((session, idx) => {
+                      const remainingMins = calculateRemainingMinutes(session.loginAt);
+
+                      return (
+                        <div
+                          key={session.sessionId || idx}
+                          className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 hover:border-slate-300 dark:hover:border-slate-600 transition-all"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 text-slate-600 dark:text-slate-300">
+                              {getDeviceIcon(session.deviceType)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {session.deviceName || `${session.browser || 'Browser'} di ${session.os || 'Perangkat'}`}
+                                </p>
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 font-mono">
+                                  Online
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono tabular-nums">
+                                <span>OS: <b className="text-slate-700 dark:text-slate-300 font-sans">{session.os || 'Unknown'}</b></span>
+                                <span>Browser: <b className="text-slate-700 dark:text-slate-300 font-sans">{session.browser || 'Unknown'}</b></span>
+                                <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                                  <Clock className="w-3 h-3" />
+                                  Sisa Sesi: {remainingMins} mnt
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
+                                Login: {new Date(session.loginAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB · {new Date(session.loginAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeSession(selectedUserForSessions.id, session.sessionId, session.deviceName)}
+                            disabled={isSessionRevoking(session.sessionId)}
+                            className="px-3 py-1.5 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-not-allowed text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+                            title="Putus sesi dan keluarkan perangkat ini"
+                          >
+                            <PowerOff className="w-3.5 h-3.5" />
+                            <span>{isSessionRevoking(session.sessionId) ? 'Memutus...' : 'Kick Sesi'}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          </>
+        )}
+      </BaseModal>
+
+      {/* Modal Ubah / Reset Password dengan Verifikasi Admin */}
+      <BaseModal
+        isOpen={Boolean(resetModalUser)}
+        onClose={() => {
+          if (!isSubmittingReset) setResetModalUser(null);
+        }}
+        title="Ubah / Reset Kata Sandi"
+        subtitle={
+          resetModalUser
+            ? `Akun: ${resetModalUser.name} (@${resetModalUser.username})`
+            : undefined
+        }
+        icon={<KeyRound className="w-5 h-5 text-amber-500" />}
+        size="md"
+        closeOnBackdrop={!isSubmittingReset}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setResetModalUser(null)}
+              disabled={isSubmittingReset}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            >
+              Batal
+            </button>
+            {resetModalUser && (!isFirebaseConfigured || isOwnAccount(resetModalUser)) && (
+              <button
+                type="submit"
+                form="user-reset-password-form"
+                disabled={isSubmittingReset}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isSubmittingReset ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Menyimpan...</span>
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="w-4 h-4" />
+                    <span>Simpan Kata Sandi</span>
+                  </>
+                )}
+              </button>
+            )}
+          </>
+        }
+      >
+        {resetModalUser && (
+          <form id="user-reset-password-form" onSubmit={handleResetPasswordSubmit} className="space-y-4">
+            {resetError && (
+              <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-500/30 rounded-lg text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                <span>{resetError}</span>
+              </div>
+            )}
+
+            {isFirebaseConfigured && !isOwnAccount(resetModalUser) ? (
+              <div className="p-3.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/40 rounded-md text-xs text-amber-800 dark:text-amber-200 space-y-2">
+                <div className="flex items-center gap-2 font-bold">
+                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>Reset Sandi Akun Lain Memerlukan Firebase Console</span>
+                </div>
+                <p className="text-[11px] leading-relaxed">
+                  Karena batasan keamanan Firebase Auth Client SDK, browser hanya dapat mengubah kata sandi akun yang sedang login. Untuk mereset sandi <strong>@{resetModalUser.username}</strong>, silakan buka <strong>Firebase Console -&gt; Authentication -&gt; Users</strong> atau nonaktifkan akun ini dan buat akun baru.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Verifikasi Kata Sandi Saat Ini / Admin */}
+                <div>
+                  <label className="ui-label block mb-1.5">
+                    {isFirebaseConfigured ? 'Kata Sandi Anda Saat Ini' : 'Kata Sandi Administrator Aktif'} <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <ShieldCheck className="w-4 h-4 text-blue-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showAdminPassword ? 'text' : 'password'}
+                      placeholder="Ketik kata sandi Anda saat ini..."
+                      value={adminVerifyPassword}
+                      onChange={(e) => setAdminVerifyPassword(e.target.value)}
+                      required
+                      className="ui-input w-full pl-10 pr-10 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPassword(!showAdminPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                    >
+                      {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Verifikasi kata sandi saat ini diperlukan untuk memperbarui kredensial secara aman.
+                  </p>
+                </div>
+
+                {/* Kata Sandi Baru */}
+                <div>
+                  <label className="ui-label block mb-1.5">
+                    Kata Sandi Baru <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      placeholder="Masukkan kata sandi baru (minimal 6 karakter)..."
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                      minLength={6}
+                      className="ui-input w-full pl-10 pr-10 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                    >
+                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Konfirmasi Kata Sandi Baru */}
+                <div>
+                  <label className="ui-label block mb-1.5">
+                    Ulangi Kata Sandi Baru <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      placeholder="Ulangi kata sandi baru..."
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      required
+                      minLength={6}
+                      className="ui-input w-full pl-10 pr-10 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-md text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                  <div className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-semibold">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>{isFirebaseConfigured ? 'Sinkronisasi Langsung ke Firebase Auth' : 'Enkripsi Hash SHA-256 Lokal'}</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed">
+                    {isFirebaseConfigured
+                      ? 'Kata sandi baru diperbarui langsung di Firebase Authentication setelah verifikasi ulang kredensial Anda.'
+                      : 'Kata sandi baru di-hash dengan SHA-256 pada penyimpanan lokal.'}
+                  </p>
+                </div>
+              </>
+            )}
+          </form>
+        )}
+      </BaseModal>
 
     </div>
   );

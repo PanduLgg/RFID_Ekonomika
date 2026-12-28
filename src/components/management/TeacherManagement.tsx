@@ -16,6 +16,7 @@ import { TablePagination } from '../ui/TablePagination';
 import { UserAvatar } from '../ui/UserAvatar';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
 import { PageHeader } from '../ui/PageHeader';
+import { BaseModal } from '../ui/BaseModal';
 import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useActionLock } from '../../hooks/useActionLock';
@@ -833,318 +834,308 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
       </div>
 
       {/* MODAL: ADD / EDIT TEACHER */}
-      {isTeacherModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
-          <div className="bg-white dark:bg-[#151F32] border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl max-w-lg w-full text-left overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
-                  <UserCheck className="w-4 h-4" />
-                </div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                  {editingTeacher ? 'Edit Data Guru & Pegawai' : 'Tambah Data Guru Baru'}
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsTeacherModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      <BaseModal
+        isOpen={isTeacherModalOpen}
+        onClose={() => {
+          if (!isSavingTeacher) setIsTeacherModalOpen(false);
+        }}
+        title={editingTeacher ? 'Edit Data Guru & Pegawai' : 'Tambah Data Guru Baru'}
+        subtitle="Lengkapi identitas guru, NIP/NUPTK, dan nomor kartu RFID presensi resmi sekolah"
+        icon={<UserCheck className="w-5 h-5" />}
+        size="lg"
+        closeOnBackdrop={!isSavingTeacher}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setIsTeacherModalOpen(false)}
+              disabled={isSavingTeacher}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="teacher-form"
+              disabled={teacherValidation.blocked || isSavingTeacher}
+              className={`px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors cursor-pointer ${
+                teacherValidation.blocked || isSavingTeacher
+                  ? 'opacity-50 cursor-not-allowed'
+                  : ''
+              }`}
+            >
+              {isSavingTeacher ? 'Menyimpan...' : editingTeacher ? 'Simpan Perubahan' : 'Tambah Guru'}
+            </button>
+          </>
+        }
+      >
+        <form id="teacher-form" onSubmit={handleSaveTeacher} className="space-y-4">
+          {/* Nama Lengkap & Gelar */}
+          <div>
+            <label className="ui-label block mb-1.5">
+              Nama Lengkap beserta Gelar: <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={teacherForm.name}
+              onChange={(e) => setTeacherForm({ ...teacherForm, name: e.target.value })}
+              placeholder="Contoh: Dra. Hj. Siti Aminah, M.Pd"
+              className="ui-input w-full text-xs"
+            />
+            {teacherValidation.fieldErrors.name && (
+              <p className="text-amber-600 dark:text-amber-400 text-[11px] font-medium mt-1.5 flex items-start gap-1">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{teacherValidation.fieldErrors.name}</span>
+              </p>
+            )}
+          </div>
+
+          {/* NIP & Gender */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="ui-label block mb-1.5">
+                NIP / NUPTK / NIK:
+              </label>
+              <input
+                type="text"
+                value={teacherForm.nip}
+                onChange={(e) => setTeacherForm({ ...teacherForm, nip: normalizeCode(e.target.value) })}
+                placeholder="197405121998022001"
+                className={`ui-input w-full font-mono tabular-nums text-xs ${
+                  teacherValidation.fieldErrors.nip 
+                    ? 'border-rose-500 text-rose-600 dark:text-rose-300' 
+                    : ''
+                }`}
+              />
+              {teacherValidation.fieldErrors.nip && (
+                <p className="text-rose-600 dark:text-rose-400 text-[11px] font-medium mt-1 flex items-start gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{teacherValidation.fieldErrors.nip}</span>
+                </p>
+              )}
             </div>
 
-            <form onSubmit={handleSaveTeacher} className="flex flex-col flex-1 overflow-hidden">
-              <div className="px-6 py-5 space-y-4 overflow-y-auto">
-                {/* Nama Lengkap & Gelar */}
-                <div>
-                  <label className="ui-label block mb-1.5">
-                    Nama Lengkap beserta Gelar: <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={teacherForm.name}
-                    onChange={(e) => setTeacherForm({ ...teacherForm, name: e.target.value })}
-                    placeholder="Contoh: Dra. Hj. Siti Aminah, M.Pd"
-                    className="ui-input w-full text-xs"
-                  />
-                  {teacherValidation.fieldErrors.name && (
-                    <p className="text-amber-600 dark:text-amber-400 text-[11px] font-medium mt-1.5 flex items-start gap-1">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      <span>{teacherValidation.fieldErrors.name}</span>
-                    </p>
-                  )}
-                </div>
+            <div>
+              <label className="ui-label block mb-1.5">
+                Jenis Kelamin:
+              </label>
+              <select
+                value={teacherForm.gender}
+                onChange={(e) => setTeacherForm({ ...teacherForm, gender: e.target.value as 'L' | 'P' })}
+                className="ui-input w-full text-xs cursor-pointer"
+              >
+                <option value="L">Laki-laki (L)</option>
+                <option value="P">Perempuan (P)</option>
+              </select>
+            </div>
+          </div>
 
-                {/* NIP & Gender */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="ui-label block mb-1.5">
-                      NIP / NUPTK / NIK:
-                    </label>
+          {/* Jabatan / Mata Pelajaran */}
+          <div>
+            <label className="ui-label block mb-1.5">
+              Jabatan / Tugas / Guru Mapel:
+            </label>
+            <input
+              type="text"
+              value={teacherForm.position}
+              onChange={(e) => setTeacherForm({ ...teacherForm, position: e.target.value })}
+              placeholder="Contoh: Guru Matematika / Waka Kurikulum"
+              className="ui-input w-full text-xs"
+            />
+          </div>
+
+          {/* Nomor Kartu RFID MIFARE */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="ui-label">
+                Nomor Kartu RFID MIFARE UID: <span className="text-rose-500">*</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const randomUid = `000${Math.floor(10000000 + Math.random() * 90000000)}`;
+                  setTeacherForm({ ...teacherForm, rfidUid: randomUid });
+                }}
+                className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer font-medium"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Acak Nomor UID</span>
+              </button>
+            </div>
+            <div className="relative">
+              <CreditCard className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                required
+                value={teacherForm.rfidUid}
+                onChange={(e) => setTeacherForm({ ...teacherForm, rfidUid: normalizeCode(e.target.value) })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'NumpadEnter') {
+                    e.preventDefault();
+                  }
+                }}
+                placeholder="Tempelkan kartu ke reader USB / ketik UID"
+                className={`ui-input w-full pl-9 font-mono tabular-nums font-semibold text-xs ${
+                  teacherValidation.fieldErrors.rfidUid
+                    ? 'border-rose-500 text-rose-600 dark:text-rose-300'
+                    : ''
+                }`}
+              />
+            </div>
+            {teacherValidation.fieldErrors.rfidUid && (
+              <p className="text-rose-600 dark:text-rose-400 text-[11px] font-medium mt-1 flex items-start gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{teacherValidation.fieldErrors.rfidUid}</span>
+              </p>
+            )}
+          </div>
+
+          {/* WhatsApp / No HP */}
+          <div>
+            <label className="ui-label block mb-1.5">
+              Nomor WhatsApp / HP:
+            </label>
+            <div className="relative">
+              <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={teacherForm.phone}
+                onChange={(e) => setTeacherForm({ ...teacherForm, phone: e.target.value })}
+                placeholder="081234567890"
+                className="ui-input w-full pl-9 font-mono tabular-nums text-xs"
+              />
+            </div>
+          </div>
+
+          {/* Foto Profil Guru (Input File JPG/PNG & Base64 Database Storage) */}
+          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/30 space-y-3">
+            <label className="ui-label block">
+              Foto Profil Guru (Pasfoto 3x4):
+            </label>
+
+            <div className="flex items-center gap-4">
+              {/* Photo Preview - Pasfoto 3x4 */}
+              <div className="relative group shrink-0">
+                <UserAvatar
+                  name={teacherForm.name || 'Guru'}
+                  avatarUrl={teacherForm.avatarUrl}
+                  gender={teacherForm.gender}
+                  role="GURU"
+                  size="lg"
+                  shape="passport"
+                />
+                {teacherForm.avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setTeacherForm({ ...teacherForm, avatarUrl: '' })}
+                    className="absolute -top-1.5 -right-1.5 p-1 bg-rose-600 hover:bg-rose-500 text-white rounded-full shadow transition-colors cursor-pointer"
+                    title="Hapus foto"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              {/* Upload Actions */}
+              <div className="flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 shadow-xs cursor-pointer transition-all">
+                    <UploadCloud className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>Upload File Foto (JPG/PNG)</span>
                     <input
-                      type="text"
-                      value={teacherForm.nip}
-                      onChange={(e) => setTeacherForm({ ...teacherForm, nip: normalizeCode(e.target.value) })}
-                      placeholder="197405121998022001"
-                      className={`ui-input w-full font-mono tabular-nums text-xs ${
-                        teacherValidation.fieldErrors.nip 
-                          ? 'border-rose-500 text-rose-600 dark:text-rose-300' 
-                          : ''
-                      }`}
-                    />
-                    {teacherValidation.fieldErrors.nip && (
-                      <p className="text-rose-600 dark:text-rose-400 text-[11px] font-medium mt-1 flex items-start gap-1">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                        <span>{teacherValidation.fieldErrors.nip}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="ui-label block mb-1.5">
-                      Jenis Kelamin:
-                    </label>
-                    <select
-                      value={teacherForm.gender}
-                      onChange={(e) => setTeacherForm({ ...teacherForm, gender: e.target.value as 'L' | 'P' })}
-                      className="ui-input w-full text-xs cursor-pointer"
-                    >
-                      <option value="L">Laki-laki (L)</option>
-                      <option value="P">Perempuan (P)</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Jabatan / Mata Pelajaran */}
-                <div>
-                  <label className="ui-label block mb-1.5">
-                    Jabatan / Tugas / Guru Mapel:
-                  </label>
-                  <input
-                    type="text"
-                    value={teacherForm.position}
-                    onChange={(e) => setTeacherForm({ ...teacherForm, position: e.target.value })}
-                    placeholder="Contoh: Guru Matematika / Waka Kurikulum"
-                    className="ui-input w-full text-xs"
-                  />
-                </div>
-
-                {/* Nomor Kartu RFID MIFARE */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="ui-label">
-                      Nomor Kartu RFID MIFARE UID: <span className="text-rose-500">*</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const randomUid = `000${Math.floor(10000000 + Math.random() * 90000000)}`;
-                        setTeacherForm({ ...teacherForm, rfidUid: randomUid });
-                      }}
-                      className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer font-medium"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>Acak Nomor UID</span>
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <CreditCard className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      required
-                      value={teacherForm.rfidUid}
-                      onChange={(e) => setTeacherForm({ ...teacherForm, rfidUid: normalizeCode(e.target.value) })}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === 'NumpadEnter') {
-                          e.preventDefault();
+                      type="file"
+                      accept="image/png, image/jpeg, image/jpg, image/webp"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          try {
+                            const compressedBase64 = await processAndCompressImage(file, 256, 256, 0.82);
+                            setTeacherForm(prev => ({ ...prev, avatarUrl: compressedBase64 }));
+                            showToast('Foto guru berhasil diunggah');
+                          } catch (err: any) {
+                            toast.error('Gagal Memproses Foto', err.message || 'Gagal memproses file foto');
+                          }
                         }
                       }}
-                      placeholder="Tempelkan kartu ke reader USB / ketik UID"
-                      className={`ui-input w-full pl-9 font-mono tabular-nums font-semibold text-xs ${
-                        teacherValidation.fieldErrors.rfidUid
-                          ? 'border-rose-500 text-rose-600 dark:text-rose-300'
-                          : ''
-                      }`}
                     />
-                  </div>
-                  {teacherValidation.fieldErrors.rfidUid && (
-                    <p className="text-rose-600 dark:text-rose-400 text-[11px] font-medium mt-1 flex items-start gap-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      <span>{teacherValidation.fieldErrors.rfidUid}</span>
-                    </p>
-                  )}
+                  </label>
                 </div>
 
-                {/* WhatsApp / No HP */}
-                <div>
-                  <label className="ui-label block mb-1.5">
-                    Nomor WhatsApp / HP:
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={teacherForm.phone}
-                      onChange={(e) => setTeacherForm({ ...teacherForm, phone: e.target.value })}
-                      placeholder="081234567890"
-                      className="ui-input w-full pl-9 font-mono tabular-nums text-xs"
-                    />
-                  </div>
-                </div>
-
-                {/* Foto Profil Guru (Input File JPG/PNG & Base64 Database Storage) */}
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/30 space-y-3">
-                  <label className="ui-label block">
-                    Foto Profil Guru (Pasfoto 3x4):
-                  </label>
-
-                  <div className="flex items-center gap-4">
-                    {/* Photo Preview - Pasfoto 3x4 */}
-                    <div className="relative group shrink-0">
-                      <UserAvatar
-                        name={teacherForm.name || 'Guru'}
-                        avatarUrl={teacherForm.avatarUrl}
-                        gender={teacherForm.gender}
-                        role="GURU"
-                        size="lg"
-                        shape="passport"
-                      />
-                      {teacherForm.avatarUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setTeacherForm({ ...teacherForm, avatarUrl: '' })}
-                          className="absolute -top-1.5 -right-1.5 p-1 bg-rose-600 hover:bg-rose-500 text-white rounded-full shadow transition-colors cursor-pointer"
-                          title="Hapus foto"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Upload Actions */}
-                    <div className="flex-1 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 shadow-xs cursor-pointer transition-all">
-                          <UploadCloud className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                          <span>Upload File Foto (JPG/PNG)</span>
-                          <input
-                            type="file"
-                            accept="image/png, image/jpeg, image/jpg, image/webp"
-                            className="hidden"
-                            onChange={async (e) => {
-                              const file = e.target.files?.[0];
-                              if (file) {
-                                try {
-                                  const compressedBase64 = await processAndCompressImage(file, 256, 256, 0.82);
-                                  setTeacherForm(prev => ({ ...prev, avatarUrl: compressedBase64 }));
-                                  showToast('Foto guru berhasil diunggah');
-                                } catch (err: any) {
-                                  toast.error('Gagal Memproses Foto', err.message || 'Gagal memproses file foto');
-                                }
-                              }
-                            }}
-                          />
-                        </label>
-                      </div>
-
-                      {/* URL Input */}
-                      <div className="relative">
-                        <input
-                          type="text"
-                          value={teacherForm.avatarUrl}
-                          onChange={(e) => setTeacherForm({ ...teacherForm, avatarUrl: e.target.value })}
-                          className="ui-input w-full text-[11px] h-8"
-                          placeholder="Atau tempel URL foto (https://...)"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Format Pasfoto Note */}
-                  <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700/80 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>Format Pasfoto:</span>
-                    <span className="font-medium text-slate-700 dark:text-slate-300">Rasio 3:4 Resmi</span>
-                    <span>·</span>
-                    <button
-                      type="button"
-                      onClick={() => setTeacherForm({ ...teacherForm, avatarUrl: '' })}
-                      className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] cursor-pointer"
-                    >
-                      Gunakan Monogram Inisial
-                    </button>
-                  </div>
+                {/* URL Input */}
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={teacherForm.avatarUrl}
+                    onChange={(e) => setTeacherForm({ ...teacherForm, avatarUrl: e.target.value })}
+                    className="ui-input w-full text-[11px] h-8"
+                    placeholder="Atau tempel URL foto (https://...)"
+                  />
                 </div>
               </div>
+            </div>
 
-              {/* Submit Buttons */}
-              <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsTeacherModalOpen(false)}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={teacherValidation.blocked || isSavingTeacher}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors cursor-pointer ${
-                    teacherValidation.blocked || isSavingTeacher
-                      ? 'opacity-50 cursor-not-allowed'
-                      : ''
-                  }`}
-                >
-                  {isSavingTeacher ? 'Menyimpan...' : editingTeacher ? 'Simpan Perubahan' : 'Tambah Guru'}
-                </button>
-              </div>
-            </form>
+            {/* Format Pasfoto Note */}
+            <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700/80 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>Format Pasfoto:</span>
+              <span className="font-medium text-slate-700 dark:text-slate-300">Rasio 3:4 Resmi</span>
+              <span>·</span>
+              <button
+                type="button"
+                onClick={() => setTeacherForm({ ...teacherForm, avatarUrl: '' })}
+                className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] cursor-pointer"
+              >
+                Gunakan Monogram Inisial
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        </form>
+      </BaseModal>
 
       {/* MODAL KONFIRMASI NAMA GURU DUPLIKAT (SOFT WARNING) */}
-      {teacherNameWarningConfirm && teacherNameWarningConfirm.isOpen && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-view-fade">
-          <div className="bg-white dark:bg-[#151F32] border border-amber-300 dark:border-amber-500/40 max-w-md w-full p-6 space-y-4 rounded-2xl shadow-2xl text-left">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 flex items-center justify-center shrink-0 text-amber-600 dark:text-amber-400">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">Konfirmasi Duplikasi Nama Guru</h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {teacherNameWarningConfirm.message}
-                </p>
-              </div>
-            </div>
-
-            <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 rounded-lg text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-              Sistem mendeteksi guru lain memiliki nama yang sama dengan NIP/NUPTK yang berbeda. Apakah Anda yakin ingin tetap menyimpan guru ini?
-            </div>
-
-            <div className="flex justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setTeacherNameWarningConfirm(null)}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={isSavingTeacher}
-                onClick={() => {
-                  teacherNameWarningConfirm.action();
-                }}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm transition-colors cursor-pointer"
-              >
-                {isSavingTeacher ? 'Menyimpan...' : 'Tetap Simpan'}
-              </button>
-            </div>
-          </div>
+      <BaseModal
+        isOpen={Boolean(teacherNameWarningConfirm && teacherNameWarningConfirm.isOpen)}
+        onClose={() => {
+          if (!isSavingTeacher) setTeacherNameWarningConfirm(null);
+        }}
+        title="Konfirmasi Duplikasi Nama Guru"
+        subtitle="Nama yang sama terdeteksi pada data guru lain"
+        icon={<AlertTriangle className="w-5 h-5 text-amber-500" />}
+        size="md"
+        closeOnBackdrop={!isSavingTeacher}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setTeacherNameWarningConfirm(null)}
+              disabled={isSavingTeacher}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={isSavingTeacher}
+              onClick={() => {
+                teacherNameWarningConfirm?.action();
+              }}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm transition-colors cursor-pointer"
+            >
+              {isSavingTeacher ? 'Menyimpan...' : 'Tetap Simpan'}
+            </button>
+          </>
+        }
+      >
+        {teacherNameWarningConfirm?.message && (
+          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            {teacherNameWarningConfirm.message}
+          </p>
+        )}
+        <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 rounded-lg text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+          Sistem mendeteksi guru lain memiliki nama yang sama dengan NIP/NUPTK yang berbeda. Apakah Anda yakin ingin tetap menyimpan guru ini?
         </div>
-      )}
+      </BaseModal>
 
       {/* BULK IMPORT MODAL */}
       <TeacherBulkImportModal
