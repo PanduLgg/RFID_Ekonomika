@@ -389,13 +389,13 @@ export const AcademicRolloverModal: React.FC<AcademicRolloverModalProps> = ({
                 </div>
 
                 <div className="relative min-w-[200px]">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder="Cari siswa atau rombel..."
                     value={previewSearch}
                     onChange={(e) => setPreviewSearch(e.target.value)}
-                    className="h-8 w-full pl-8 pr-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
+                    className="h-8 w-full pl-9 pr-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
                   />
                 </div>
               </div>

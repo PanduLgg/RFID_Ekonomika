@@ -66,7 +66,7 @@ export const KesiswaanMobileKiosk: React.FC<KesiswaanMobileKioskProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama / NISN / kelas siswa..."
-            className="w-full h-9 pl-8 pr-7 rounded-xl border border-slate-300 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 focus:bg-white transition-all"
+            className="w-full h-9 pl-9 pr-8 rounded-xl border border-slate-300 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 focus:bg-white transition-all"
           />
           {searchQuery && (
             <button
@@ -84,7 +84,7 @@ export const KesiswaanMobileKiosk: React.FC<KesiswaanMobileKioskProps> = ({
           value={classFilter}
           onChange={(e) => setClassFilter(e.target.value)}
           aria-label="Filter Kelas"
-          className="h-9 px-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 max-w-[120px] truncate focus:outline-none focus:border-violet-500"
+          className="h-9 px-3 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 max-w-[120px] truncate focus:outline-none focus:border-violet-500"
         >
           <option value="ALL">Semua Kelas</option>
           {studentData.classes.map((cls) => (

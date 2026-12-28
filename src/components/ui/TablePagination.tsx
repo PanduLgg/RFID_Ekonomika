@@ -78,7 +78,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                 onPageSizeChange(newSize);
                 onPageChange(1); // Reset to page 1 on page size change
               }}
-              className="table-pagination-select h-8 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 text-xs text-slate-800 dark:text-slate-200 font-mono font-medium focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-colors cursor-pointer"
+              className="table-pagination-select h-8 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 text-xs text-slate-800 dark:text-slate-200 font-mono font-medium focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-colors cursor-pointer"
             >
               {pageSizeOptions.map((opt) => (
                 <option key={opt} value={opt}>

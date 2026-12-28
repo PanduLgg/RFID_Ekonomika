@@ -795,7 +795,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                   <select
                     value={filterClass}
                     onChange={(e) => setFilterClass(e.target.value)}
-                    className="h-8 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 text-xs text-slate-900 dark:text-white"
+                    className="h-8 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 text-xs text-slate-900 dark:text-white"
                   >
                     <option value="ALL">Semua Kelas ({rows.length})</option>
                     {masterClasses.map(c => (
@@ -866,7 +866,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                               type="date"
                               value={row.birthDate || ''}
                               onChange={(e) => handleUpdateRow(row.id, 'birthDate', e.target.value)}
-                              className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none"
+                              className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none"
                             />
                           </td>
                           <td className="p-2">
@@ -874,7 +874,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                               <select
                                 value={row.class}
                                 onChange={(e) => handleUpdateRow(row.id, 'class', e.target.value)}
-                                className={`w-full text-xs font-bold rounded-lg px-2 py-1 border transition-colors cursor-pointer ${
+                                className={`w-full text-xs font-bold rounded-lg px-2.5 py-1 border transition-colors cursor-pointer ${
                                   isClassRegistered
                                     ? 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700'
                                     : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700/80'

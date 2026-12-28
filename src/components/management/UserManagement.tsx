@@ -1136,7 +1136,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   placeholder="nama_pengguna"
                   value={formUsername}
                   onChange={(e) => setFormUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
-                  className="ui-input w-full pl-8 pr-3 text-xs font-mono disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="ui-input w-full pl-9 pr-3 text-xs font-mono disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
               {editingUser && isFirebaseConfigured && (
