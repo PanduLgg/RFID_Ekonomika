@@ -26,7 +26,8 @@ import {
   exportAttendanceToExcel, 
   exportAttendanceToCSV, 
   printAttendanceReport, 
-  pairAttendanceRecords, 
+  pairAttendanceRecords,
+  getEarlyCheckoutDetails,
   ExportFilterMeta 
 } from '../../lib/exportUtils';
 import { formatToDDMMYYYY, formatLocalYYYYMMDD } from '../../lib/dateUtils';
@@ -310,6 +311,9 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
         (rec.nisn && rec.nisn.toLowerCase().includes(query)) ||
         displayClass.toLowerCase().includes(query) ||
         (rec.notes && rec.notes.toLowerCase().includes(query)) ||
+        (rec.earlyCheckoutReason && rec.earlyCheckoutReason.toLowerCase().includes(query)) ||
+        (rec.earlyCheckoutNotes && rec.earlyCheckoutNotes.toLowerCase().includes(query)) ||
+        (rec.approvedBy && rec.approvedBy.toLowerCase().includes(query)) ||
         entryGate.toLowerCase().includes(query) ||
         exitGate.toLowerCase().includes(query);
 
@@ -1133,6 +1137,7 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
                   paginatedReports.map((rec, idx) => {
                     const rowIdx = (currentPage - 1) * pageSize + idx + 1;
                     const isLate = rec.entryStatus === 'TERLAMBAT';
+                    const earlyDetails = rec.isEarlyCheckout ? getEarlyCheckoutDetails(rec) : null;
 
                     return (
                       <tr key={rec.id} className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${rec.isOrphan ? 'bg-amber-50/40 dark:bg-amber-950/20' : ''}`}>
@@ -1191,9 +1196,12 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
                                   <span className="font-mono font-semibold text-blue-600 dark:text-blue-400 text-xs tabular-nums">
                                     {rec.exitTime} WIB
                                   </span>
-                                  {rec.isEarlyCheckout && (
-                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
-                                      Pulang Awal ({rec.earlyCheckoutReason || 'Izin'})
+                                  {rec.isEarlyCheckout && earlyDetails && (
+                                    <span
+                                      title={earlyDetails.tooltip}
+                                      className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 cursor-help"
+                                    >
+                                      Pulang Awal
                                     </span>
                                   )}
                                 </>
@@ -1240,19 +1248,25 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
                           )}
                         </td>
 
-                        <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 text-[11px] max-w-xs">
-                          {rec.isEarlyCheckout ? (
-                            <div className="space-y-0.5">
-                              <span className="font-semibold text-slate-700 dark:text-slate-300 block">
-                                {rec.earlyCheckoutReason || 'Pulang Lebih Awal'}
+                        <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 text-[11px] max-w-[260px]">
+                          {earlyDetails ? (
+                            <div className="space-y-0.5" title={earlyDetails.tooltip}>
+                              <span className="font-semibold text-slate-700 dark:text-slate-200 block leading-snug">
+                                {earlyDetails.reason}
                               </span>
-                              <span className="text-[10px] text-slate-400 block">
-                                Disetujui: {rec.approvedBy || 'Petugas'} ({rec.earlyCheckoutMethod === 'pre_approval_ticket' ? 'Tiket HP' : rec.earlyCheckoutMethod === 'dual_tap_teacher' ? 'Dual-Tap Guru' : 'Manual'})
+                              <span className="text-[10px] text-slate-400 block leading-snug">
+                                Disetujui: {earlyDetails.approvedBy} · {earlyDetails.methodLabel}
                               </span>
-                              {rec.notes && <span className="text-[10px] italic block text-slate-400 truncate">{rec.notes}</span>}
+                              {earlyDetails.extraNotes && (
+                                <span className="text-[10px] italic block text-slate-400 truncate">
+                                  {earlyDetails.extraNotes}
+                                </span>
+                              )}
                             </div>
                           ) : (
-                            <span className="truncate block">{rec.notes || '-'}</span>
+                            <span className="truncate block" title={rec.notes || undefined}>
+                              {rec.notes || '-'}
+                            </span>
                           )}
                         </td>
 
@@ -1329,35 +1343,74 @@ export const StudentAttendanceRecap: React.FC<StudentAttendanceRecapProps> = ({
                     <th className="py-2.5 px-3">Tap Pulang</th>
                     <th className="py-2.5 px-3">Status</th>
                     <th className="py-2.5 px-3">Titik Pintu</th>
+                    <th className="py-2.5 px-3">Keterangan</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 font-sans">
                   {selectedStudentDetail.dailyLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-400">Belum ada catatan presensi</td>
+                      <td colSpan={6} className="py-8 text-center text-slate-400">Belum ada catatan presensi</td>
                     </tr>
                   ) : (
-                    selectedStudentDetail.dailyLogs.map(log => (
-                      <tr key={log.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                        <td className="py-2.5 px-3 font-mono tabular-nums">{formatToDDMMYYYY(log.dateFormatted)}</td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums font-semibold">
-                          {log.entryTime !== '-' ? `${log.entryTime} WIB` : '-'}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums">
-                          {log.exitTime !== 'Belum Pulang' ? `${log.exitTime} WIB` : <span className="text-slate-400">Belum Pulang</span>}
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <StatusBadge 
-                            variant={log.entryStatus === 'TEPAT_WAKTU' ? 'hadir' : log.entryStatus === 'TERLAMBAT' ? 'terlambat' : 'netral'} 
-                            label={log.entryStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : log.entryStatus === 'TERLAMBAT' ? `Terlambat +${log.lateMinutes}m` : 'Hadir'} 
-                            size="sm" 
-                          />
-                        </td>
-                        <td className="py-2.5 px-3 text-[11px] text-slate-500 dark:text-slate-400 capitalize">
-                          {log.entryGate === 'pintu_depan' ? 'Pintu Depan' : log.entryGate === 'pintu_belakang' ? 'Pintu Belakang' : log.entryGate || '-'}
-                        </td>
-                      </tr>
-                    ))
+                    selectedStudentDetail.dailyLogs.map(log => {
+                      const logEarly = log.isEarlyCheckout ? getEarlyCheckoutDetails(log) : null;
+                      return (
+                        <tr key={log.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                          <td className="py-2.5 px-3 font-mono tabular-nums">{formatToDDMMYYYY(log.dateFormatted)}</td>
+                          <td className="py-2.5 px-3 font-mono tabular-nums font-semibold">
+                            {log.entryTime !== '-' ? `${log.entryTime} WIB` : '-'}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono tabular-nums">
+                            {log.exitTime !== 'Belum Pulang' ? (
+                              <div className="flex items-center gap-1.5">
+                                <span>{log.exitTime} WIB</span>
+                                {logEarly && (
+                                  <span
+                                    title={logEarly.tooltip}
+                                    className="px-1.5 py-0.5 rounded text-[10px] font-bold font-sans bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 cursor-help"
+                                  >
+                                    Pulang Awal
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">Belum Pulang</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <StatusBadge 
+                              variant={log.entryStatus === 'TEPAT_WAKTU' ? 'hadir' : log.entryStatus === 'TERLAMBAT' ? 'terlambat' : 'netral'} 
+                              label={log.entryStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : log.entryStatus === 'TERLAMBAT' ? `Terlambat +${log.lateMinutes}m` : 'Hadir'} 
+                              size="sm" 
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 text-[11px] text-slate-500 dark:text-slate-400 capitalize">
+                            {log.entryGate === 'pintu_depan' ? 'Pintu Depan' : log.entryGate === 'pintu_belakang' ? 'Pintu Belakang' : log.entryGate || '-'}
+                          </td>
+                          <td className="py-2.5 px-3 text-[11px] text-slate-500 dark:text-slate-400 max-w-[240px]">
+                            {logEarly ? (
+                              <div className="space-y-0.5" title={logEarly.tooltip}>
+                                <span className="font-semibold text-slate-700 dark:text-slate-200 block leading-snug">
+                                  {logEarly.reason}
+                                </span>
+                                <span className="text-[10px] text-slate-400 block leading-snug">
+                                  Disetujui: {logEarly.approvedBy} · {logEarly.methodLabel}
+                                </span>
+                                {logEarly.extraNotes && (
+                                  <span className="text-[10px] italic block text-slate-400 truncate">
+                                    {logEarly.extraNotes}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="truncate block" title={log.notes || undefined}>
+                                {log.notes || '-'}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

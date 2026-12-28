@@ -4875,9 +4875,13 @@ export class AttendanceStorage {
       ? (todayCheckin.status === 'TERLAMBAT' ? 'TERLAMBAT' : 'TEPAT_WAKTU') 
       : 'BELUM_TAP_MASUK';
 
-    const fullReason = params.notes?.trim() 
-      ? `${params.reason.trim()} (${params.notes.trim()})`
-      : params.reason.trim();
+    const cleanReason = params.reason.trim();
+    const cleanNotes = params.notes?.trim() || '';
+    const isRedundantApprovalNote = /^disetujui\s+oleh\s*:/i.test(cleanNotes);
+    const effectiveNotes = isRedundantApprovalNote ? '' : cleanNotes;
+    const fullReason = effectiveNotes
+      ? `${cleanReason} (${effectiveNotes})`
+      : cleanReason;
 
     const approvedByTeacher = params.approvedByTeacher || params.approvedBy || params.officerName || 'Guru Piket';
     const approvedBy = approvedByTeacher;
@@ -4901,9 +4905,9 @@ export class AttendanceStorage {
       gateLocation: params.gateLocation,
       gateName,
       isEarlyCheckout: true,
-      earlyCheckoutReason: fullReason,
+      earlyCheckoutReason: cleanReason,
       earlyCheckoutMethod,
-      earlyCheckoutNotes: params.notes || '',
+      earlyCheckoutNotes: effectiveNotes,
       approvedBy,
       notes: `Izin Pulang Awal: ${fullReason}${approvedBy ? ` [Verifikasi: ${approvedBy}]` : ''}`
     };

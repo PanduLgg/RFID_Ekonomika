@@ -11,6 +11,69 @@ import {
   getSchoolPrintAssetsLocal
 } from '../services/schoolProfileService';
 
+export interface EarlyCheckoutDisplayDetails {
+  reason: string;
+  approvedBy: string;
+  methodLabel: string;
+  extraNotes: string;
+  tooltip: string;
+  plainText: string;
+}
+
+export const getEarlyCheckoutDetails = (rec: PairedDailyAttendance): EarlyCheckoutDisplayDetails => {
+  const rawReason = (rec.earlyCheckoutReason || '').trim();
+  const cleanedReason = rawReason
+    .replace(/\s*\(Disetujui\s+oleh\s*:[^)]*\)\s*$/i, '')
+    .trim() || 'Pulang Lebih Awal';
+
+  const approvedBy = (rec.approvedBy || '').trim() || 'Petugas';
+  const methodLabel =
+    rec.earlyCheckoutMethod === 'pre_approval_ticket'
+      ? 'Tiket HP'
+      : rec.earlyCheckoutMethod === 'dual_tap_teacher'
+        ? 'Dual-Tap Guru'
+        : 'Manual';
+
+  const extraParts: string[] = [];
+  const rawEarlyNotes = (rec.earlyCheckoutNotes || '').trim();
+  if (rawEarlyNotes && !/^disetujui\s+oleh\s*:/i.test(rawEarlyNotes) && !cleanedReason.includes(rawEarlyNotes)) {
+    extraParts.push(rawEarlyNotes);
+  }
+
+  if (rec.notes) {
+    const nonDuplicateSegments = rec.notes
+      .split(';')
+      .map(s => s.trim())
+      .filter(s => s && !/^izin\s+pulang\s+awal\s*:/i.test(s) && !extraParts.includes(s));
+    extraParts.push(...nonDuplicateSegments);
+  }
+
+  const extraNotes = extraParts.join(' · ');
+  const approvalLine = `Disetujui: ${approvedBy} (${methodLabel})`;
+  const tooltip = extraNotes
+    ? `Pulang Awal — ${cleanedReason} | ${approvalLine} | ${extraNotes}`
+    : `Pulang Awal — ${cleanedReason} | ${approvalLine}`;
+  const plainText = extraNotes
+    ? `${cleanedReason} — ${approvalLine} (${extraNotes})`
+    : `${cleanedReason} — ${approvalLine}`;
+
+  return {
+    reason: cleanedReason,
+    approvedBy,
+    methodLabel,
+    extraNotes,
+    tooltip,
+    plainText
+  };
+};
+
+export const formatAttendanceKeterangan = (rec: PairedDailyAttendance): string => {
+  if (rec.isEarlyCheckout) {
+    return getEarlyCheckoutDetails(rec).plainText;
+  }
+  return (rec.notes || '').trim() || '-';
+};
+
 export const pairAttendanceRecords = (
   records: AttendanceRecord[], 
   filterType?: 'STUDENT' | 'TEACHER',
@@ -112,11 +175,12 @@ export const pairAttendanceRecords = (
         exitTime: rec.type === 'PULANG' ? rec.timeFormatted : 'Belum Pulang',
         exitTimestamp: rec.type === 'PULANG' ? rec.timestamp : undefined,
         exitGate: rec.type === 'PULANG' ? rec.gateName : '-',
-        isEarlyCheckout: rec.isEarlyCheckout,
+        isEarlyCheckout: Boolean(rec.isEarlyCheckout || rec.status === 'PULANG_CEPAT'),
         earlyCheckoutReason: rec.earlyCheckoutReason,
         earlyCheckoutMethod: rec.earlyCheckoutMethod,
+        earlyCheckoutNotes: rec.earlyCheckoutNotes,
         approvedBy: rec.approvedBy,
-        summaryStatus: rec.isEarlyCheckout 
+        summaryStatus: (rec.isEarlyCheckout || rec.status === 'PULANG_CEPAT') 
           ? (rec.type === 'MASUK'
               ? (rec.status === 'TERLAMBAT' ? 'Terlambat' : 'Tepat Waktu')
               : 'Hadir (Pulang Awal)')
@@ -158,10 +222,11 @@ export const pairAttendanceRecords = (
 
         if (isTeacher) {
           existing.summaryStatus = (existing.exitTime && existing.exitTime !== 'Belum Pulang') ? 'Hadir Lengkap' : 'Hadir Masuk';
-        } else if (rec.isEarlyCheckout) {
+        } else if (rec.isEarlyCheckout || rec.status === 'PULANG_CEPAT') {
           existing.isEarlyCheckout = true;
           existing.earlyCheckoutReason = rec.earlyCheckoutReason;
           existing.earlyCheckoutMethod = rec.earlyCheckoutMethod;
+          existing.earlyCheckoutNotes = rec.earlyCheckoutNotes;
           existing.approvedBy = rec.approvedBy;
           if (existing.entryStatus === 'TEPAT_WAKTU') {
             existing.summaryStatus = 'Tepat Waktu';
@@ -580,7 +645,7 @@ export const exportAttendanceToExcel = (
       'Tap Pulang (Waktu)': rec.exitTime,
       'Pintu Pulang': rec.exitGate,
       'Status Keseluruhan': rec.summaryStatus,
-      'Keterangan Tambahan': rec.notes || '-',
+      'Keterangan Tambahan': formatAttendanceKeterangan(rec),
       'RFID UID': rec.rfidUid,
       'Metode': rec.isManualOverride ? 'Manual (Guru Piket)' : 'RFID Tap Otomatis'
     }));
@@ -823,7 +888,7 @@ export const exportAttendanceToCSV = (
       `"${rec.exitTime}"`,
       `"${rec.exitGate}"`,
       `"${rec.summaryStatus}"`,
-      `"${rec.notes || '-'}"`,
+      `"${formatAttendanceKeterangan(rec).replace(/"/g, '""')}"`,
       `"${rec.rfidUid}"`
     ]);
 
@@ -1173,10 +1238,14 @@ export const printAttendanceReport = (
         <td style="padding: 5px 6px; font-size: 10.5px; color: #475569; border: 1px solid #cbd5e1;">${rec.entryGate}</td>
         <td style="padding: 5px 6px; font-family: monospace; font-weight: bold; color: ${rec.exitTime === 'Belum Pulang' ? '#94a3b8' : '#1d4ed8'}; border: 1px solid #cbd5e1;">
           ${rec.exitTime}
+          ${rec.isEarlyCheckout ? '<span style="color: #b45309; font-size: 9px; display: block;">Pulang Awal</span>' : ''}
         </td>
         <td style="padding: 5px 6px; font-size: 10.5px; color: #475569; border: 1px solid #cbd5e1;">${rec.exitGate}</td>
         <td style="padding: 5px 6px; font-weight: 600; font-size: 11px; color: ${rec.entryStatus === 'TEPAT_WAKTU' ? '#15803d' : rec.entryStatus === 'TERLAMBAT' ? '#b45309' : '#1e293b'}; border: 1px solid #cbd5e1;">
           ${rec.summaryStatus}
+        </td>
+        <td style="padding: 5px 6px; font-size: 10px; color: #475569; border: 1px solid #cbd5e1;">
+          ${formatAttendanceKeterangan(rec)}
         </td>
       </tr>
     `).join('');
@@ -1228,10 +1297,11 @@ export const printAttendanceReport = (
             <th>Tap Pulang</th>
             <th>Pintu</th>
             <th>Status</th>
+            <th>Keterangan</th>
           </tr>
         </thead>
         <tbody>
-          ${tableRows.length > 0 ? tableRows : '<tr><td colspan="10" style="text-align:center; padding: 20px;">Tidak ada data absensi untuk kelas / periode ini.</td></tr>'}
+          ${tableRows.length > 0 ? tableRows : '<tr><td colspan="11" style="text-align:center; padding: 20px;">Tidak ada data absensi untuk kelas / periode ini.</td></tr>'}
         </tbody>
       </table>
     `;
@@ -1411,10 +1481,14 @@ export const printTeacherAttendanceReport = (
         <td style="padding: 5px 6px; font-size: 10.5px; color: #475569; border: 1px solid #cbd5e1;">${rec.entryGate}</td>
         <td style="padding: 5px 6px; font-family: monospace; font-weight: bold; color: ${rec.exitTime === 'Belum Pulang' ? '#94a3b8' : '#1d4ed8'}; border: 1px solid #cbd5e1;">
           ${rec.exitTime}
+          ${rec.isEarlyCheckout ? '<span style="color: #b45309; font-size: 9px; display: block;">Pulang Awal</span>' : ''}
         </td>
         <td style="padding: 5px 6px; font-size: 10.5px; color: #475569; border: 1px solid #cbd5e1;">${rec.exitGate}</td>
         <td style="padding: 5px 6px; font-weight: 600; font-size: 11px; color: ${rec.entryStatus === 'TEPAT_WAKTU' ? '#15803d' : rec.entryStatus === 'TERLAMBAT' ? '#b45309' : '#1e293b'}; border: 1px solid #cbd5e1;">
           ${rec.summaryStatus}
+        </td>
+        <td style="padding: 5px 6px; font-size: 10px; color: #475569; border: 1px solid #cbd5e1;">
+          ${formatAttendanceKeterangan(rec)}
         </td>
       </tr>
     `).join('');

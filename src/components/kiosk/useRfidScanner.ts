@@ -227,7 +227,7 @@ export function useRfidScanner({
           studentId: targetStudent.id,
           rfidUid: targetStudent.rfidUid,
           reason: 'Otorisasi Langsung Guru Piket (Dual-Tap)',
-          notes: `Disetujui oleh: ${teacher.name}`,
+          notes: '',
           gateLocation,
           officerName: teacher.name,
           earlyCheckoutMethod: 'dual_tap_teacher',
