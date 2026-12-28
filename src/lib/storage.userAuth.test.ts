@@ -10,17 +10,21 @@ const {
   mockSetDoc,
   mockUpdateDoc,
   mockDeleteDoc,
+  mockGetDoc,
+  mockGetDocFromServer,
   mockAuth
 } = vi.hoisted(() => ({
   mockUpdatePassword: vi.fn(),
   mockReauthenticateWithCredential: vi.fn(),
   mockCredential: vi.fn((email: string, pass: string) => ({ email, pass })),
   mockSignInWithEmailAndPassword: vi.fn(),
-  mockSignOut: vi.fn(),
+  mockSignOut: vi.fn((..._args: unknown[]) => Promise.resolve()),
   mockCreateUserWithEmailAndPassword: vi.fn(),
   mockSetDoc: vi.fn((..._args: unknown[]) => Promise.resolve()),
   mockUpdateDoc: vi.fn((..._args: unknown[]) => Promise.resolve()),
   mockDeleteDoc: vi.fn((..._args: unknown[]) => Promise.resolve()),
+  mockGetDoc: vi.fn(),
+  mockGetDocFromServer: vi.fn(),
   mockAuth: {
     currentUser: {
       uid: 'uid-admin-1',
@@ -46,9 +50,9 @@ vi.mock('firebase/firestore', () => ({
   setDoc: (...args: unknown[]) => mockSetDoc(...args),
   updateDoc: (...args: unknown[]) => mockUpdateDoc(...args),
   deleteField: vi.fn(() => '__DELETE_FIELD__'),
-  getDoc: vi.fn(),
+  getDoc: (...args: unknown[]) => mockGetDoc(...args),
   getDocs: vi.fn(),
-  getDocFromServer: vi.fn(),
+  getDocFromServer: (...args: unknown[]) => mockGetDocFromServer(...args),
   getDocsFromServer: vi.fn(),
   deleteDoc: (...args: unknown[]) => mockDeleteDoc(...args),
   onSnapshot: vi.fn(),
@@ -221,5 +225,85 @@ describe('AttendanceStorage critical user auth & lifecycle fixes', () => {
     expect(reAddRes.success).toBe(false);
     expect(reAddRes.message).toContain('Firebase Authentication');
     expect(mockCreateUserWithEmailAndPassword).not.toHaveBeenCalled();
+  });
+
+  it('authenticates when Firebase Auth UID matches system_users/{uid} and persists updated session to Firestore', async () => {
+    const adminProfile = seedUsers()[0];
+    mockSignInWithEmailAndPassword.mockResolvedValueOnce({
+      user: { uid: 'uid-admin-1', email: 'admin@presensi.ekonomika.local' }
+    });
+    mockGetDocFromServer.mockResolvedValueOnce({
+      exists: () => true,
+      id: 'uid-admin-1',
+      data: () => ({ ...adminProfile })
+    });
+    mockUpdateDoc.mockResolvedValueOnce(undefined);
+
+    const res = await AttendanceStorage.authenticateUser('admin', 'admin123');
+
+    expect(res.success).toBe(true);
+    expect(res.user?.id).toBe('uid-admin-1');
+    expect(res.session?.sessionId).toBeTruthy();
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(1);
+    expect(mockUpdateDoc.mock.calls[0][0]).toEqual({ col: 'system_users', id: 'uid-admin-1' });
+    expect(AttendanceStorage.getCurrentUserId()).toBe('uid-admin-1');
+    expect(AttendanceStorage.getCurrentSessionId()).toBe(res.session?.sessionId);
+  });
+
+  it('rejects login and signs out when Firebase Auth UID has no matching system_users/{uid} doc even if username exists locally', async () => {
+    mockSignInWithEmailAndPassword.mockResolvedValueOnce({
+      user: { uid: 'uid-mismatched-999', email: 'admin@presensi.ekonomika.local' }
+    });
+    mockGetDocFromServer.mockResolvedValueOnce({
+      exists: () => false,
+      id: 'uid-mismatched-999',
+      data: () => undefined
+    });
+
+    const res = await AttendanceStorage.authenticateUser('admin', 'admin123');
+
+    expect(res.success).toBe(false);
+    expect(res.message).toContain('uid-mismatched-999');
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+    expect(mockUpdateDoc).not.toHaveBeenCalled();
+    expect(AttendanceStorage.getCurrentUserId()).toBeNull();
+    expect(AttendanceStorage.getCurrentSessionId()).toBeNull();
+  });
+
+  it('rejects login and clears session when Firestore updateDoc fails with permission-denied', async () => {
+    const adminProfile = seedUsers()[0];
+    mockSignInWithEmailAndPassword.mockResolvedValueOnce({
+      user: { uid: 'uid-admin-1', email: 'admin@presensi.ekonomika.local' }
+    });
+    mockGetDocFromServer.mockResolvedValueOnce({
+      exists: () => true,
+      id: 'uid-admin-1',
+      data: () => ({ ...adminProfile })
+    });
+    mockUpdateDoc.mockRejectedValueOnce({ code: 'permission-denied', message: 'Missing or insufficient permissions.' });
+
+    const res = await AttendanceStorage.authenticateUser('admin', 'admin123');
+
+    expect(res.success).toBe(false);
+    expect(res.message).toContain('izin ditolak');
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+    expect(AttendanceStorage.getCurrentUserId()).toBeNull();
+    expect(AttendanceStorage.getCurrentSessionId()).toBeNull();
+  });
+
+  it('falls back to localStorage strictly by UID (never username) when Firestore is unavailable', async () => {
+    mockSignInWithEmailAndPassword.mockResolvedValueOnce({
+      user: { uid: 'uid-admin-1', email: 'admin@presensi.ekonomika.local' }
+    });
+    mockGetDocFromServer.mockRejectedValueOnce({ code: 'unavailable', message: 'offline' });
+    mockGetDoc.mockRejectedValueOnce({ code: 'unavailable', message: 'offline' });
+    mockUpdateDoc.mockRejectedValueOnce({ code: 'unavailable', message: 'offline' });
+
+    const res = await AttendanceStorage.authenticateUser('admin', 'admin123');
+
+    expect(res.success).toBe(true);
+    expect(res.user?.id).toBe('uid-admin-1');
+    expect(AttendanceStorage.getCurrentUserId()).toBe('uid-admin-1');
+    expect(AttendanceStorage.getCurrentSessionId()).toBe(res.session?.sessionId);
   });
 });

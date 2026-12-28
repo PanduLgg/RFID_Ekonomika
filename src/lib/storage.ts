@@ -3220,6 +3220,9 @@ export class AttendanceStorage {
       return { success: false, message: 'Username dan kata sandi wajib diisi!' };
     }
 
+    let found: SystemUser | null = null;
+    const canReachFirebase = isFirebaseConfigured && (typeof navigator === 'undefined' || navigator.onLine) && !this.getSimulateOffline();
+
     if (!isFirebaseConfigured) {
       // Fallback mode lokal jika konfigurasi Firebase belum ada
       const localUsers = this.getSystemUsers();
@@ -3234,134 +3237,146 @@ export class AttendanceStorage {
       if (!isPasswordValid) {
         return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
       }
-      return { success: true, user: localFound, message: 'Login mode lokal berhasil.' };
-    }
-
-    let uid: string;
-    try {
-      const authEmail = usernameToAuthEmail(cleanUser);
-      const cred = await signInWithEmailAndPassword(auth, authEmail, cleanPass);
-      uid = cred.user.uid;
-    } catch (authErr: any) {
-      console.warn('Firebase signInWithEmailAndPassword note:', authErr);
-      const errCode = authErr?.code || '';
-      if (errCode === 'auth/user-not-found' || errCode === 'auth/wrong-password' || errCode === 'auth/invalid-credential') {
-        return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
+      found = localFound;
+    } else {
+      let uid: string;
+      try {
+        const authEmail = usernameToAuthEmail(cleanUser);
+        const cred = await signInWithEmailAndPassword(auth, authEmail, cleanPass);
+        uid = cred.user.uid;
+      } catch (authErr: any) {
+        console.warn('Firebase signInWithEmailAndPassword note:', authErr);
+        const errCode = authErr?.code || '';
+        if (errCode === 'auth/user-not-found' || errCode === 'auth/wrong-password' || errCode === 'auth/invalid-credential') {
+          return { success: false, message: 'Username atau kata sandi yang Anda masukkan salah.' };
+        }
+        if (errCode === 'auth/too-many-requests') {
+          return { success: false, message: 'Terlalu banyak percobaan gagal. Akses login dikunci sementara oleh server.' };
+        }
+        return { success: false, message: `Autentikasi gagal: ${authErr?.message || 'Periksa kembali kredensial Anda.'}` };
       }
-      if (errCode === 'auth/too-many-requests') {
-        return { success: false, message: 'Terlalu banyak percobaan gagal. Akses login dikunci sementara oleh server.' };
+
+      // Ambil profil user langsung dari dokumen doc(db, 'system_users', uid) (server-first saat online)
+      let firestoreResponded = false;
+      let firestoreUnreachable = !canReachFirebase;
+      const userDocRef = doc(db, 'system_users', uid);
+
+      try {
+        let docSnap = canReachFirebase ? await getDocFromServer(userDocRef) : undefined;
+        if (!docSnap) {
+          docSnap = await getDoc(userDocRef);
+        }
+        if (docSnap) {
+          firestoreResponded = true;
+          if (docSnap.exists()) {
+            found = { ...(docSnap.data() as SystemUser), id: docSnap.id };
+          }
+        }
+      } catch (dbErr: any) {
+        const code = dbErr?.code || '';
+        console.warn('Failed to fetch system_user document from Firestore:', dbErr);
+        if (code === 'unavailable' || code === 'failed-precondition') {
+          firestoreUnreachable = true;
+          try {
+            const cachedSnap = await getDoc(userDocRef);
+            if (cachedSnap && cachedSnap.exists()) {
+              found = { ...(cachedSnap.data() as SystemUser), id: cachedSnap.id };
+            }
+          } catch {
+            // Abaikan error cache, lanjut ke fallback localStorage berdasarkan UID
+          }
+        } else if (code === 'permission-denied') {
+          await signOut(auth).catch(() => {});
+          safeStorageRemove(STORAGE_KEYS.CURRENT_SESSION_ID);
+          safeStorageRemove(STORAGE_KEYS.CURRENT_USER_ID);
+          return {
+            success: false,
+            message: 'Akses profil pengguna ditolak oleh server (permission-denied). Periksa dokumen system_users dan Firestore Rules.'
+          };
+        } else {
+          firestoreUnreachable = true;
+        }
       }
-      return { success: false, message: `Autentikasi gagal: ${authErr?.message || 'Periksa kembali kredensial Anda.'}` };
-    }
 
-    // Ambil profil user langsung dari dokumen doc(db, 'system_users', cred.user.uid) memakai getDoc
-    let found: SystemUser | null = null;
-    try {
-      const docSnap = await getDoc(doc(db, 'system_users', uid));
-      if (docSnap.exists()) {
-        found = { ...(docSnap.data() as SystemUser), id: docSnap.id };
+      // Fallback cache lokal HANYA jika Firestore tidak dapat dijangkau, dan WAJIB cocok berdasarkan UID (bukan username)
+      if (!found && firestoreUnreachable && !firestoreResponded) {
+        const localUsers = this.getSystemUsers({ includeDeleted: true });
+        found = localUsers.find(u => u.id === uid) || null;
       }
-    } catch (dbErr) {
-      console.warn('Failed to fetch system_user document from Firestore:', dbErr);
-    }
 
-    if (!found) {
-      const localUsers = this.getSystemUsers();
-      found = localUsers.find(u => u.id === uid || (u.username && u.username.toLowerCase() === cleanUser)) || null;
-    }
+      if (!found) {
+        await signOut(auth).catch(() => {});
+        safeStorageRemove(STORAGE_KEYS.CURRENT_SESSION_ID);
+        safeStorageRemove(STORAGE_KEYS.CURRENT_USER_ID);
+        return {
+          success: false,
+          message: firestoreResponded
+            ? `Profil pengguna tidak ditemukan di database untuk UID akun ini (${uid}). Pastikan ID dokumen di koleksi system_users sama dengan User UID di Firebase Authentication.`
+            : 'Profil pengguna tidak ditemukan dalam database sistem.'
+        };
+      }
 
-    if (!found) {
-      await signOut(auth);
-      return { success: false, message: 'Profil pengguna tidak ditemukan dalam database sistem.' };
+      // Pastikan ID profil selalu konsisten dengan UID Firebase Auth
+      found = {
+        ...found,
+        id: uid,
+        username: (found.username || (cleanUser.includes('@') ? cleanUser.split('@')[0] : cleanUser)).trim().toLowerCase()
+      };
     }
 
     if (!found.isActive || found.deletedAt) {
-      await signOut(auth);
-      return { 
-        success: false, 
-        message: 'Akun Anda telah dihapus atau sedang dinonaktifkan oleh Administrator. Silakan hubungi admin sekolah.' 
+      if (isFirebaseConfigured) {
+        await signOut(auth).catch(() => {});
+      }
+      safeStorageRemove(STORAGE_KEYS.CURRENT_SESSION_ID);
+      safeStorageRemove(STORAGE_KEYS.CURRENT_USER_ID);
+      return {
+        success: false,
+        message: 'Akun Anda telah dihapus atau sedang dinonaktifkan oleh Administrator. Silakan hubungi admin sekolah.'
       };
     }
 
     const now = new Date().toISOString();
     const newSession = createNewSession(found.id);
-
-    // KIOSK ROLE SPECIAL RULE: Lewati aturan batas 2 perangkat & batas 1 jam (sesi terminal Kiosk bersifat permanen)
-    if (found.role === 'kiosk') {
-      const kioskUser: SystemUser = {
-        ...found,
-        lastLogin: now,
-        updatedAt: now,
-        activeSessions: [newSession]
-      };
-      delete kioskUser.password;
-      delete kioskUser.passwordHash;
-
-      const currentUsers = this.getSystemUsers({ includeDeleted: true });
-      const updatedList = currentUsers.some(u => u.id === found!.id)
-        ? currentUsers.map(u => u.id === found!.id ? kioskUser : u)
-        : [...currentUsers, kioskUser];
-      safeStorageSet(STORAGE_KEYS.SYSTEM_USERS, JSON.stringify(updatedList));
-      safeStorageSet(STORAGE_KEYS.CURRENT_SESSION_ID, newSession.sessionId);
-      safeStorageSet(STORAGE_KEYS.CURRENT_USER_ID, found.id);
-
-      const canReachFirebase = isFirebaseConfigured && (typeof navigator === 'undefined' || navigator.onLine) && !this.getSimulateOffline();
-      if (canReachFirebase) {
-        try {
-          await updateDoc(doc(db, 'system_users', found.id), {
-            lastLogin: now,
-            updatedAt: now,
-            activeSessions: [newSession],
-            password: deleteField(),
-            passwordHash: deleteField()
-          });
-          this.isCloudConnected = true;
-        } catch (err: any) {
-          if (err?.code === 'not-found') {
-            await setDoc(doc(db, 'system_users', found.id), sanitizeForFirestore(kioskUser), { merge: true }).catch(() => {});
-            this.isCloudConnected = true;
-          } else {
-            handleFirestoreError(err, OperationType.UPDATE, `system_users/${found!.id}`);
-          }
-        }
-      }
-
-      this.broadcastSync('USERS_UPDATED');
-
-      return {
-        success: true,
-        user: kioskUser,
-        session: newSession,
-        message: 'Login PC Kiosk Gerbang berhasil (Sesi Kiosk Permanen).'
-      };
-    }
-
-    // ROLE STAF (admin, guru_piket, kesiswaan): Batas maksimal 2 perangkat & 1-jam sesi
-    const nowMs = Date.now();
-    const validExistingSessions = (found.activeSessions || []).filter(s => {
-      if (s.deviceId === newSession.deviceId) return false;
-      const loginTime = new Date(s.loginAt).getTime();
-      return (nowMs - loginTime) < SESSION_MAX_DURATION_MS;
-    });
-
-    validExistingSessions.sort((a, b) => new Date(a.loginAt).getTime() - new Date(b.loginAt).getTime());
-
-    let displacedSessionName: string | undefined;
-    let retainedSessions = validExistingSessions;
-
-    if (validExistingSessions.length >= MAX_ACTIVE_DEVICES_PER_ACCOUNT) {
-      const oldest = validExistingSessions[0];
-      displacedSessionName = oldest.deviceName;
-      retainedSessions = validExistingSessions.slice(validExistingSessions.length - (MAX_ACTIVE_DEVICES_PER_ACCOUNT - 1));
-    }
-
-    const updatedSessions = [...retainedSessions, newSession];
     const effectivePerms = Array.isArray(found.permissions) && found.permissions.length > 0
       ? found.permissions
       : (Array.isArray(found.allowedFeatures) && found.allowedFeatures.length > 0
           ? found.allowedFeatures
           : getDefaultPermissionsForRole(found.role));
 
+    let updatedSessions: UserSession[];
+    let displacedSessionName: string | undefined;
+    let successMessage: string;
+
+    // KIOSK ROLE SPECIAL RULE: Lewati aturan batas 2 perangkat & batas 1 jam (sesi terminal Kiosk bersifat permanen)
+    if (found.role === 'kiosk') {
+      updatedSessions = [newSession];
+      successMessage = isFirebaseConfigured
+        ? 'Login PC Kiosk Gerbang berhasil (Sesi Kiosk Permanen).'
+        : 'Login mode lokal PC Kiosk berhasil.';
+    } else {
+      // ROLE STAF (admin, guru_piket, kesiswaan): Batas maksimal 2 perangkat & 1-jam sesi
+      const nowMs = Date.now();
+      const validExistingSessions = (found.activeSessions || []).filter(s => {
+        if (s.deviceId === newSession.deviceId) return false;
+        const loginTime = new Date(s.loginAt).getTime();
+        return (nowMs - loginTime) < SESSION_MAX_DURATION_MS;
+      });
+
+      validExistingSessions.sort((a, b) => new Date(a.loginAt).getTime() - new Date(b.loginAt).getTime());
+
+      let retainedSessions = validExistingSessions;
+      if (validExistingSessions.length >= MAX_ACTIVE_DEVICES_PER_ACCOUNT) {
+        const oldest = validExistingSessions[0];
+        displacedSessionName = oldest.deviceName;
+        retainedSessions = validExistingSessions.slice(validExistingSessions.length - (MAX_ACTIVE_DEVICES_PER_ACCOUNT - 1));
+      }
+
+      updatedSessions = [...retainedSessions, newSession];
+      successMessage = isFirebaseConfigured ? 'Login Berhasil' : 'Login mode lokal berhasil.';
+    }
+
+    const sanitizedSessions = sanitizeForFirestore(updatedSessions);
     const updatedUser: SystemUser = {
       ...found,
       permissions: effectivePerms,
@@ -3370,8 +3385,37 @@ export class AttendanceStorage {
       updatedAt: now,
       activeSessions: updatedSessions
     };
-    delete updatedUser.password;
-    delete updatedUser.passwordHash;
+    if (isFirebaseConfigured) {
+      delete updatedUser.password;
+      delete updatedUser.passwordHash;
+    }
+
+    if (canReachFirebase) {
+      try {
+        await updateDoc(doc(db, 'system_users', found.id), {
+          lastLogin: now,
+          updatedAt: now,
+          activeSessions: sanitizedSessions,
+          password: deleteField(),
+          passwordHash: deleteField()
+        });
+        this.isCloudConnected = true;
+      } catch (err: any) {
+        const errCode = err?.code || '';
+        handleFirestoreError(err, OperationType.UPDATE, `system_users/${found.id}`);
+        if (errCode !== 'unavailable') {
+          await signOut(auth).catch(() => {});
+          safeStorageRemove(STORAGE_KEYS.CURRENT_SESSION_ID);
+          safeStorageRemove(STORAGE_KEYS.CURRENT_USER_ID);
+          return {
+            success: false,
+            message: errCode === 'permission-denied'
+              ? 'Login berhasil di Firebase Auth, tetapi gagal memperbarui sesi di database (izin ditolak). Pastikan dokumen system_users sesuai dengan UID akun dan Firestore Rules aktif.'
+              : 'Login berhasil di Firebase Auth, tetapi gagal menyimpan sesi ke database. Silakan coba kembali.'
+          };
+        }
+      }
+    }
 
     const currentUsers = this.getSystemUsers({ includeDeleted: true });
     const updatedList = currentUsers.some(u => u.id === found!.id)
@@ -3382,27 +3426,6 @@ export class AttendanceStorage {
     safeStorageSet(STORAGE_KEYS.CURRENT_SESSION_ID, newSession.sessionId);
     safeStorageSet(STORAGE_KEYS.CURRENT_USER_ID, found.id);
 
-    const canReachFirebase = isFirebaseConfigured && (typeof navigator === 'undefined' || navigator.onLine) && !this.getSimulateOffline();
-    if (canReachFirebase) {
-      try {
-        await updateDoc(doc(db, 'system_users', found.id), {
-          lastLogin: now,
-          updatedAt: now,
-          activeSessions: updatedSessions,
-          password: deleteField(),
-          passwordHash: deleteField()
-        });
-        this.isCloudConnected = true;
-      } catch (err: any) {
-        if (err?.code === 'not-found') {
-          await setDoc(doc(db, 'system_users', found.id), sanitizeForFirestore(updatedUser), { merge: true }).catch(() => {});
-          this.isCloudConnected = true;
-        } else {
-          handleFirestoreError(err, OperationType.UPDATE, `system_users/${found!.id}`);
-        }
-      }
-    }
-
     this.broadcastSync('USERS_UPDATED');
 
     return {
@@ -3410,7 +3433,7 @@ export class AttendanceStorage {
       user: updatedUser,
       session: newSession,
       displacedSessionName,
-      message: 'Login Berhasil'
+      message: successMessage
     };
   }
 
@@ -3535,9 +3558,9 @@ export class AttendanceStorage {
 
     // Clear local session markers FIRST before revoking the session in storage/Firestore
     // so same-tab USERS_UPDATED sync listeners never misclassify voluntary logout as a forced displacement.
+    safeStorageRemove(STORAGE_KEYS.CURRENT_SESSION_ID);
+    safeStorageRemove(STORAGE_KEYS.CURRENT_USER_ID);
     if (typeof window !== 'undefined') {
-      localStorage.removeItem(STORAGE_KEYS.CURRENT_SESSION_ID);
-      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER_ID);
       localStorage.removeItem('rfid_app_current_session_id_v1');
       localStorage.removeItem('rfid_app_current_user_id_v1');
     }
