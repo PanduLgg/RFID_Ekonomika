@@ -1,21 +1,27 @@
 import { useState, useEffect, useRef, useCallback, startTransition } from 'react';
 import { hasOpenOverlays } from '../../lib/overlayStack';
-import { 
-  GateLocation, 
-  SchoolSchedule, 
-  AttendanceAttemptResult, 
-  Student, 
-  Teacher, 
-  EarlyCheckoutTicket 
+import {
+  GateLocation,
+  SchoolSchedule,
+  AttendanceAttemptResult,
+  Student,
+  Teacher,
+  EarlyCheckoutTicket
 } from '../../types';
 import { attendanceService } from '../../services/attendanceService';
-import { 
-  findActiveTicketForStudent, 
-  consumeEarlyCheckoutTicket, 
-  getTodayEarlyCheckoutTicketsLocal 
+import {
+  findActiveTicketForStudent,
+  consumeEarlyCheckoutTicket,
+  getTodayEarlyCheckoutTicketsLocal
 } from '../../services/earlyCheckoutService';
 import { formatTeacherNameWithTitle } from '../../lib/storage';
-import { soundEngine } from '../../lib/audio';
+import {
+  soundEngine,
+  formatNameForSpeech,
+  getStudentSpeechLabel,
+  getTeacherSpeechSalutation,
+  getTimeGreetingWib
+} from '../../lib/audio';
 import { detectDeviceInfo } from '../../lib/deviceDetector';
 
 export interface PendingEarlyAuth {
@@ -149,8 +155,8 @@ export function useRfidScanner({
       activeOverlay.reason === 'EARLY_APPROVED'
         ? 4000
         : activeOverlay.reason === 'UNREGISTERED_CARD' ||
-            activeOverlay.reason === 'COOLDOWN_ACTIVE' ||
-            activeOverlay.reason === 'EARLY_AUTH_TIMEOUT'
+          activeOverlay.reason === 'COOLDOWN_ACTIVE' ||
+          activeOverlay.reason === 'EARLY_AUTH_TIMEOUT'
           ? 2500
           : 3000;
     const timer = setTimeout(() => {
@@ -250,7 +256,9 @@ export function useRfidScanner({
 
         scheduleDeferredSideEffects(() => {
           if (!isMuted) {
-            soundEngine.speakText(`Izin pulang cepat disetujui untuk ${targetStudent.name}. Disetujui oleh ${teacher.name}. Hati-hati di jalan.`);
+            const studentName = formatNameForSpeech(targetStudent.name, { gender: targetStudent.gender });
+            const teacherName = formatNameForSpeech(teacher.name, { isTeacher: true, gender: teacher.gender });
+            soundEngine.speakText(`Izin pulang cepat untuk ${studentName} disetujui oleh ${teacherName}. Hati-hati di jalan.`);
           }
           if (onRefreshLogsAndStats) {
             onRefreshLogsAndStats();
@@ -308,7 +316,7 @@ export function useRfidScanner({
       if (!isMuted) {
         soundEngine.playError();
         scheduleDeferredSideEffects(() => {
-          soundEngine.speakText('Presensi Ditolak. Kartu RFID belum terdaftar di sistem.');
+          soundEngine.speakText('Presensi ditolak. Kartu presensi belum terdaftar di sistem.');
         });
       }
       return;
@@ -336,7 +344,7 @@ export function useRfidScanner({
           if (diffSeconds < schedule.cooldownSeconds) {
             if (!isMuted) {
               soundEngine.playWarning();
-              soundEngine.speakText(`Mohon tunggu ${schedule.cooldownSeconds - diffSeconds} detik sebelum tap izin pulang.`);
+              soundEngine.speakText(`Mohon tunggu ${schedule.cooldownSeconds - diffSeconds} detik sebelum menempelkan kartu izin pulang.`);
             }
             setActiveOverlay({
               success: false,
@@ -393,7 +401,8 @@ export function useRfidScanner({
               // Tandai tiket telah digunakan, TTS, dan refresh KPI/Feed non-blocking
               consumeEarlyCheckoutTicket(activeTicket.id, gateTitle);
               if (!isMuted) {
-                soundEngine.speakText(`Izin pulang cepat disetujui untuk ${student.name}. Alasan: ${activeTicket.reason}. Hati-hati di jalan.`);
+                const studentName = formatNameForSpeech(student.name, { gender: student.gender });
+                soundEngine.speakText(`Izin pulang cepat untuk ${studentName} disetujui. Hati-hati di jalan.`);
               }
               if (onRefreshLogsAndStats) {
                 onRefreshLogsAndStats();
@@ -403,7 +412,8 @@ export function useRfidScanner({
           } else if (checkoutRes.reason === 'ALREADY_CHECKED_OUT') {
             if (!isMuted) {
               soundEngine.playWarning();
-              soundEngine.speakText(`Siswa ${student.name} sudah tercatat pulang sebelumnya.`);
+              const studentName = formatNameForSpeech(student.name, { gender: student.gender });
+              soundEngine.speakText(`${studentName} sudah tercatat pulang sebelumnya.`);
             }
             setActiveOverlay(checkoutRes);
             return;
@@ -470,24 +480,31 @@ export function useRfidScanner({
       // so the modal entrance transition never drops frames on standard school PCs.
       scheduleDeferredSideEffects(() => {
         if (!isMuted) {
+          const greeting = getTimeGreetingWib();
           if (result.userType === 'TEACHER' && result.teacher) {
-            const displayNameWithTitle = formatTeacherNameWithTitle(result.teacher);
+            const teacherName = formatNameForSpeech(result.teacher.name, {
+              isTeacher: true,
+              gender: result.teacher.gender
+            });
             if (result.type === 'PULANG' || result.record?.type === 'PULANG') {
-              soundEngine.speakText(`Terima kasih ${displayNameWithTitle}. Selamat beristirahat.`);
+              soundEngine.speakText(`Terima kasih, ${teacherName}. Presensi pulang Anda berhasil. Selamat beristirahat.`);
             } else {
-              soundEngine.speakText(`Selamat bertugas, ${displayNameWithTitle}. Presensi masuk berhasil.`);
+              soundEngine.speakText(`Selamat bertugas, ${teacherName}. Presensi masuk Anda berhasil.`);
             }
           } else if (result.status === 'TERLAMBAT') {
             if (result.student) {
-              soundEngine.speakText(`Perhatian! ${result.student.name}, Absen Terlambat`);
+              const studentName = formatNameForSpeech(result.student.name, { gender: result.student.gender });
+              soundEngine.speakText(`Perhatian. ${studentName}, Anda tercatat terlambat.`);
             }
           } else if (result.record?.type === 'PULANG') {
             if (result.student) {
-              soundEngine.speakText(`SELAMAT SIANG, ${result.student.name}! Hati-hati di jalan.`);
+              const studentName = formatNameForSpeech(result.student.name, { gender: result.student.gender });
+              soundEngine.speakText(`${greeting}, ${studentName}. Presensi pulang berhasil. Hati-hati di jalan.`);
             }
           } else {
             if (result.student) {
-              soundEngine.speakText(`Selamat PAGI, ${result.student.name}! Absen Diterima.`);
+              const studentName = formatNameForSpeech(result.student.name, { gender: result.student.gender });
+              soundEngine.speakText(`${greeting}, ${studentName}. Presensi masuk berhasil.`);
             }
           }
         }
@@ -500,25 +517,46 @@ export function useRfidScanner({
       if (!isMuted) {
         soundEngine.playError();
         scheduleDeferredSideEffects(() => {
+          const studentLabel = getStudentSpeechLabel(result.student?.gender);
+          const teacherSalutation = getTeacherSpeechSalutation(result.teacher?.gender);
+
           if (result.reason === 'BEFORE_ENTRY_OPEN') {
-            soundEngine.speakText(`Presensi masuk siswa belum dibuka. Dibuka mulai pukul ${schedule.entryStartTime || '06:00'} WIB.`);
+            soundEngine.speakText(`Presensi masuk belum dibuka. Dibuka mulai pukul ${schedule.entryStartTime || '06:00'}.`);
           } else if (result.reason === 'KIOSK_CLOSED') {
-            soundEngine.speakText('Presensi Ditolak. Mesin Kiosk sedang ditutup.');
+            soundEngine.speakText('Presensi ditolak. Mesin presensi sedang ditutup.');
           } else if (result.reason === 'COOLDOWN_ACTIVE') {
-            soundEngine.speakText(`Presensi Ditolak. Mohon tunggu beberapa detik sebelum tap ulang.`);
+            soundEngine.speakText('Presensi ditolak. Mohon tunggu beberapa detik sebelum menempelkan kartu kembali.');
           } else if (result.reason === 'NO_CHECKIN_FOUND') {
-            soundEngine.speakText('Perhatian. Data Absen Masuk Pagi Tidak Ditemukan. Silakan lapor Guru Piket.');
+            soundEngine.speakText('Perhatian. Data presensi masuk pagi tidak ditemukan. Silakan lapor Guru Piket.');
           } else if (result.reason === 'ALREADY_COMPLETED_TODAY') {
-            const displayNameWithTitle = result.teacher ? formatTeacherNameWithTitle(result.teacher) : (result.student?.name || '');
-            soundEngine.speakText(`Presensi Ditolak. Presensi ${displayNameWithTitle} hari ini sudah lengkap, sudah absen masuk dan absen pulang.`);
+            if (result.userType === 'TEACHER' || result.teacher) {
+              const teacherName = result.teacher
+                ? formatNameForSpeech(result.teacher.name, { isTeacher: true, gender: result.teacher.gender })
+                : (teacherSalutation || 'Anda');
+              soundEngine.speakText(`Presensi ditolak. Presensi ${teacherName} hari ini sudah lengkap.`);
+            } else {
+              const studentName = result.student
+                ? formatNameForSpeech(result.student.name, { gender: result.student.gender })
+                : studentLabel;
+              soundEngine.speakText(`Presensi ditolak. Presensi ${studentName} hari ini sudah lengkap.`);
+            }
           } else if (result.reason === 'ALREADY_CHECKED_IN') {
-            soundEngine.speakText(`Anda sudah absen masuk. Sesi pulang dibuka pukul ${schedule.exitStartTime || '14:00'} WIB.`);
+            if (result.userType === 'TEACHER' || result.teacher) {
+              const target = teacherSalutation || 'Anda';
+              soundEngine.speakText(`${target} sudah presensi masuk. Sesi pulang dibuka pukul ${schedule.exitStartTime || '14:00'}.`);
+            } else {
+              soundEngine.speakText(`${studentLabel} sudah presensi masuk. Sesi pulang dibuka pukul ${schedule.exitStartTime || '14:00'}.`);
+            }
           } else if (result.reason === 'ALREADY_CHECKED_OUT') {
-            soundEngine.speakText(`Presensi Ditolak. Sudah tercatat absen pulang hari ini.`);
+            if (result.userType === 'TEACHER' || result.teacher) {
+              soundEngine.speakText('Presensi ditolak. Anda sudah tercatat presensi pulang hari ini.');
+            } else {
+              soundEngine.speakText(`Presensi ditolak. ${studentLabel} sudah tercatat pulang hari ini.`);
+            }
           } else if (result.reason === 'UNREGISTERED_CARD') {
-            soundEngine.speakText(`Presensi Ditolak. Kartu RFID belum terdaftar di sistem.`);
+            soundEngine.speakText('Presensi ditolak. Kartu presensi belum terdaftar di sistem.');
           } else {
-            soundEngine.speakText(`Presensi Ditolak.`);
+            soundEngine.speakText('Presensi ditolak.');
           }
         });
       }
