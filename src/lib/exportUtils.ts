@@ -290,7 +290,10 @@ export interface TeacherPeriodSummary {
   teacherPosition: string;
   daysPresent: number;
   daysAbsent: number;
+  completedDays: number;
   totalEffectiveDays: number;
+  totalWorkingMinutes: number;
+  avgDailyMinutes: number;
   onTimeCount: number;
   lateCount: number;
   totalLateMinutes: number;
@@ -491,46 +494,73 @@ export function aggregateTeacherPeriodAttendance(
   const allEntryTimes: string[] = [];
   const allExitTimes: string[] = [];
 
+  const formatDurationLabel = (mins: number): string => {
+    if (!mins || mins <= 0) return '0 menit';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h === 0) return `${m} menit`;
+    if (m === 0) return `${h} jam`;
+    return `${h} jam ${m} menit`;
+  };
+
+  const parseTimeToMinutes = (t?: string): number | null => {
+    if (!t) return null;
+    const match = t.match(/(\d{1,2}):(\d{2})/);
+    if (!match) return null;
+    return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+  };
+
   const summaries: TeacherPeriodSummary[] = teachers.map(tch => {
     const records = teacherMap.get(tch.id) || teacherMap.get(tch.nip) || teacherMap.get(tch.name) || [];
     
     const attendedDates = new Set<string>();
-    let onTimeCount = 0;
-    let lateCount = 0;
-    let totalLateMinutes = 0;
+    let completedDays = 0;
+    let totalWorkingMinutes = 0;
     const entryTimes: string[] = [];
     const exitTimes: string[] = [];
 
     records.forEach(r => {
       attendedDates.add(r.dateFormatted);
-      if (r.entryStatus === 'TEPAT_WAKTU') {
-        onTimeCount++;
-      } else if (r.entryStatus === 'TERLAMBAT') {
-        lateCount++;
-        totalLateMinutes += (r.lateMinutes || 0);
-      }
-      if (r.entryTime && r.entryTime !== '-' && !r.entryTime.toLowerCase().includes('belum')) {
+      const hasEntry = Boolean(r.entryTime && r.entryTime !== '-' && !r.entryTime.toLowerCase().includes('belum'));
+      const hasExit = Boolean(r.exitTime && r.exitTime !== '-' && !r.exitTime.toLowerCase().includes('belum'));
+      if (hasEntry) {
         entryTimes.push(r.entryTime);
         allEntryTimes.push(r.entryTime);
       }
-      if (r.exitTime && r.exitTime !== '-' && !r.exitTime.toLowerCase().includes('belum')) {
+      if (hasExit) {
         exitTimes.push(r.exitTime);
         allExitTimes.push(r.exitTime);
+        completedDays++;
+      }
+      if (r.workDurationMinutes && r.workDurationMinutes > 0) {
+        totalWorkingMinutes += r.workDurationMinutes;
+      } else if (hasEntry && hasExit) {
+        const inM = parseTimeToMinutes(r.entryTime);
+        const outM = parseTimeToMinutes(r.exitTime);
+        if (inM !== null && outM !== null && outM > inM) {
+          totalWorkingMinutes += (outM - inM);
+        }
       }
     });
 
     const daysPresent = attendedDates.size;
     const daysAbsent = Math.max(0, totalEffectiveDays - daysPresent);
+    const avgDailyMinutes = completedDays > 0
+      ? Math.round(totalWorkingMinutes / completedDays)
+      : (daysPresent > 0 ? Math.round(totalWorkingMinutes / daysPresent) : 0);
     const averageEntryTime = calculateAverageTime(entryTimes);
     const averageExitTime = calculateAverageTime(exitTimes);
     const attendancePercentage = Math.min(100, Math.round((daysPresent / totalEffectiveDays) * 100));
 
-    let summaryStatus = 'Sangat Baik';
+    // Guru & karyawan menggunakan jam fleksibel — tidak ada status keterlambatan
+    let summaryStatus = 'Baik';
     if (daysPresent === 0) summaryStatus = 'Belum Hadir';
     else if (attendancePercentage < 75) summaryStatus = 'Perlu Perhatian';
-    else if (lateCount > 3) summaryStatus = 'Sering Terlambat';
-    else if (attendancePercentage >= 90) summaryStatus = 'Disiplin Tinggi';
+    else if (attendancePercentage >= 90) summaryStatus = 'Sangat Baik';
     else summaryStatus = 'Baik';
+
+    // Suppress unused helper warning while keeping consistent helper available
+    void formatDurationLabel;
 
     return {
       teacherId: tch.id,
@@ -539,10 +569,13 @@ export function aggregateTeacherPeriodAttendance(
       teacherPosition: tch.position,
       daysPresent,
       daysAbsent,
+      completedDays,
       totalEffectiveDays,
-      onTimeCount,
-      lateCount,
-      totalLateMinutes,
+      totalWorkingMinutes,
+      avgDailyMinutes,
+      onTimeCount: daysPresent,
+      lateCount: 0,
+      totalLateMinutes: 0,
       averageEntryTime,
       averageExitTime,
       attendancePercentage,
@@ -689,6 +722,15 @@ export const exportTeacherAttendanceToExcel = (
 
   const workbook = XLSX.utils.book_new();
 
+  const formatMinutesText = (mins: number): string => {
+    if (!mins || mins <= 0) return '-';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h === 0) return `${m} menit`;
+    if (m === 0) return `${h} jam`;
+    return `${h} jam ${m} menit`;
+  };
+
   if (filterMeta?.isPeriodMode) {
     const { summaries } = aggregateTeacherPeriodAttendance(
       items, 
@@ -703,9 +745,8 @@ export const exportTeacherAttendanceToExcel = (
       'Hadir (Hari)': s.daysPresent,
       'Tidak Hadir (Hari)': s.daysAbsent,
       'Total Hari Efektif': s.totalEffectiveDays,
-      'Hadir Tepat Waktu': s.onTimeCount,
-      'Hadir Terlambat': s.lateCount,
-      'Total Keterlambatan (Menit)': s.totalLateMinutes > 0 ? `${s.totalLateMinutes} menit` : '0',
+      'Total Jam Kerja': formatMinutesText(s.totalWorkingMinutes),
+      'Rata-rata Durasi/Hari': formatMinutesText(s.avgDailyMinutes),
       'Rata-rata Jam Masuk': s.averageEntryTime,
       'Rata-rata Jam Pulang': s.averageExitTime,
       'Persentase Kehadiran': `${s.attendancePercentage}%`,
@@ -721,9 +762,8 @@ export const exportTeacherAttendanceToExcel = (
       { wch: 14 }, // Hadir (Hari)
       { wch: 16 }, // Tidak Hadir (Hari)
       { wch: 18 }, // Total Hari Efektif
-      { wch: 16 }, // Hadir Tepat Waktu
-      { wch: 16 }, // Hadir Terlambat
-      { wch: 24 }, // Total Keterlambatan
+      { wch: 20 }, // Total Jam Kerja
+      { wch: 22 }, // Rata-rata Durasi/Hari
       { wch: 20 }, // Rata-rata Masuk
       { wch: 20 }, // Rata-rata Pulang
       { wch: 22 }, // % Kehadiran
@@ -738,11 +778,11 @@ export const exportTeacherAttendanceToExcel = (
     ).filter(rec => isTeacherAttendance(rec as any));
 
     const excelData = pairedList.map((rec, idx) => {
-      const durHours = rec.workDurationMinutes ? Math.floor(rec.workDurationMinutes / 60) : 0;
-      const durMins = rec.workDurationMinutes ? rec.workDurationMinutes % 60 : 0;
-      const durText = rec.workDurationMinutes 
-        ? `${durHours > 0 ? `${durHours} jam ` : ''}${durMins} menit`
-        : (rec.exitTime && rec.exitTime !== 'Belum Pulang' ? '-' : 'Masih Bertugas');
+      const hasExit = Boolean(rec.exitTime && rec.exitTime !== 'Belum Pulang' && rec.exitTime !== '-');
+      const durText = rec.workDurationMinutes && rec.workDurationMinutes > 0
+        ? formatMinutesText(rec.workDurationMinutes)
+        : (hasExit ? '-' : 'Sedang Bertugas');
+      const flexibleStatus = hasExit ? 'Hadir Lengkap' : 'Hadir (Sedang Bertugas)';
 
       return {
         'No': idx + 1,
@@ -751,12 +791,11 @@ export const exportTeacherAttendanceToExcel = (
         'Nama Guru / PTK': rec.teacherName || '-',
         'Jabatan / Mata Pelajaran': rec.teacherPosition || '-',
         'Tap Masuk (Waktu)': rec.entryTime,
-        'Status Masuk': rec.entryStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : rec.entryStatus === 'TERLAMBAT' ? `Terlambat (+${rec.lateMinutes || 0}m)` : rec.entryStatus === 'BELUM_HADIR' ? 'Belum Masuk' : rec.entryStatus,
         'Pintu Masuk': rec.entryGate,
         'Tap Pulang (Waktu)': rec.exitTime,
         'Pintu Pulang': rec.exitGate,
         'Durasi Kerja': durText,
-        'Status Presensi': rec.summaryStatus,
+        'Status Presensi': flexibleStatus,
         'Keterangan': rec.notes || '-',
         'RFID UID': rec.rfidUid,
         'Metode': rec.isManualOverride ? 'Manual' : 'RFID Tap Otomatis'
@@ -771,12 +810,11 @@ export const exportTeacherAttendanceToExcel = (
       { wch: 30 }, // Nama Guru
       { wch: 28 }, // Jabatan
       { wch: 20 }, // Tap Masuk (Waktu)
-      { wch: 18 }, // Status Masuk
       { wch: 15 }, // Pintu Masuk
       { wch: 20 }, // Tap Pulang (Waktu)
       { wch: 15 }, // Pintu Pulang
       { wch: 18 }, // Durasi Kerja
-      { wch: 22 }, // Status Presensi
+      { wch: 24 }, // Status Presensi
       { wch: 25 }, // Keterangan
       { wch: 18 }, // RFID UID
       { wch: 20 }  // Metode
@@ -921,6 +959,15 @@ export const exportTeacherAttendanceToCSV = (
 
   let csvContent = '\uFEFF';
 
+  const formatMinutesText = (mins: number): string => {
+    if (!mins || mins <= 0) return '-';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h === 0) return `${m} menit`;
+    if (m === 0) return `${h} jam`;
+    return `${h} jam ${m} menit`;
+  };
+
   if (filterMeta?.isPeriodMode) {
     const { summaries } = aggregateTeacherPeriodAttendance(items, filterMeta.customTeachers);
     const headers = [
@@ -931,9 +978,8 @@ export const exportTeacherAttendanceToCSV = (
       'Hadir (Hari)',
       'Tidak Hadir (Hari)',
       'Total Hari Efektif',
-      'Hadir Tepat Waktu',
-      'Hadir Terlambat',
-      'Total Keterlambatan (Menit)',
+      'Total Jam Kerja',
+      'Rata-rata Durasi/Hari',
       'Rata-rata Jam Masuk',
       'Rata-rata Jam Pulang',
       'Persentase Kehadiran (%)',
@@ -948,9 +994,8 @@ export const exportTeacherAttendanceToCSV = (
       s.daysPresent,
       s.daysAbsent,
       s.totalEffectiveDays,
-      s.onTimeCount,
-      s.lateCount,
-      s.totalLateMinutes,
+      `"${formatMinutesText(s.totalWorkingMinutes)}"`,
+      `"${formatMinutesText(s.avgDailyMinutes)}"`,
       `"${s.averageEntryTime}"`,
       `"${s.averageExitTime}"`,
       `"${s.attendancePercentage}%"`,
@@ -972,7 +1017,6 @@ export const exportTeacherAttendanceToCSV = (
       'Nama Guru',
       'Jabatan',
       'Tap Masuk',
-      'Status Masuk',
       'Pintu Masuk',
       'Tap Pulang',
       'Pintu Pulang',
@@ -983,11 +1027,11 @@ export const exportTeacherAttendanceToCSV = (
     ];
 
     const rows = pairedList.map((rec, idx) => {
-      const durHours = rec.workDurationMinutes ? Math.floor(rec.workDurationMinutes / 60) : 0;
-      const durMins = rec.workDurationMinutes ? rec.workDurationMinutes % 60 : 0;
-      const durText = rec.workDurationMinutes 
-        ? `${durHours > 0 ? `${durHours} jam ` : ''}${durMins} menit`
-        : (rec.exitTime && rec.exitTime !== 'Belum Pulang' ? '-' : 'Masih Bertugas');
+      const hasExit = Boolean(rec.exitTime && rec.exitTime !== 'Belum Pulang' && rec.exitTime !== '-');
+      const durText = rec.workDurationMinutes && rec.workDurationMinutes > 0
+        ? formatMinutesText(rec.workDurationMinutes)
+        : (hasExit ? '-' : 'Sedang Bertugas');
+      const flexibleStatus = hasExit ? 'Hadir Lengkap' : 'Hadir (Sedang Bertugas)';
 
       return [
         idx + 1,
@@ -996,12 +1040,11 @@ export const exportTeacherAttendanceToCSV = (
         `"${rec.teacherName || '-'}"`,
         `"${rec.teacherPosition || '-'}"`,
         `"${rec.entryTime}"`,
-        `"${rec.entryStatus === 'TEPAT_WAKTU' ? 'Tepat Waktu' : rec.entryStatus === 'TERLAMBAT' ? `Terlambat (+${rec.lateMinutes || 0}m)` : rec.entryStatus}"`,
         `"${rec.entryGate}"`,
         `"${rec.exitTime}"`,
         `"${rec.exitGate}"`,
         `"${durText}"`,
-        `"${rec.summaryStatus}"`,
+        `"${flexibleStatus}"`,
         `"${rec.notes || '-'}"`,
         `"${rec.rfidUid}"`
       ];
@@ -1380,12 +1423,20 @@ export const printTeacherAttendanceReport = (
 
   let reportHtml = '';
 
+  const formatMinutesText = (mins: number): string => {
+    if (!mins || mins <= 0) return '-';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h === 0) return `${m} mnt`;
+    if (m === 0) return `${h} jam`;
+    return `${h} jam ${m} mnt`;
+  };
+
   if (filterMeta?.isPeriodMode) {
     const { 
       summaries, 
       totalEffectiveDays, 
       collectiveAvgEntry, 
-      collectiveAvgExit, 
       collectiveAvgPercentage 
     } = aggregateTeacherPeriodAttendance(items, filterMeta.customTeachers);
 
@@ -1397,8 +1448,8 @@ export const printTeacherAttendanceReport = (
         <td style="padding: 5px 6px; border: 1px solid #cbd5e1;">${s.teacherPosition || '-'}</td>
         <td style="padding: 5px 6px; text-align: center; font-weight: bold; color: #15803d; border: 1px solid #cbd5e1;">${s.daysPresent} Hari</td>
         <td style="padding: 5px 6px; text-align: center; font-weight: bold; ${s.daysAbsent > 0 ? 'color: #dc2626; background-color: #fef2f2;' : 'color: #64748b;'} border: 1px solid #cbd5e1;">${s.daysAbsent} Hari</td>
-        <td style="padding: 5px 6px; text-align: center; font-family: monospace; font-weight: bold; color: #15803d; border: 1px solid #cbd5e1;">${s.onTimeCount}</td>
-        <td style="padding: 5px 6px; text-align: center; font-family: monospace; font-weight: bold; ${s.lateCount > 0 ? 'color: #b45309; background-color: #fffbeb;' : 'color: #64748b;'} border: 1px solid #cbd5e1;">${s.lateCount}</td>
+        <td style="padding: 5px 6px; text-align: center; font-family: monospace; font-weight: bold; color: #1d4ed8; border: 1px solid #cbd5e1;">${formatMinutesText(s.totalWorkingMinutes)}</td>
+        <td style="padding: 5px 6px; text-align: center; font-family: monospace; color: #475569; border: 1px solid #cbd5e1;">${formatMinutesText(s.avgDailyMinutes)}</td>
         <td style="padding: 5px 6px; text-align: center; font-family: monospace; font-weight: bold; color: #15803d; border: 1px solid #cbd5e1;">${s.averageEntryTime}</td>
         <td style="padding: 5px 6px; text-align: center; font-family: monospace; font-weight: bold; color: #1d4ed8; border: 1px solid #cbd5e1;">${s.averageExitTime}</td>
         <td style="padding: 5px 6px; text-align: center; font-weight: bold; font-family: monospace; ${s.attendancePercentage < 75 ? 'color: #dc2626;' : 'color: #15803d;'} border: 1px solid #cbd5e1;">${s.attendancePercentage}%</td>
@@ -1429,13 +1480,13 @@ export const printTeacherAttendanceReport = (
         </div>
         <div class="summary-box">
           <div class="val" style="color: #1d4ed8;">${collectiveAvgEntry}</div>
-          <div class="lbl">Rerata Masuk Pagi</div>
+          <div class="lbl">Rerata Masuk</div>
         </div>
       </div>
 
       <div class="meta">
         <span><strong>Tanggal Cetak:</strong> ${printDateStr}</span>
-        <span><strong>Target:</strong> Seluruh Guru & PTK Terdaftar</span>
+        <span><strong>Target:</strong> Seluruh Guru & PTK Terdaftar (Jadwal Fleksibel)</span>
       </div>
 
       <table>
@@ -1447,8 +1498,8 @@ export const printTeacherAttendanceReport = (
             <th>Jabatan / Mapel</th>
             <th style="text-align: center;">Hadir</th>
             <th style="text-align: center;">Tidak Hadir</th>
-            <th style="text-align: center;">Tepat</th>
-            <th style="text-align: center;">Terlambat</th>
+            <th style="text-align: center;">Total Jam Kerja</th>
+            <th style="text-align: center;">Rerata/Hari</th>
             <th style="text-align: center;">Rerata Masuk</th>
             <th style="text-align: center;">Rerata Pulang</th>
             <th style="text-align: center;">% Hadir</th>
@@ -1467,7 +1518,14 @@ export const printTeacherAttendanceReport = (
       : pairAttendanceRecords(items as AttendanceRecord[], 'TEACHER')
     ).filter(rec => isTeacherAttendance(rec as any));
 
-    const tableRows = pairedList.map((rec, idx) => `
+    const tableRows = pairedList.map((rec, idx) => {
+      const hasExit = Boolean(rec.exitTime && rec.exitTime !== 'Belum Pulang' && rec.exitTime !== '-');
+      const durText = rec.workDurationMinutes && rec.workDurationMinutes > 0
+        ? formatMinutesText(rec.workDurationMinutes)
+        : (hasExit ? '-' : 'Sedang Bertugas');
+      const flexibleStatus = hasExit ? 'Hadir Lengkap' : 'Sedang Bertugas';
+
+      return `
       <tr style="font-size: 11px;">
         <td style="padding: 5px 6px; text-align: center; border: 1px solid #cbd5e1;">${idx + 1}</td>
         <td style="padding: 5px 6px; font-family: monospace; font-size: 11px; border: 1px solid #cbd5e1;">${formatToDDMMYYYY(rec.dateFormatted)}</td>
@@ -1476,22 +1534,19 @@ export const printTeacherAttendanceReport = (
         <td style="padding: 5px 6px; border: 1px solid #cbd5e1;">${rec.teacherPosition || '-'}</td>
         <td style="padding: 5px 6px; font-family: monospace; font-weight: bold; color: #15803d; border: 1px solid #cbd5e1;">
           ${rec.entryTime}
-          ${rec.entryStatus === 'TERLAMBAT' ? `<span style="color: #b45309; font-size: 9.5px; display: block;">(+${rec.lateMinutes || 0}m)</span>` : ''}
         </td>
         <td style="padding: 5px 6px; font-size: 10.5px; color: #475569; border: 1px solid #cbd5e1;">${rec.entryGate}</td>
-        <td style="padding: 5px 6px; font-family: monospace; font-weight: bold; color: ${rec.exitTime === 'Belum Pulang' ? '#94a3b8' : '#1d4ed8'}; border: 1px solid #cbd5e1;">
+        <td style="padding: 5px 6px; font-family: monospace; font-weight: bold; color: ${!hasExit ? '#94a3b8' : '#1d4ed8'}; border: 1px solid #cbd5e1;">
           ${rec.exitTime}
-          ${rec.isEarlyCheckout ? '<span style="color: #b45309; font-size: 9px; display: block;">Pulang Awal</span>' : ''}
         </td>
         <td style="padding: 5px 6px; font-size: 10.5px; color: #475569; border: 1px solid #cbd5e1;">${rec.exitGate}</td>
-        <td style="padding: 5px 6px; font-weight: 600; font-size: 11px; color: ${rec.entryStatus === 'TEPAT_WAKTU' ? '#15803d' : rec.entryStatus === 'TERLAMBAT' ? '#b45309' : '#1e293b'}; border: 1px solid #cbd5e1;">
-          ${rec.summaryStatus}
-        </td>
-        <td style="padding: 5px 6px; font-size: 10px; color: #475569; border: 1px solid #cbd5e1;">
-          ${formatAttendanceKeterangan(rec)}
+        <td style="padding: 5px 6px; font-family: monospace; font-weight: 600; color: #1e293b; border: 1px solid #cbd5e1;">${durText}</td>
+        <td style="padding: 5px 6px; font-weight: 600; font-size: 11px; color: ${hasExit ? '#15803d' : '#1d4ed8'}; border: 1px solid #cbd5e1;">
+          ${flexibleStatus}
         </td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
 
     reportHtml = `
       ${buildOfficialLetterheadHtml()}
@@ -1518,11 +1573,12 @@ export const printTeacherAttendanceReport = (
             <th>Pintu Masuk</th>
             <th>Tap Pulang</th>
             <th>Pintu Pulang</th>
+            <th>Durasi Kerja</th>
             <th>Status Presensi</th>
           </tr>
         </thead>
         <tbody>
-          ${tableRows.length > 0 ? tableRows : '<tr><td colspan="10" style="text-align:center; padding: 20px;">Tidak ada data presensi guru untuk kriteria / periode ini.</td></tr>'}
+          ${tableRows.length > 0 ? tableRows : '<tr><td colspan="11" style="text-align:center; padding: 20px;">Tidak ada data presensi guru untuk kriteria / periode ini.</td></tr>'}
         </tbody>
       </table>
     `;

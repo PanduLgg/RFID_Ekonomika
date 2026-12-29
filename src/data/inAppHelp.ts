@@ -120,12 +120,13 @@ export const TAB_HELP_GUIDES: Record<string, TabHelpGuide> = {
   },
   teacher_reports: {
     id: 'teacher_reports',
-    title: 'Rekap Guru',
+    title: 'Kehadiran & Rekap Guru',
     category: 'Laporan & Matriks',
-    summary: 'Laporan kehadiran, jam masuk/pulang, dan akumulasi durasi kerja Guru & PTK per periode.',
+    summary: 'Pemantauan kehadiran harian fleksibel, akumulasi durasi jam kerja, serta ekspor laporan resmi (Excel, CSV, PDF) Guru & PTK tanpa status keterlambatan.',
     steps: [
-      'Pilih rentang tanggal laporan Guru & PTK.',
-      'Gunakan tombol Ekspor Excel atau Cetak PDF untuk kebutuhan laporan kepegawaian.'
+      'Gunakan tab Kehadiran Harian untuk melihat siapa yang sudah masuk, sedang bertugas, hadir lengkap, atau belum presensi.',
+      'Beralih ke tab Rekap & Jam Kerja untuk melihat akumulasi jam kerja mingguan/bulanan dan peringkat dedikasi jam kerja.',
+      'Klik Ekspor & Cetak untuk mengunduh Excel, CSV, atau mencetak PDF ber-kop surat resmi.'
     ]
   },
   teacher_monthly_matrix: {

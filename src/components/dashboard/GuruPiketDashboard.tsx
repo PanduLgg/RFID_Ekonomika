@@ -19,7 +19,6 @@ const StudentAttendanceRecap = React.lazy(() => import('../reports/StudentAttend
 const StudentMonthlyMatrixReport = React.lazy(() => import('../reports/StudentMonthlyMatrixReport').then(m => ({ default: m.StudentMonthlyMatrixReport })));
 const TeacherMonthlyMatrixReport = React.lazy(() => import('../reports/TeacherMonthlyMatrixReport').then(m => ({ default: m.TeacherMonthlyMatrixReport })));
 const StudentLeaderboard = React.lazy(() => import('../reports/StudentLeaderboard').then(m => ({ default: m.StudentLeaderboard })));
-const TeacherLeaderboard = React.lazy(() => import('../reports/TeacherLeaderboard').then(m => ({ default: m.TeacherLeaderboard })));
 const StudentLateRecapReport = React.lazy(() => import('../reports/StudentLateRecapReport').then(m => ({ default: m.StudentLateRecapReport })));
 const TeacherReports = React.lazy(() => import('../reports/TeacherReports').then(m => ({ default: m.TeacherReports })));
 const EarlyCheckoutPage = React.lazy(() => import('../reports/EarlyCheckoutPage').then(m => ({ default: m.EarlyCheckoutPage })));
@@ -60,8 +59,7 @@ export type GuruPiketTab =
   | 'early_checkout'
   | 'teacher_reports' 
   | 'teacher_monthly_matrix' 
-  | 'leaderboard' 
-  | 'teacher_leaderboard';
+  | 'leaderboard';
 
 export const normalizeGuruTab = (tabId: string): GuruPiketTab => {
   if (tabId === 'monitoring' || tabId === 'overview') return 'overview';
@@ -69,10 +67,9 @@ export const normalizeGuruTab = (tabId: string): GuruPiketTab => {
   if (tabId === 'monthly_matrix') return 'monthly_matrix';
   if (tabId === 'late_reports') return 'late_reports';
   if (tabId === 'early_checkout' || tabId === 'izin-pulang-awal') return 'early_checkout';
-  if (tabId === 'teacher_reports') return 'teacher_reports';
+  if (tabId === 'teacher_reports' || tabId === 'teacher_leaderboard' || tabId === 'riwayat_guru') return 'teacher_reports';
   if (tabId === 'teacher_monthly_matrix') return 'teacher_monthly_matrix';
   if (tabId === 'leaderboard' || tabId === 'leaderboard_early' || tabId === 'leaderboard_late') return 'leaderboard';
-  if (tabId === 'teacher_leaderboard' || tabId === 'riwayat_guru') return 'teacher_leaderboard';
   return 'overview';
 };
 
@@ -501,20 +498,6 @@ export const GuruPiketDashboard: React.FC<GuruPiketDashboardProps> = ({
               ) : (
                 <StudentLeaderboard schedule={currentSchedule} defaultMode="late" showModeSwitcher={false} />
               )}
-            </div>
-          )}
-
-          {/* TAB 8: RIWAYAT KEHADIRAN & JAM KERJA GURU */}
-          {activeMainTab === 'teacher_leaderboard' && (
-            <div className="w-full animate-view-fade">
-              <TeacherLeaderboard
-                teachers={teachers}
-                onNavigateTab={(tab) => {
-                  const gt = normalizeGuruTab(tab);
-                  setActiveMainTab(gt);
-                  navigate(getPathFromTab(tab));
-                }}
-              />
             </div>
           )}
           </Suspense>

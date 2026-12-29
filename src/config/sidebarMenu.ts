@@ -12,7 +12,6 @@ import {
   Clock, 
   Database, 
   Trophy, 
-  Award, 
   KeyRound, 
   Megaphone, 
   Radio,
@@ -77,17 +76,6 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
     requiredPermission: 'view_leaderboard',
     allowedRoles: ['admin', 'guru_piket', 'kesiswaan']
   },
-  {
-    id: 'teacher_leaderboard',
-    label: 'Kehadiran & Jam Kerja Guru',
-    subtitle: 'Riwayat Hadir & Akumulasi Jam PTK',
-    path: '/riwayat-guru',
-    icon: Award,
-    section: 'Operasional',
-    badge: 'Guru',
-    requiredPermission: 'view_teacher_leaderboard',
-    allowedRoles: ['admin', 'guru_piket']
-  },
 
   // 2. Laporan & Matriks
   {
@@ -124,12 +112,12 @@ export const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
   },
   {
     id: 'teacher_reports',
-    label: 'Rekap Guru',
-    subtitle: 'Laporan Absensi Guru & PTK',
+    label: 'Kehadiran & Rekap Guru',
+    subtitle: 'Harian Fleksibel, Jam Kerja & Ekspor',
     path: '/laporan/guru',
     icon: UserCheck,
     section: 'Laporan & Matriks',
-    badge: 'Excel',
+    badge: 'PTK',
     requiredPermission: 'view_teacher_reports',
     allowedRoles: ['admin', 'guru_piket']
   },
@@ -266,12 +254,11 @@ export function getTabFromPath(pathname: string, defaultTab: string = 'overview'
   if (clean === '/laporan') return 'reports';
   if (clean === '/matriks-bulanan') return 'monthly_matrix';
   if (clean === '/laporan/keterlambatan' || clean === '/peringkat-siswa/terlambat') return 'late_reports';
-  if (clean === '/laporan/guru') return 'teacher_reports';
+  if (clean === '/laporan/guru' || clean === '/riwayat-guru') return 'teacher_reports';
   if (clean === '/matriks-guru') return 'teacher_monthly_matrix';
   if (clean === '/izin-pulang-awal') return 'early_checkout';
   if (clean === '/backup') return 'backup';
   if (clean === '/peringkat-siswa' || clean === '/peringkat-siswa/terpagi') return 'leaderboard';
-  if (clean === '/riwayat-guru') return 'teacher_leaderboard';
   if (clean === '/pengguna') return 'users';
   if (clean === '/pengaturan') return 'schedule';
   if (clean === '/pengumuman') return 'announcements';
@@ -294,7 +281,7 @@ export function getPathFromTab(tabId: string): string {
   if (tabId === 'monitoring') return '/dashboard';
   if (tabId === 'leaderboard_early') return '/peringkat-siswa';
   if (tabId === 'leaderboard_late') return '/laporan/keterlambatan';
-  if (tabId === 'riwayat_guru') return '/riwayat-guru';
+  if (tabId === 'riwayat_guru' || tabId === 'teacher_leaderboard') return '/laporan/guru';
   if (tabId === 'early_checkout') return '/izin-pulang-awal';
 
   return '/dashboard';

@@ -68,7 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (activeTab === 'monitoring' && item.id === 'overview') return true;
     if (activeTab === 'leaderboard_early' && item.id === 'leaderboard') return true;
     if (activeTab === 'leaderboard_late' && item.id === 'late_reports') return true;
-    if (activeTab === 'riwayat_guru' && item.id === 'teacher_leaderboard') return true;
+    if ((activeTab === 'riwayat_guru' || activeTab === 'teacher_leaderboard') && item.id === 'teacher_reports') return true;
     return false;
   };
 

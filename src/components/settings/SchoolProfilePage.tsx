@@ -572,9 +572,9 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
 
           {/* Signatory Text Fields */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-900 dark:text-white">Kepala Sekolah (Penandatangan Utama)</span>
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 space-y-3 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug">Kepala Sekolah (Penandatangan Utama)</span>
                 {teachers.length > 0 && (
                   <select
                     defaultValue=""
@@ -589,7 +589,7 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
                       }
                       e.target.value = '';
                     }}
-                    className="ui-input h-8 text-[11px] font-semibold cursor-pointer max-w-[180px]"
+                    className="ui-input h-9 sm:h-8 text-xs sm:text-[11px] font-semibold cursor-pointer w-full sm:w-48 min-w-0 shrink-0"
                   >
                     <option value="">Ambil dari Data Guru...</option>
                     {teachers.map((t) => (
@@ -622,9 +622,9 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
               </div>
             </div>
 
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-900 dark:text-white">Waka Bid. Kesiswaan / Koordinator Piket (Opsional)</span>
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 space-y-3 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900 dark:text-white leading-snug">Waka Bid. Kesiswaan / Koordinator Piket (Opsional)</span>
                 {teachers.length > 0 && (
                   <select
                     defaultValue=""
@@ -639,7 +639,7 @@ export const SchoolProfilePage: React.FC<SchoolProfilePageProps> = ({
                       }
                       e.target.value = '';
                     }}
-                    className="ui-input h-8 text-[11px] font-semibold cursor-pointer max-w-[180px]"
+                    className="ui-input h-9 sm:h-8 text-xs sm:text-[11px] font-semibold cursor-pointer w-full sm:w-48 min-w-0 shrink-0"
                   >
                     <option value="">Ambil dari Data Guru...</option>
                     {teachers.map((t) => (

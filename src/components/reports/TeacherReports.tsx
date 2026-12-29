@@ -18,16 +18,19 @@ import {
   CalendarDays,
   CalendarRange,
   Search,
-  Filter,
   Users,
   CheckCircle2,
   Clock,
-  LogOut,
-  ChevronDown
+  ChevronDown,
+  TrendingUp,
+  Trophy,
+  BarChart3,
+  UserCheck
 } from 'lucide-react';
 import { TablePagination } from '../ui/TablePagination';
 import { SortableTh, toggleSortState } from '../ui/SortableTh';
 import { PageHeader } from '../ui/PageHeader';
+import { UserAvatar } from '../ui/UserAvatar';
 
 interface TeacherReportsProps {
   schedule: SchoolSchedule;
@@ -39,6 +42,47 @@ const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
 ];
+
+const formatMinutesToHours = (minutes: number): string => {
+  if (!minutes || minutes <= 0) return '0 menit';
+  const hours = Math.floor(minutes / 60);
+  const remainingMins = minutes % 60;
+  if (hours === 0) return `${remainingMins} menit`;
+  if (remainingMins === 0) return `${hours} jam`;
+  return `${hours} jam ${remainingMins} menit`;
+};
+
+const formatMinutesToShortHours = (minutes: number): string => {
+  if (!minutes || minutes <= 0) return '-';
+  const hours = Math.floor(minutes / 60);
+  const remainingMins = minutes % 60;
+  if (hours === 0) return `${remainingMins}m`;
+  if (remainingMins === 0) return `${hours}j`;
+  return `${hours}j ${remainingMins}m`;
+};
+
+const parseTimeToMinutes = (t?: string): number | null => {
+  if (!t) return null;
+  const match = t.match(/(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+};
+
+interface UnifiedDailyTeacherRow {
+  id: string;
+  dateFormatted: string;
+  teacherId: string;
+  teacherName: string;
+  nip: string;
+  teacherPosition: string;
+  rfidUid: string;
+  entryTime: string;
+  entryGate: string;
+  exitTime: string;
+  exitGate: string;
+  durationMinutes: number;
+  status: 'HADIR_LENGKAP' | 'HADIR_MASUK' | 'BELUM_HADIR';
+}
 
 export const TeacherReports: React.FC<TeacherReportsProps> = ({
   schedule,
@@ -55,45 +99,48 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
     return () => unsub();
   }, []);
 
-  // Format Tampilan: 'daily_logs' (Log Per Baris) atau 'periodic_summary' (Rekapitulasi Periode Setara Siswa)
+  // Format Tampilan: 'daily_logs' (Kehadiran & Log Harian) atau 'periodic_summary' (Rekap Periode & Jam Kerja)
   const [reportViewFormat, setReportViewFormat] = useState<'daily_logs' | 'periodic_summary'>('daily_logs');
   const [isExportOpen, setIsExportOpen] = useState(false);
 
   // Period Selector Mode (tanpa rentang kustom untuk menjaga kuota Firestore reads)
   const [reportPeriodMode, setReportPeriodMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
 
+  const todayStr = formatLocalYYYYMMDD();
+  const yesterdayStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return formatLocalYYYYMMDD(d);
+  }, []);
+
   // Daily Mode: Single Day
-  const [reportDailyDate, setReportDailyDate] = useState<string>(
-    formatLocalYYYYMMDD()
-  );
+  const [reportDailyDate, setReportDailyDate] = useState<string>(todayStr);
 
   // Weekly Mode: Reference Date for Week
-  const [reportWeeklyRefDate, setReportWeeklyRefDate] = useState<string>(
-    formatLocalYYYYMMDD()
-  );
+  const [reportWeeklyRefDate, setReportWeeklyRefDate] = useState<string>(todayStr);
 
   // Monthly Mode: Month & Year
   const [reportMonth, setReportMonth] = useState<number>(new Date().getMonth() + 1);
   const [reportYear, setReportYear] = useState<number>(new Date().getFullYear());
 
-  // Filters
+  // Filters (tanpa status terlambat — guru & karyawan jadwal fleksibel)
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const [gateFilter] = useState<string>('ALL');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'HADIR_LENGKAP' | 'HADIR_MASUK' | 'BELUM_HADIR'>('ALL');
+
   // Interactive Table Sort States
-  type TeacherDailySortKey = 'date' | 'name' | 'nip' | 'entryTime' | 'exitTime' | 'status';
+  type TeacherDailySortKey = 'date' | 'name' | 'nip' | 'entryTime' | 'exitTime' | 'duration' | 'status';
   const [logSort, setLogSort] = useState<{ key: TeacherDailySortKey; dir: 'asc' | 'desc' }>({ key: 'entryTime', dir: 'desc' });
 
   const handleLogSort = (key: string) => {
-    setLogSort(prev => toggleSortState(prev.key, prev.dir, key as TeacherDailySortKey, ['date', 'entryTime', 'exitTime']));
+    setLogSort(prev => toggleSortState(prev.key, prev.dir, key as TeacherDailySortKey, ['date', 'entryTime', 'exitTime', 'duration']));
     setCurrentPage(1);
   };
 
-  type TeacherSummarySortKey = 'nip' | 'name' | 'position' | 'present' | 'absent' | 'onTime' | 'late' | 'rate';
-  const [summarySort, setSummarySort] = useState<{ key: TeacherSummarySortKey; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' });
+  type TeacherSummarySortKey = 'nip' | 'name' | 'position' | 'present' | 'absent' | 'hours' | 'avgHours' | 'rate';
+  const [summarySort, setSummarySort] = useState<{ key: TeacherSummarySortKey; dir: 'asc' | 'desc' }>({ key: 'hours', dir: 'desc' });
 
   const handleSummarySort = (key: string) => {
-    setSummarySort(prev => toggleSortState(prev.key, prev.dir, key as TeacherSummarySortKey, ['present', 'absent', 'onTime', 'late', 'rate']));
+    setSummarySort(prev => toggleSortState(prev.key, prev.dir, key as TeacherSummarySortKey, ['present', 'absent', 'hours', 'avgHours', 'rate']));
     setCurrentPage(1);
   };
 
@@ -104,7 +151,14 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
   // Auto-reset page when period or filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [reportPeriodMode, reportDailyDate, reportWeeklyRefDate, reportMonth, reportYear, searchTerm, gateFilter, statusFilter, logSort, summarySort, reportViewFormat]);
+  }, [reportPeriodMode, reportDailyDate, reportWeeklyRefDate, reportMonth, reportYear, searchTerm, statusFilter, logSort, summarySort, reportViewFormat]);
+
+  // Reset BELUM_HADIR filter if switching away from daily mode
+  useEffect(() => {
+    if (reportPeriodMode !== 'daily' && statusFilter === 'BELUM_HADIR') {
+      setStatusFilter('ALL');
+    }
+  }, [reportPeriodMode, statusFilter]);
 
   // Calculate effective date bounds and labels
   const { effectiveStartDate, effectiveEndDate, periodTitleLabel, periodFilePrefix } = useMemo(() => {
@@ -137,7 +191,6 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
       };
     }
 
-    // Monthly (default fallback)
     const startStr = `${reportYear}-${String(reportMonth).padStart(2, '0')}-01`;
     const lastDay = new Date(reportYear, reportMonth, 0).getDate();
     const endStr = `${reportYear}-${String(reportMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
@@ -159,92 +212,158 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
     }
   }, [effectiveStartDate, effectiveEndDate]);
 
-  // Filter raw records for teachers in date range
-  const filteredTeacherRecords = useMemo(() => {
+  // Filter raw records for teachers in date range (without search filter so exports/totals stay consistent)
+  const dateRangeTeacherRecords = useMemo(() => {
     return attendanceRecords.filter(r => {
       if (!isTeacherAttendance(r, teachers)) return false;
-
       const recDate = r.dateFormatted || (r.timestamp ? r.timestamp.split('T')[0] : '');
       if (effectiveStartDate && recDate < effectiveStartDate) return false;
       if (effectiveEndDate && recDate > effectiveEndDate) return false;
+      return true;
+    });
+  }, [attendanceRecords, teachers, effectiveStartDate, effectiveEndDate]);
 
-      if (gateFilter !== 'ALL' && r.gateLocation !== gateFilter) return false;
+  // Paired records for export & daily log base
+  const pairedTeacherRecords = useMemo(() => {
+    return pairAttendanceRecords(dateRangeTeacherRecords, 'TEACHER', undefined, teachers);
+  }, [dateRangeTeacherRecords, teachers]);
 
-      if (searchTerm.trim()) {
-        const q = searchTerm.trim().toLowerCase();
-        const matchesName = r.teacherName?.toLowerCase().includes(q);
-        const matchesNip = r.nip?.toLowerCase().includes(q);
-        const matchesPos = r.teacherPosition?.toLowerCase().includes(q);
-        const matchesRfid = r.rfidUid?.toLowerCase().includes(q);
-        if (!matchesName && !matchesNip && !matchesPos && !matchesRfid) return false;
+  // Unified Daily/Log Rows (includes "Belum Hadir" teachers when in Harian mode)
+  const unifiedDailyRows = useMemo<UnifiedDailyTeacherRow[]>(() => {
+    const mappedPaired: UnifiedDailyTeacherRow[] = pairedTeacherRecords.map((item) => {
+      const hasEntry = Boolean(item.entryTime && item.entryTime !== '-' && !item.entryTime.toLowerCase().includes('belum'));
+      const hasExit = Boolean(item.exitTime && item.exitTime !== 'Belum Pulang' && item.exitTime !== '-');
+      let durationMinutes = item.workDurationMinutes || 0;
+      if (!durationMinutes && hasEntry && hasExit) {
+        const inM = parseTimeToMinutes(item.entryTime);
+        const outM = parseTimeToMinutes(item.exitTime);
+        if (inM !== null && outM !== null && outM > inM) {
+          durationMinutes = outM - inM;
+        }
       }
 
+      const status: UnifiedDailyTeacherRow['status'] = hasExit
+        ? 'HADIR_LENGKAP'
+        : hasEntry
+          ? 'HADIR_MASUK'
+          : 'BELUM_HADIR';
+
+      return {
+        id: item.id,
+        dateFormatted: item.dateFormatted,
+        teacherId: item.teacherId || item.id,
+        teacherName: item.teacherName || 'Guru / PTK',
+        nip: item.nip || '-',
+        teacherPosition: item.teacherPosition || 'PTK',
+        rfidUid: item.rfidUid || '-',
+        entryTime: hasEntry ? item.entryTime : '-',
+        entryGate: hasEntry ? (item.entryGate || 'Pintu Utama') : '-',
+        exitTime: hasExit ? item.exitTime : '-',
+        exitGate: hasExit ? (item.exitGate || 'Pintu Utama') : '-',
+        durationMinutes,
+        status
+      };
+    });
+
+    // In daily mode, include teachers who haven't tapped in yet so staff can monitor everyone in one place
+    let combined = mappedPaired;
+    if (reportPeriodMode === 'daily') {
+      const presentKeys = new Set<string>();
+      mappedPaired.forEach(r => {
+        if (r.teacherId) presentKeys.add(r.teacherId);
+        if (r.nip && r.nip !== '-') presentKeys.add(r.nip);
+        if (r.teacherName) presentKeys.add(r.teacherName.toLowerCase());
+      });
+
+      const absentRows: UnifiedDailyTeacherRow[] = teachers
+        .filter(t => !presentKeys.has(t.id) && !(t.nip && presentKeys.has(t.nip)) && !presentKeys.has(t.name.toLowerCase()))
+        .map(t => ({
+          id: `absent_${effectiveStartDate}_${t.id}`,
+          dateFormatted: effectiveStartDate,
+          teacherId: t.id,
+          teacherName: t.name,
+          nip: t.nip || '-',
+          teacherPosition: t.position || 'PTK',
+          rfidUid: t.rfidUid || '-',
+          entryTime: '-',
+          entryGate: '-',
+          exitTime: '-',
+          exitGate: '-',
+          durationMinutes: 0,
+          status: 'BELUM_HADIR'
+        }));
+
+      combined = [...mappedPaired, ...absentRows];
+    }
+
+    // Apply search & status filter
+    const q = searchTerm.trim().toLowerCase();
+    const filtered = combined.filter(row => {
+      if (statusFilter !== 'ALL' && row.status !== statusFilter) return false;
+      if (q) {
+        const matchName = row.teacherName.toLowerCase().includes(q);
+        const matchNip = row.nip.toLowerCase().includes(q);
+        const matchPos = row.teacherPosition.toLowerCase().includes(q);
+        const matchRfid = row.rfidUid.toLowerCase().includes(q);
+        if (!matchName && !matchNip && !matchPos && !matchRfid) return false;
+      }
       return true;
     });
-  }, [attendanceRecords, teachers, effectiveStartDate, effectiveEndDate, gateFilter, searchTerm]);
 
-  // Paired daily summary for teachers (Tap Masuk + Tap Pulang)
-  const pairedTeacherAttendance = useMemo(() => {
-    const paired = pairAttendanceRecords(filteredTeacherRecords, 'TEACHER', undefined, teachers);
-
-    const filteredByStatus = paired.filter(item => {
-      if (statusFilter === 'ALL') return true;
-      if (statusFilter === 'TEPAT_WAKTU') return item.entryStatus === 'TEPAT_WAKTU' || item.entryStatus === 'HADIR';
-      if (statusFilter === 'HADIR') return item.entryStatus === 'HADIR' || item.entryStatus === 'TEPAT_WAKTU';
-      if (statusFilter === 'TERLAMBAT') return item.entryStatus === 'TERLAMBAT';
-      if (statusFilter === 'PULANG') return item.exitTime && item.exitTime !== 'Belum Pulang';
-      return true;
-    });
-
-    return filteredByStatus.sort((a, b) => {
+    return filtered.sort((a, b) => {
       let comparison = 0;
       switch (logSort.key) {
         case 'date': {
-          const timeA = (a.dateFormatted || '') + (a.entryTime || '');
-          const timeB = (b.dateFormatted || '') + (b.entryTime || '');
+          const timeA = (a.dateFormatted || '') + (a.entryTime === '-' ? '' : a.entryTime);
+          const timeB = (b.dateFormatted || '') + (b.entryTime === '-' ? '' : b.entryTime);
           comparison = timeA.localeCompare(timeB);
           break;
         }
         case 'name':
-          comparison = (a.teacherName || '').localeCompare(b.teacherName || '', 'id');
+          comparison = a.teacherName.localeCompare(b.teacherName, 'id');
           break;
         case 'nip':
-          comparison = (a.nip || '').localeCompare(b.nip || '', undefined, { numeric: true });
+          comparison = a.nip.localeCompare(b.nip, undefined, { numeric: true });
           break;
         case 'entryTime': {
-          const timeA = (a.dateFormatted || '') + (a.entryTime || '');
-          const timeB = (b.dateFormatted || '') + (b.entryTime || '');
+          const timeA = a.entryTime === '-' ? '' : `${a.dateFormatted}_${a.entryTime}`;
+          const timeB = b.entryTime === '-' ? '' : `${b.dateFormatted}_${b.entryTime}`;
           comparison = timeA.localeCompare(timeB);
           break;
         }
         case 'exitTime': {
-          const timeA = (a.dateFormatted || '') + (a.exitTime || '');
-          const timeB = (b.dateFormatted || '') + (b.exitTime || '');
+          const timeA = a.exitTime === '-' ? '' : `${a.dateFormatted}_${a.exitTime}`;
+          const timeB = b.exitTime === '-' ? '' : `${b.dateFormatted}_${b.exitTime}`;
           comparison = timeA.localeCompare(timeB);
           break;
         }
+        case 'duration':
+          comparison = a.durationMinutes - b.durationMinutes;
+          break;
         case 'status':
-          comparison = (a.entryStatus || '').localeCompare(b.entryStatus || '');
+          comparison = a.status.localeCompare(b.status);
           break;
         default:
           comparison = 0;
       }
       return logSort.dir === 'desc' ? -comparison : comparison;
     });
-  }, [filteredTeacherRecords, statusFilter, logSort, teachers]);
+  }, [pairedTeacherRecords, teachers, reportPeriodMode, effectiveStartDate, searchTerm, statusFilter, logSort]);
 
-  // Aggregate Periodic Summary for Teachers
+  // Aggregate Periodic Summary for Teachers (with work hours & without late status)
   const periodicTeacherSummary = useMemo(() => {
-    const aggregated = aggregateTeacherPeriodAttendance(filteredTeacherRecords, teachers);
+    const aggregated = aggregateTeacherPeriodAttendance(dateRangeTeacherRecords, teachers);
     let list = aggregated.summaries;
+
     if (searchTerm.trim()) {
       const q = searchTerm.trim().toLowerCase();
-      list = list.filter(s => 
-        (s.teacherName && s.teacherName.toLowerCase().includes(q)) || 
-        (s.nip && s.nip.toLowerCase().includes(q)) || 
+      list = list.filter(s =>
+        (s.teacherName && s.teacherName.toLowerCase().includes(q)) ||
+        (s.nip && s.nip.toLowerCase().includes(q)) ||
         (s.teacherPosition && s.teacherPosition.toLowerCase().includes(q))
       );
     }
+
     const sortedList = [...list].sort((a, b) => {
       let comparison = 0;
       switch (summarySort.key) {
@@ -263,11 +382,11 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
         case 'absent':
           comparison = (a.daysAbsent || 0) - (b.daysAbsent || 0);
           break;
-        case 'onTime':
-          comparison = (a.onTimeCount || 0) - (b.onTimeCount || 0);
+        case 'hours':
+          comparison = (a.totalWorkingMinutes || 0) - (b.totalWorkingMinutes || 0);
           break;
-        case 'late':
-          comparison = (a.lateCount || 0) - (b.lateCount || 0);
+        case 'avgHours':
+          comparison = (a.avgDailyMinutes || 0) - (b.avgDailyMinutes || 0);
           break;
         case 'rate':
           comparison = (a.attendancePercentage || 0) - (b.attendancePercentage || 0);
@@ -282,75 +401,115 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
       ...aggregated,
       summaries: sortedList
     };
-  }, [filteredTeacherRecords, teachers, searchTerm, summarySort]);
+  }, [dateRangeTeacherRecords, teachers, searchTerm, summarySort]);
+
+  // Top 3 Dedication Podium (sorted strictly by totalWorkingMinutes desc)
+  const topDedicationTeachers = useMemo(() => {
+    return [...periodicTeacherSummary.summaries]
+      .filter(t => t.totalWorkingMinutes > 0)
+      .sort((a, b) => b.totalWorkingMinutes - a.totalWorkingMinutes)
+      .slice(0, 3);
+  }, [periodicTeacherSummary.summaries]);
 
   // Paginated items
   const paginatedDailyAttendance = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
-    return pairedTeacherAttendance.slice(start, start + pageSize);
-  }, [pairedTeacherAttendance, currentPage, pageSize]);
+    return unifiedDailyRows.slice(start, start + pageSize);
+  }, [unifiedDailyRows, currentPage, pageSize]);
 
   const paginatedPeriodicAttendance = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return periodicTeacherSummary.summaries.slice(start, start + pageSize);
   }, [periodicTeacherSummary.summaries, currentPage, pageSize]);
 
-  // Statistics calculation for the filtered period
-  const stats = useMemo(() => {
+  // KPI Statistics (Fleksibel — tanpa keterlambatan)
+  const dailyStats = useMemo(() => {
     const totalTeachersCount = teachers.length;
-    const presentCount = pairedTeacherAttendance.length;
-    const onTimeCount = pairedTeacherAttendance.filter(p => p.entryStatus === 'TEPAT_WAKTU').length;
-    const lateCount = pairedTeacherAttendance.filter(p => p.entryStatus === 'TERLAMBAT').length;
-    const checkoutCount = pairedTeacherAttendance.filter(p => p.exitTime && p.exitTime !== 'Belum Pulang').length;
+    const hadirLengkap = unifiedDailyRows.filter(r => r.status === 'HADIR_LENGKAP').length;
+    const hadirMasuk = unifiedDailyRows.filter(r => r.status === 'HADIR_MASUK').length;
+    const belumHadir = unifiedDailyRows.filter(r => r.status === 'BELUM_HADIR').length;
+    const totalMinutes = unifiedDailyRows.reduce((acc, r) => acc + r.durationMinutes, 0);
 
     return {
       totalTeachersCount,
-      presentCount,
-      onTimeCount,
-      lateCount,
-      checkoutCount
+      totalHadir: hadirLengkap + hadirMasuk,
+      hadirLengkap,
+      hadirMasuk,
+      belumHadir,
+      totalHoursFormatted: formatMinutesToHours(totalMinutes)
     };
-  }, [teachers, pairedTeacherAttendance]);
+  }, [teachers.length, unifiedDailyRows]);
 
-  // Build FilterMeta for exports
+  const periodicStats = useMemo(() => {
+    const summaries = periodicTeacherSummary.summaries;
+    const activeTeachers = summaries.filter(s => s.daysPresent > 0).length;
+    const totalMinutes = summaries.reduce((acc, s) => acc + s.totalWorkingMinutes, 0);
+    const avgDailyMinutes = activeTeachers > 0
+      ? Math.round(summaries.reduce((acc, s) => acc + s.avgDailyMinutes, 0) / activeTeachers)
+      : 0;
+
+    return {
+      totalTeachers: summaries.length,
+      activeTeachers,
+      totalHoursFormatted: formatMinutesToHours(totalMinutes),
+      avgAttendancePct: periodicTeacherSummary.collectiveAvgPercentage,
+      avgDailyFormatted: formatMinutesToHours(avgDailyMinutes)
+    };
+  }, [periodicTeacherSummary]);
+
+  // Filtered paired records for Excel/CSV/PDF export
+  const exportablePairedRecords = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return pairedTeacherRecords.filter(rec => {
+      const hasExit = Boolean(rec.exitTime && rec.exitTime !== 'Belum Pulang' && rec.exitTime !== '-');
+      if (statusFilter === 'HADIR_LENGKAP' && !hasExit) return false;
+      if (statusFilter === 'HADIR_MASUK' && hasExit) return false;
+      if (q) {
+        const matchName = rec.teacherName?.toLowerCase().includes(q);
+        const matchNip = rec.nip?.toLowerCase().includes(q);
+        const matchPos = rec.teacherPosition?.toLowerCase().includes(q);
+        const matchRfid = rec.rfidUid?.toLowerCase().includes(q);
+        if (!matchName && !matchNip && !matchPos && !matchRfid) return false;
+      }
+      return true;
+    });
+  }, [pairedTeacherRecords, searchTerm, statusFilter]);
+
   const getFilterMeta = (): ExportFilterMeta => ({
     schoolName: schedule.schoolName,
     periodLabel: periodTitleLabel,
-    totalRecords: reportViewFormat === 'periodic_summary' ? periodicTeacherSummary.summaries.length : pairedTeacherAttendance.length,
-    onTimeCount: stats.onTimeCount,
-    lateCount: stats.lateCount,
+    totalRecords: reportViewFormat === 'periodic_summary' ? periodicTeacherSummary.summaries.length : exportablePairedRecords.length,
     isPeriodMode: reportViewFormat === 'periodic_summary',
     customTeachers: teachers
   });
 
-  // Handlers for Export
   const handleExportExcel = () => {
     const meta = getFilterMeta();
     exportTeacherAttendanceToExcel(
-      pairedTeacherAttendance,
+      exportablePairedRecords,
       `Rekap_Presensi_Guru_${periodFilePrefix}`,
       `Presensi Guru ${periodTitleLabel}`,
       meta
     );
-    showToast(`Laporan Excel presensi guru (${reportViewFormat === 'periodic_summary' ? 'Format Periode' : 'Format Log'}) berhasil diunduh`);
+    showToast(`Laporan Excel presensi guru (${reportViewFormat === 'periodic_summary' ? 'Rekap Periode' : 'Log Harian'}) berhasil diunduh`);
   };
 
   const handleExportCSV = () => {
     const meta = getFilterMeta();
     exportTeacherAttendanceToCSV(
-      pairedTeacherAttendance,
+      exportablePairedRecords,
       `Rekap_Presensi_Guru_${periodFilePrefix}`,
       meta
     );
-    showToast(`Laporan CSV presensi guru (${reportViewFormat === 'periodic_summary' ? 'Format Periode' : 'Format Log'}) berhasil diunduh`);
+    showToast(`Laporan CSV presensi guru (${reportViewFormat === 'periodic_summary' ? 'Rekap Periode' : 'Log Harian'}) berhasil diunduh`);
   };
 
   const handlePrint = () => {
     const meta = getFilterMeta();
     printTeacherAttendanceReport(
-      pairedTeacherAttendance,
+      exportablePairedRecords,
       schedule.schoolName,
-      `Laporan Presensi Guru & PTK - ${periodTitleLabel}`,
+      `Laporan Presensi & Jam Kerja Guru - ${periodTitleLabel}`,
       `Periode: ${periodTitleLabel}`,
       meta
     );
@@ -362,15 +521,15 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
       <PageHeader
         icon={<FileSpreadsheet />}
         accent="emerald"
-        title="Rekap Presensi Guru & Pegawai"
-        description="Rincian jam tap masuk/pulang, persentase kehadiran, dan tingkat ketepatan waktu."
+        title="Kehadiran & Rekap Guru"
+        description="Pemantauan kehadiran harian fleksibel, akumulasi durasi jam kerja, serta laporan resmi Guru & PTK."
         actions={
           <div className="relative w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setIsExportOpen(prev => !prev)}
               className="w-full sm:w-auto h-9 px-3.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
-              title={`Ekspor atau cetak rekap absensi guru ${periodTitleLabel}`}
+              title={`Ekspor atau cetak rekap presensi guru ${periodTitleLabel}`}
             >
               <FileSpreadsheet className="w-4 h-4 shrink-0" />
               <span>Ekspor &amp; Cetak</span>
@@ -427,7 +586,7 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
                     <Printer className="w-4 h-4 text-amber-500 shrink-0" />
                     <div>
                       <div className="font-semibold text-slate-900 dark:text-white">Cetak / Simpan PDF</div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Tampilan cetak siap print</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Tampilan cetak resmi siap print</div>
                     </div>
                   </button>
                 </div>
@@ -437,44 +596,46 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
         }
       />
 
-      {/* Unified Symmetrical Filter Hub */}
+      {/* Unified Responsive Filter Hub */}
       <div className="ui-card p-3.5 sm:p-4 space-y-3">
-        {/* Row 1: Format Switcher + Active Period Label */}
+        {/* Row 1: Mode Switcher + Active Period Label */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-200 dark:border-slate-800">
           <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 w-full sm:w-auto rounded-lg p-1 bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setReportViewFormat('daily_logs')}
-              className={`h-7 px-3 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
+              className={`h-8 sm:h-7 px-3 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
                 reportViewFormat === 'daily_logs'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Log Harian
+              <CalendarDays className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+              <span>Kehadiran Harian</span>
             </button>
             <button
               type="button"
               onClick={() => setReportViewFormat('periodic_summary')}
-              className={`h-7 px-3 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
+              className={`h-8 sm:h-7 px-3 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
                 reportViewFormat === 'periodic_summary'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Rekap Periode
+              <TrendingUp className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+              <span>Rekap &amp; Jam Kerja</span>
             </button>
           </div>
 
-          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between sm:justify-end gap-1.5">
+          <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between sm:justify-end gap-1.5">
             <span>Periode:</span>
             <strong className="text-slate-900 dark:text-white font-mono">{periodTitleLabel}</strong>
           </div>
         </div>
 
-        {/* Row 2: 3-Col Symmetrical Period Selector + Date Picker */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 w-full sm:w-auto rounded-lg p-1 bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
+        {/* Row 2: Responsive Period Selector + Date Controls */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 w-full lg:w-auto rounded-lg p-1 bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setReportPeriodMode('daily')}
@@ -515,15 +676,41 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
             </button>
           </div>
 
-          <div className="w-full sm:w-auto">
+          <div className="w-full lg:w-auto">
             {reportPeriodMode === 'daily' && (
-              <input
-                type="date"
-                value={reportDailyDate}
-                onChange={(e) => setReportDailyDate(e.target.value)}
-                aria-label="Pilih Tanggal"
-                className="ui-input w-full sm:w-44 h-9 text-xs px-3 font-mono"
-              />
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+                <input
+                  type="date"
+                  value={reportDailyDate}
+                  onChange={(e) => setReportDailyDate(e.target.value)}
+                  aria-label="Pilih Tanggal"
+                  className="ui-input w-full sm:w-44 h-9 text-xs px-3 font-mono"
+                />
+                <div className="grid grid-cols-2 sm:flex items-center gap-1.5 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setReportDailyDate(todayStr)}
+                    className={`h-9 px-3 text-xs rounded-lg border transition-colors cursor-pointer whitespace-nowrap font-semibold ${
+                      reportDailyDate === todayStr
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    Hari Ini
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportDailyDate(yesterdayStr)}
+                    className={`h-9 px-3 text-xs rounded-lg border transition-colors cursor-pointer whitespace-nowrap font-semibold ${
+                      reportDailyDate === yesterdayStr
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    Kemarin
+                  </button>
+                </div>
+              </div>
             )}
 
             {reportPeriodMode === 'weekly' && (
@@ -562,9 +749,9 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
           </div>
         </div>
 
-        {/* Row 3: Full-Width Symmetrical Search & Status Filter */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <div className="relative sm:col-span-8">
+        {/* Row 3: Full-Width Responsive Search & Flexible Status Filter */}
+        <div className={`grid grid-cols-1 gap-2.5 ${reportViewFormat === 'daily_logs' ? 'sm:grid-cols-12' : ''}`}>
+          <div className={`relative ${reportViewFormat === 'daily_logs' ? 'sm:col-span-8' : ''}`}>
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -575,82 +762,217 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
             />
           </div>
 
-          <div className="sm:col-span-4">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="ui-input w-full h-9 text-xs px-3 cursor-pointer"
-            >
-              <option value="ALL">Status: Semua</option>
-              <option value="TEPAT_WAKTU">Hadir Tepat Waktu</option>
-              <option value="TERLAMBAT">Hadir Terlambat</option>
-              <option value="PULANG">Sudah Tap Pulang</option>
-            </select>
-          </div>
+          {reportViewFormat === 'daily_logs' && (
+            <div className="sm:col-span-4">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                aria-label="Filter Status Kehadiran"
+                className="ui-input w-full h-9 text-xs px-3 cursor-pointer"
+              >
+                <option value="ALL">Status: Semua</option>
+                <option value="HADIR_LENGKAP">Hadir Lengkap (Masuk &amp; Pulang)</option>
+                <option value="HADIR_MASUK">Sedang Bertugas (Masuk Saja)</option>
+                {reportPeriodMode === 'daily' && (
+                  <option value="BELUM_HADIR">Belum Presensi</option>
+                )}
+              </select>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="ui-card p-5">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
-            <span className="uppercase text-[11px] tracking-wider">Total Guru Terdaftar</span>
-            <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center">
-              <Users className="w-4 h-4" />
+      {/* Summary KPI Cards (Fleksibel — tanpa metrik keterlambatan) */}
+      {reportViewFormat === 'daily_logs' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="ui-card p-5">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
+              <span className="uppercase text-[11px] tracking-wider">Total Guru Terdaftar</span>
+              <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white tabular-nums mt-1">{dailyStats.totalTeachersCount}</p>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Guru &amp; Tenaga Kependidikan</span>
+          </div>
+
+          <div className="ui-card p-5">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
+              <span className="uppercase text-[11px] tracking-wider">Sudah Hadir Masuk</span>
+              <div className="w-9 h-9 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 flex items-center justify-center shrink-0">
+                <Clock className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-2xl sm:text-3xl font-bold font-mono text-sky-600 dark:text-sky-400 tabular-nums mt-1">{dailyStats.totalHadir}</p>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
+              {dailyStats.hadirMasuk} sedang bertugas di sekolah
+            </span>
+          </div>
+
+          <div className="ui-card p-5">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
+              <span className="uppercase text-[11px] tracking-wider">Hadir Lengkap</span>
+              <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-2xl sm:text-3xl font-bold font-mono text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">{dailyStats.hadirLengkap}</p>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Presensi masuk &amp; pulang lengkap</span>
+          </div>
+
+          <div className="ui-card p-5">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
+              <span className="uppercase text-[11px] tracking-wider">Total Jam Kerja</span>
+              <div className="w-9 h-9 rounded-lg bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20 flex items-center justify-center shrink-0">
+                <BarChart3 className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-xl sm:text-2xl font-bold font-mono text-slate-900 dark:text-white tabular-nums mt-1">{dailyStats.totalHoursFormatted}</p>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Akumulasi durasi kerja terpantau</span>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="ui-card p-5">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
+              <span className="uppercase text-[11px] tracking-wider">Guru Aktif Periode Ini</span>
+              <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center shrink-0">
+                <UserCheck className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white tabular-nums mt-1">
+              {periodicStats.activeTeachers} <span className="text-sm font-normal text-slate-400">/ {periodicStats.totalTeachers}</span>
+            </p>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Tercatat minimal 1 kali presensi</span>
+          </div>
+
+          <div className="ui-card p-5">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
+              <span className="uppercase text-[11px] tracking-wider">Akumulasi Jam Kerja</span>
+              <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
+                <TrendingUp className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-xl sm:text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">{periodicStats.totalHoursFormatted}</p>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Total jam kerja seluruh PTK</span>
+          </div>
+
+          <div className="ui-card p-5">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
+              <span className="uppercase text-[11px] tracking-wider">Rata-rata Kehadiran</span>
+              <div className="w-9 h-9 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-2xl sm:text-3xl font-bold font-mono text-sky-600 dark:text-sky-400 tabular-nums mt-1">{periodicStats.avgAttendancePct}%</p>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Dari {periodicTeacherSummary.totalEffectiveDays} hari kerja efektif</span>
+          </div>
+
+          <div className="ui-card p-5">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
+              <span className="uppercase text-[11px] tracking-wider">Rata-rata Durasi Harian</span>
+              <div className="w-9 h-9 rounded-lg bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20 flex items-center justify-center shrink-0">
+                <Clock className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-xl sm:text-2xl font-bold font-mono text-slate-900 dark:text-white tabular-nums mt-1">{periodicStats.avgDailyFormatted}</p>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Rerata per hari kerja aktif</span>
+          </div>
+        </div>
+      )}
+
+      {/* TOP 3 DEDIKASI JAM KERJA PODIUM (pada tab Rekap Periode & Jam Kerja) */}
+      {reportViewFormat === 'periodic_summary' && topDedicationTeachers.length === 3 && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Rank 2 */}
+          <div className="ui-card p-5 flex flex-col items-center text-center relative overflow-hidden order-2 md:order-1">
+            <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-mono font-bold uppercase rounded-md mb-2 border border-slate-200 dark:border-slate-700">
+              Urutan 02
+            </span>
+            <UserAvatar
+              name={topDedicationTeachers[1].teacherName}
+              role="GURU"
+              size="lg"
+              shape="passport"
+              className="mb-2"
+            />
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate max-w-full">
+              {topDedicationTeachers[1].teacherName}
+            </h4>
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-full">{topDedicationTeachers[1].teacherPosition}</p>
+            <div className="mt-2 text-xs font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
+              {formatMinutesToHours(topDedicationTeachers[1].totalWorkingMinutes)}
+            </div>
+            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+              {topDedicationTeachers[1].daysPresent} Hari Hadir · Rerata {formatMinutesToShortHours(topDedicationTeachers[1].avgDailyMinutes)}/hari
             </div>
           </div>
-          <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white tabular-nums mt-1">{stats.totalTeachersCount}</p>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Guru & Tenaga Kependidikan</span>
-        </div>
 
-        <div className="ui-card p-5">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
-            <span className="uppercase text-[11px] tracking-wider">Hadir Tepat Waktu</span>
-            <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
-              <CheckCircle2 className="w-4 h-4" />
+          {/* Rank 1 */}
+          <div className="ui-card p-5 border-emerald-500/40 flex flex-col items-center text-center relative overflow-hidden shadow-sm order-1 md:order-2">
+            <span className="px-2.5 py-0.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 text-[10px] font-mono font-bold uppercase rounded-full mb-2 flex items-center gap-1.5 border border-emerald-500/30">
+              <Trophy className="w-3 h-3 text-emerald-500" />
+              Urutan 01 · Jam Kerja Terbanyak
+            </span>
+            <UserAvatar
+              name={topDedicationTeachers[0].teacherName}
+              role="GURU"
+              size="lg"
+              shape="passport"
+              className="mb-2 border-emerald-500"
+            />
+            <h4 className="text-base font-bold text-slate-900 dark:text-white truncate max-w-full">
+              {topDedicationTeachers[0].teacherName}
+            </h4>
+            <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium truncate max-w-full">{topDedicationTeachers[0].teacherPosition}</p>
+            <div className="mt-2 text-sm font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-300">
+              {formatMinutesToHours(topDedicationTeachers[0].totalWorkingMinutes)}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+              {topDedicationTeachers[0].daysPresent} Hari Hadir · Rerata {formatMinutesToShortHours(topDedicationTeachers[0].avgDailyMinutes)}/hari
             </div>
           </div>
-          <p className="text-2xl sm:text-3xl font-bold font-mono text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">{stats.onTimeCount}</p>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Presensi sebelum {schedule.entryDeadlineTime} WIB</span>
-        </div>
 
-        <div className="ui-card p-5">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
-            <span className="uppercase text-[11px] tracking-wider">Hadir Terlambat</span>
-            <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center justify-center">
-              <Clock className="w-4 h-4" />
+          {/* Rank 3 */}
+          <div className="ui-card p-5 flex flex-col items-center text-center relative overflow-hidden order-3">
+            <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-mono font-bold uppercase rounded-md mb-2 border border-slate-200 dark:border-slate-700">
+              Urutan 03
+            </span>
+            <UserAvatar
+              name={topDedicationTeachers[2].teacherName}
+              role="GURU"
+              size="lg"
+              shape="passport"
+              className="mb-2"
+            />
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate max-w-full">
+              {topDedicationTeachers[2].teacherName}
+            </h4>
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-full">{topDedicationTeachers[2].teacherPosition}</p>
+            <div className="mt-2 text-xs font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
+              {formatMinutesToHours(topDedicationTeachers[2].totalWorkingMinutes)}
+            </div>
+            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+              {topDedicationTeachers[2].daysPresent} Hari Hadir · Rerata {formatMinutesToShortHours(topDedicationTeachers[2].avgDailyMinutes)}/hari
             </div>
           </div>
-          <p className="text-2xl sm:text-3xl font-bold font-mono text-amber-600 dark:text-amber-400 tabular-nums mt-1">{stats.lateCount}</p>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Tap setelah {schedule.entryDeadlineTime} WIB</span>
         </div>
+      )}
 
-        <div className="ui-card p-5">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold mb-1">
-            <span className="uppercase text-[11px] tracking-wider">Sudah Tap Pulang</span>
-            <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center">
-              <LogOut className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white tabular-nums mt-1">{stats.checkoutCount}</p>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">Tap keluar sore</span>
-        </div>
-      </div>
-
-      {/* VIEW FORMAT 1: REKAPITULASI PERIODE GURU */}
+      {/* VIEW FORMAT 1: REKAPITULASI PERIODE & JAM KERJA GURU */}
       {reportViewFormat === 'periodic_summary' ? (
         <div className="ui-card overflow-hidden">
-          <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h3 className="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">
-              Rekapitulasi Periode Guru ({periodicTeacherSummary.summaries.length} Guru & PTK)
+              Rekap Periode &amp; Jam Kerja Guru ({periodicTeacherSummary.summaries.length} Guru &amp; PTK)
             </h3>
             <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-              Hari Efektif: <strong className="text-slate-900 dark:text-white">{periodicTeacherSummary.totalEffectiveDays} Hari</strong> | Rata-rata Masuk: <strong className="text-slate-700 dark:text-slate-300">{periodicTeacherSummary.collectiveAvgEntry}</strong>
+              Hari Efektif: <strong className="text-slate-900 dark:text-white">{periodicTeacherSummary.totalEffectiveDays} Hari</strong> | Rerata Masuk: <strong className="text-slate-700 dark:text-slate-300">{periodicTeacherSummary.collectiveAvgEntry}</strong>
             </span>
           </div>
 
           <div className="w-full overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[640px] text-left text-xs">
+            <table className="w-full min-w-[720px] text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-10 text-center">No</th>
@@ -659,11 +981,11 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
                   <SortableTh sortKey="position" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort}>Jabatan / Mapel</SortableTh>
                   <SortableTh sortKey="present" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Hadir</SortableTh>
                   <SortableTh sortKey="absent" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Tidak Hadir</SortableTh>
-                  <SortableTh sortKey="onTime" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Tepat Waktu</SortableTh>
-                  <SortableTh sortKey="late" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Terlambat</SortableTh>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Rata-rata Masuk</th>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Rata-rata Pulang</th>
-                  <SortableTh sortKey="rate" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">% Kehadiran</SortableTh>
+                  <SortableTh sortKey="hours" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Total Jam Kerja</SortableTh>
+                  <SortableTh sortKey="avgHours" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">Rerata / Hari</SortableTh>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Rerata Masuk</th>
+                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Rerata Pulang</th>
+                  <SortableTh sortKey="rate" currentSortKey={summarySort.key} currentSortDir={summarySort.dir} onSort={handleSummarySort} align="center">% Hadir</SortableTh>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center">Status</th>
                 </tr>
               </thead>
@@ -680,8 +1002,13 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
                     return (
                       <tr key={item.teacherId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                         <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-slate-400 font-mono text-[11px]">{rowNum}</td>
-                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-[11px] text-slate-600 dark:text-slate-300">{item.nip || '-'}</td>
-                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">{item.teacherName}</td>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">{item.nip || '-'}</td>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                          <div className="flex items-center gap-2.5">
+                            <UserAvatar name={item.teacherName} role="GURU" size="sm" shape="passport" />
+                            <span>{item.teacherName}</span>
+                          </div>
+                        </td>
                         <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-slate-600 dark:text-slate-300 text-[11px] whitespace-nowrap">{item.teacherPosition || '-'}</td>
                         <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-bold text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap">
                           {item.daysPresent} Hari
@@ -689,9 +1016,11 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
                         <td className={`py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-bold font-mono whitespace-nowrap ${item.daysAbsent > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}`}>
                           {item.daysAbsent} Hari
                         </td>
-                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono text-emerald-600 dark:text-emerald-400">{item.onTimeCount}</td>
-                        <td className={`py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono ${item.lateCount > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-slate-400'}`}>
-                          {item.lateCount}
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                          {item.totalWorkingMinutes > 0 ? formatMinutesToShortHours(item.totalWorkingMinutes) : '-'}
+                        </td>
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          {item.avgDailyMinutes > 0 ? formatMinutesToShortHours(item.avgDailyMinutes) : '-'}
                         </td>
                         <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-600 dark:text-slate-300 text-[11px] whitespace-nowrap">{item.averageEntryTime}</td>
                         <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-600 dark:text-slate-300 text-[11px] whitespace-nowrap">{item.averageExitTime}</td>
@@ -721,45 +1050,41 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
           />
         </div>
       ) : (
-        /* VIEW FORMAT 2: REKAP LOG HARIAN (PER TAP) */
+        /* VIEW FORMAT 2: KEHADIRAN & LOG HARIAN FLEKSIBEL */
         <div className="ui-card overflow-hidden">
-          <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h3 className="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">
-              Rincian Log Presensi Guru ({pairedTeacherAttendance.length} Catatan Presensi)
+              Kehadiran &amp; Durasi Kerja Guru ({unifiedDailyRows.length} Data)
             </h3>
             <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-              Format: Waktu Tap Masuk & Tap Pulang Lengkap
+              Jadwal Fleksibel: Waktu Tap Masuk, Pulang &amp; Durasi Kerja
             </span>
           </div>
 
           <div className="w-full overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[640px] text-left text-xs">
+            <table className="w-full min-w-[680px] text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px]">
                 <tr>
                   <th className="py-2.5 px-3 sm:py-3.5 sm:px-4 w-10 text-center">No</th>
                   <SortableTh sortKey="date" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Tanggal</SortableTh>
-                  <SortableTh sortKey="name" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Nama Guru / Gelar</SortableTh>
+                  <SortableTh sortKey="name" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Nama Guru / PTK</SortableTh>
                   <SortableTh sortKey="nip" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>NIP / Jabatan</SortableTh>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">UID RFID</th>
-                  <SortableTh sortKey="entryTime" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Jam Tap Masuk</SortableTh>
-                  <SortableTh sortKey="exitTime" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Jam Tap Pulang</SortableTh>
-                  <SortableTh sortKey="status" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort} align="center">Status Kehadiran</SortableTh>
-                  <th className="py-2.5 px-3 sm:py-3.5 sm:px-4">Keterangan</th>
+                  <SortableTh sortKey="entryTime" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Hadir Masuk</SortableTh>
+                  <SortableTh sortKey="exitTime" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Hadir Pulang</SortableTh>
+                  <SortableTh sortKey="duration" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort}>Durasi Kerja</SortableTh>
+                  <SortableTh sortKey="status" currentSortKey={logSort.key} currentSortDir={logSort.dir} onSort={handleLogSort} align="center">Status Presensi</SortableTh>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200 font-medium">
-                {pairedTeacherAttendance.length === 0 ? (
+                {unifiedDailyRows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="text-center py-12 text-slate-400">
-                      Belum ada catatan presensi kartu guru pada periode yang dipilih.
+                    <td colSpan={8} className="text-center py-12 text-slate-400">
+                      Belum ada catatan presensi guru pada periode atau filter yang dipilih.
                     </td>
                   </tr>
                 ) : (
                   paginatedDailyAttendance.map((item, idx) => {
-                    const isLate = item.entryStatus === 'TERLAMBAT';
-                    const hasExit = item.exitTime && item.exitTime !== 'Belum Pulang';
                     const rowNum = (currentPage - 1) * pageSize + idx + 1;
-
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                         <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center text-slate-400 font-mono text-[11px]">{rowNum}</td>
@@ -767,57 +1092,75 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
                           {formatToDDMMYYYY(item.dateFormatted)}
                         </td>
                         <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
-                          <p className="font-semibold text-slate-900 dark:text-white text-xs">{item.teacherName || 'Guru'}</p>
+                          <div className="flex items-center gap-2.5">
+                            <UserAvatar name={item.teacherName} role="GURU" size="sm" shape="passport" />
+                            <p className="font-semibold text-slate-900 dark:text-white text-xs">{item.teacherName}</p>
+                          </div>
                         </td>
                         <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
-                          <span className="font-mono text-slate-600 dark:text-slate-300 text-[11px] block">{item.nip || '-'}</span>
-                          <span className="text-[10px] text-slate-400 block">{item.teacherPosition || 'PTK'}</span>
-                        </td>
-                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono text-slate-500 dark:text-slate-400 text-[11px] whitespace-nowrap">
-                          {item.rfidUid}
+                          <span className="font-mono text-slate-600 dark:text-slate-300 text-[11px] block">{item.nip}</span>
+                          <span className="text-[10px] text-slate-400 block">{item.teacherPosition}</span>
                         </td>
                         {/* Tap Masuk */}
                         <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
-                          <div className="font-mono font-bold text-xs text-emerald-600 dark:text-emerald-400">
-                            {item.entryTime || '-'}
-                          </div>
-                          <span className="text-[9px] text-slate-400 block font-medium">
-                            {item.entryGate || 'Pintu Utama'}
-                          </span>
-                        </td>
-                        {/* Tap Pulang */}
-                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
-                          {hasExit ? (
+                          {item.entryTime !== '-' ? (
                             <>
-                              <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-200">
-                                {item.exitTime}
+                              <div className="font-mono font-bold text-xs text-emerald-600 dark:text-emerald-400">
+                                {item.entryTime}
                               </div>
                               <span className="text-[9px] text-slate-400 block font-medium">
-                                {item.exitGate || 'Pintu Utama'}
+                                {item.entryGate}
                               </span>
                             </>
                           ) : (
-                            <span className="text-slate-400 text-[10px] italic">Belum Pulang</span>
+                            <span className="text-slate-400 font-mono">-</span>
                           )}
                         </td>
-                        {/* Status */}
-                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap">
-                          <span className={`inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider font-mono ${
-                            isLate
-                              ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30'
-                              : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-                          }`}>
-                            {isLate ? 'TERLAMBAT' : (item.entryStatus === 'HADIR' ? 'HADIR' : 'TEPAT WAKTU')}
-                          </span>
-                        </td>
-                        {/* Keterangan */}
-                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                          {isLate && item.lateMinutes ? (
-                            <span className="text-amber-600 dark:text-amber-400 font-semibold font-mono">Terlambat +{item.lateMinutes} mnt</span>
-                          ) : hasExit ? (
-                            <span className="text-emerald-600 dark:text-emerald-400 font-medium">Hadir Lengkap</span>
+                        {/* Tap Pulang */}
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 whitespace-nowrap">
+                          {item.exitTime !== '-' ? (
+                            <>
+                              <div className="font-mono font-bold text-xs text-blue-600 dark:text-blue-400">
+                                {item.exitTime}
+                              </div>
+                              <span className="text-[9px] text-slate-400 block font-medium">
+                                {item.exitGate}
+                              </span>
+                            </>
+                          ) : item.status === 'HADIR_MASUK' ? (
+                            <span className="text-slate-400 text-[10px] italic">Belum Pulang</span>
                           ) : (
-                            <span className="text-slate-400">Masuk</span>
+                            <span className="text-slate-400 font-mono">-</span>
+                          )}
+                        </td>
+                        {/* Durasi Kerja */}
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 font-mono whitespace-nowrap">
+                          {item.status === 'HADIR_LENGKAP' && item.durationMinutes > 0 ? (
+                            <span className="font-bold text-slate-900 dark:text-slate-200">
+                              {formatMinutesToHours(item.durationMinutes)}
+                            </span>
+                          ) : item.status === 'HADIR_MASUK' ? (
+                            <span className="text-blue-600 dark:text-blue-400 text-[11px] font-semibold italic">
+                              Sedang Bertugas
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">-</span>
+                          )}
+                        </td>
+                        {/* Status Fleksibel */}
+                        <td className="py-2.5 px-3 sm:py-3.5 sm:px-4 text-center whitespace-nowrap">
+                          {item.status === 'HADIR_LENGKAP' ? (
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                              HADIR LENGKAP
+                            </span>
+                          ) : item.status === 'HADIR_MASUK' ? (
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider font-mono bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+                              SEDANG BERTUGAS
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider font-mono bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                              BELUM HADIR
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -827,13 +1170,14 @@ export const TeacherReports: React.FC<TeacherReportsProps> = ({
               </tbody>
             </table>
           </div>
+
           <TablePagination
             currentPage={currentPage}
-            totalItems={pairedTeacherAttendance.length}
+            totalItems={unifiedDailyRows.length}
             pageSize={pageSize}
             onPageChange={setCurrentPage}
             onPageSizeChange={setPageSize}
-            itemName="presensi guru"
+            itemName="guru"
           />
         </div>
       )}

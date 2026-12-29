@@ -37,7 +37,6 @@ const StudentAttendanceRecap = React.lazy(() => import('../reports/StudentAttend
 const StudentLateRecapReport = React.lazy(() => import('../reports/StudentLateRecapReport').then(m => ({ default: m.StudentLateRecapReport })));
 const TeacherReports = React.lazy(() => import('../reports/TeacherReports').then(m => ({ default: m.TeacherReports })));
 const StudentLeaderboard = React.lazy(() => import('../reports/StudentLeaderboard').then(m => ({ default: m.StudentLeaderboard })));
-const TeacherLeaderboard = React.lazy(() => import('../reports/TeacherLeaderboard').then(m => ({ default: m.TeacherLeaderboard })));
 const UserManagement = React.lazy(() => import('../management/UserManagement').then(m => ({ default: m.UserManagement })));
 const AlumniArchiveManagement = React.lazy(() => import('../students/AlumniArchiveManagement').then(m => ({ default: m.AlumniArchiveManagement })));
 const StudentMonthlyMatrixReport = React.lazy(() => import('../reports/StudentMonthlyMatrixReport').then(m => ({ default: m.StudentMonthlyMatrixReport })));
@@ -97,7 +96,6 @@ type AdminTab =
   | 'backup'
   | 'users'
   | 'monthly_matrix'
-  | 'teacher_leaderboard'
   | 'rfid_simulator';
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -824,13 +822,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     records={teacherAttendanceRecords}
                     schedule={schedule}
                   />
-                </ErrorBoundary>
-              )}
-
-              {/* TAB 17: PERINGKAT GURU */}
-              {activeTab === 'teacher_leaderboard' && (
-                <ErrorBoundary fallbackTitle="Peringkat Guru Belum Dapat Ditampilkan">
-                  <TeacherLeaderboard teachers={teachers} onNavigateTab={(tab) => setActiveTab(tab as any)} />
                 </ErrorBoundary>
               )}
         </Suspense>

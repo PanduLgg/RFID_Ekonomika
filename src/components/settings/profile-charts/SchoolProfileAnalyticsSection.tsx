@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Filter, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Filter, Sparkles, X } from 'lucide-react';
 import { Student, Teacher } from '../../../types';
 import { resolveMajorColor, useChartTheme } from '../../../hooks/useChartTheme';
 import { computeSchoolProfileAnalytics } from '../../../lib/schoolStatsUtils';
@@ -89,87 +89,79 @@ export const SchoolProfileAnalyticsSection: React.FC<SchoolProfileAnalyticsSecti
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <div className="flex flex-col sm:flex-row xl:flex-row sm:items-center gap-2 w-full xl:w-auto min-w-0">
+            <div className="hidden xl:flex items-center gap-1 text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">
               <Filter className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Filter:</span>
+              <span>Filter:</span>
             </div>
 
-            <select
-              value={gradeFilter}
-              onChange={(e) => {
-                setGradeFilter(e.target.value);
-                setAnimKey((k) => k + 1);
-              }}
-              aria-label="Filter Tingkat"
-              className="ui-input h-9 text-xs font-semibold cursor-pointer min-w-[125px]"
-            >
-              <option value="ALL">Semua Tingkat</option>
-              {analytics.gradeLevels.map((g) => (
-                <option key={g} value={g}>
-                  Tingkat {g}
-                </option>
-              ))}
-            </select>
+            <div className="grid grid-cols-1 sm:grid-cols-3 xl:flex xl:items-center gap-2 w-full xl:w-auto min-w-0">
+              <select
+                value={gradeFilter}
+                onChange={(e) => {
+                  setGradeFilter(e.target.value);
+                  setAnimKey((k) => k + 1);
+                }}
+                aria-label="Filter Tingkat"
+                className="ui-input h-9 text-xs font-semibold cursor-pointer w-full xl:w-auto xl:min-w-[130px] min-w-0"
+              >
+                <option value="ALL">Semua Tingkat</option>
+                {analytics.gradeLevels.map((g) => (
+                  <option key={g} value={g}>
+                    Tingkat {g}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              value={majorFilter}
-              onChange={(e) => {
-                setMajorFilter(e.target.value);
-                setAnimKey((k) => k + 1);
-              }}
-              aria-label="Filter Jurusan"
-              className="ui-input h-9 text-xs font-semibold cursor-pointer min-w-[130px]"
-            >
-              <option value="ALL">Semua Jurusan</option>
-              {analytics.majors.map((m) => (
-                <option key={m} value={m}>
-                  Jurusan {m}
-                </option>
-              ))}
-            </select>
+              <select
+                value={majorFilter}
+                onChange={(e) => {
+                  setMajorFilter(e.target.value);
+                  setAnimKey((k) => k + 1);
+                }}
+                aria-label="Filter Jurusan"
+                className="ui-input h-9 text-xs font-semibold cursor-pointer w-full xl:w-auto xl:min-w-[135px] min-w-0"
+              >
+                <option value="ALL">Semua Jurusan</option>
+                {analytics.majors.map((m) => (
+                  <option key={m} value={m}>
+                    Jurusan {m}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              value={classFilter}
-              onChange={(e) => {
-                setClassFilter(e.target.value);
-                setAnimKey((k) => k + 1);
-              }}
-              aria-label="Filter Kelas"
-              className="ui-input h-9 text-xs font-semibold cursor-pointer min-w-[145px]"
-            >
-              <option value="ALL">Semua Kelas ({analytics.classesInFilter.length})</option>
-              {analytics.classesInFilter.map((cls) => (
-                <option key={cls} value={cls}>
-                  {cls}
-                </option>
-              ))}
-            </select>
+              <select
+                value={classFilter}
+                onChange={(e) => {
+                  setClassFilter(e.target.value);
+                  setAnimKey((k) => k + 1);
+                }}
+                aria-label="Filter Kelas"
+                className="ui-input h-9 text-xs font-semibold cursor-pointer w-full xl:w-auto xl:min-w-[150px] min-w-0"
+              >
+                <option value="ALL">Semua Kelas ({analytics.classesInFilter.length})</option>
+                {analytics.classesInFilter.map((cls) => (
+                  <option key={cls} value={cls}>
+                    {cls}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             {hasActiveFilter && (
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="h-9 px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                className="h-9 px-3 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors w-full sm:w-auto shrink-0"
                 style={{
                   backgroundColor: `${palette.rose}1f`,
                   color: palette.rose
                 }}
               >
                 <X className="w-3.5 h-3.5" />
-                <span>Reset</span>
+                <span>Reset Filter</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => setAnimKey((k) => k + 1)}
-              title="Putar ulang animasi grafik"
-              className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Animasi</span>
-            </button>
           </div>
         </div>
       </div>

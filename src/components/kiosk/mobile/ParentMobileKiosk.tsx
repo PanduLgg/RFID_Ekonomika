@@ -302,7 +302,6 @@ export const ParentMobileKiosk: React.FC<ParentMobileKioskProps> = ({
               aria-label="Cara Cek Kehadiran"
             >
               <HelpCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>Cara Cek</span>
             </button>
           </div>
 
@@ -365,10 +364,6 @@ export const ParentMobileKiosk: React.FC<ParentMobileKioskProps> = ({
             </button>
           </form>
 
-          <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400 pt-0.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>Terlindungi enkripsi SHA-256</span>
-          </div>
         </section>
 
         {/* Pintasan Cepat: Anak Tersimpan di HP Ini */}
@@ -469,7 +464,7 @@ export const ParentMobileKiosk: React.FC<ParentMobileKioskProps> = ({
       {/* Footer Bersih & Login Petugas Tersembunyi */}
       <footer className="mt-auto px-5 py-4 bg-white border-t border-slate-200/80 text-center space-y-1.5">
         <div className="text-xs text-slate-400">
-          {currentSchedule.schoolName || 'SMK Ekonomika Depok'} • TA {currentSchedule.academicYear || '2026/2027'}
+          {currentSchedule.schoolName || 'SMK Ekonomika Depok'}
         </div>
         {!isStaffLoggedIn && (
           <button
