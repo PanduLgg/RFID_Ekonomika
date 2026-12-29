@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import {
   Menu,
   Monitor,
@@ -7,11 +7,16 @@ import {
   Moon,
   Maximize2,
   Minimize2,
-  ShieldAlert
+  ShieldAlert,
+  HelpCircle
 } from 'lucide-react';
 import { Sidebar, SidebarProps } from './Sidebar';
 import { AuthUser, Role } from '../../types';
 import { hasPermission } from '../../lib/permissions';
+
+const HelpDrawer = lazy(() =>
+  import('../ui/HelpDrawer').then((m) => ({ default: m.HelpDrawer }))
+);
 
 export interface DashboardShellProps {
   theme: 'dark' | 'light';
@@ -61,6 +66,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   contentKey,
   children,
 }) => {
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const canAccessKiosk = Boolean(onOpenKioskMode && hasPermission(currentUser, 'access_kiosk'));
   const isSynced = syncSummary.isOnline && syncSummary.pendingQueueCount === 0;
 
@@ -162,6 +168,17 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               </button>
             )}
 
+            {/* In-App Help Trigger (Contextual per activeTab & role) */}
+            <button
+              type="button"
+              onClick={() => setIsHelpOpen(true)}
+              className="h-9 w-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-500/15 hover:border-blue-300 dark:hover:border-blue-500/40 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 flex items-center justify-center transition-colors cursor-pointer"
+              title="Panduan & Bantuan Halaman Ini"
+              aria-label="Panduan dan Bantuan"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+
             {/* Theme Toggle (Moved from Sidebar) */}
             <button
               type="button"
@@ -224,6 +241,18 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           </div>
         </main>
       </div>
+
+      {/* Lazy-loaded Contextual In-App Help Drawer */}
+      {isHelpOpen && (
+        <Suspense fallback={null}>
+          <HelpDrawer
+            isOpen={isHelpOpen}
+            onClose={() => setIsHelpOpen(false)}
+            activeTab={sidebarProps.activeTab}
+            userRole={currentUser?.role}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

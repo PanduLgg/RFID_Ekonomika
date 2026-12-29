@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AuthUser } from '../../types';
 import { SchoolLogo } from '../ui/SchoolLogo';
-import { ShieldCheck, Shield, Lock, Clock, Sun, Moon, ArrowLeft } from 'lucide-react';
+import { ShieldCheck, Shield, Lock, Clock, Sun, Moon, ArrowLeft, HelpCircle, X } from 'lucide-react';
 import { AttendanceStorage } from '../../lib/storage';
 import { LoginForm } from './LoginForm';
+import { LOGIN_HELP_ITEMS } from '../../data/inAppHelp';
 
 interface LoginPageProps {
   onLoginSuccess: (user: AuthUser) => void;
@@ -18,6 +19,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const navigate = useNavigate();
   const [schoolName, setSchoolName] = useState<string>(() => AttendanceStorage.getSchedule().schoolName || 'Sistem Presensi Sekolah');
   const [theme, setTheme] = useState<'dark' | 'light'>(() => AttendanceStorage.getTheme());
+  const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
 
   const toggleTheme = () => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
@@ -67,20 +69,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         <span>Layar Kiosk</span>
       </button>
 
-      {/* Theme Toggle Button */}
-      <button
-        type="button"
-        onClick={toggleTheme}
-        className={`fixed top-4 right-4 z-20 h-9 w-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
-          theme === 'light'
-            ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs'
-            : 'bg-slate-800/90 border-slate-700 text-amber-400 hover:bg-slate-700'
-        }`}
-        title={theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
-        aria-label={theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
-      >
-        {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-      </button>
+      {/* Top Right Utility Controls: Help + Theme Toggle */}
+      <div className="fixed top-4 right-4 z-20 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setIsHelpOpen(true)}
+          className={`h-9 px-3 rounded-lg border flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            theme === 'light'
+              ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs'
+              : 'bg-slate-800/90 border-slate-700 text-slate-200 hover:bg-slate-700'
+          }`}
+          title="Bantuan Login Staf"
+          aria-label="Bantuan Login Staf"
+        >
+          <HelpCircle className="w-3.5 h-3.5 text-blue-500" />
+          <span className="hidden sm:inline">Bantuan</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className={`h-9 w-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+            theme === 'light'
+              ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs'
+              : 'bg-slate-800/90 border-slate-700 text-amber-400 hover:bg-slate-700'
+          }`}
+          title={theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+          aria-label={theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+        >
+          {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
+      </div>
 
       <div className={`relative w-full max-w-4xl border rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row z-10 transition-colors ${
         theme === 'light' ? 'bg-white border-slate-200 shadow-slate-200/50' : 'bg-[#151F32] border-slate-700/70 shadow-black/80'
@@ -159,6 +178,78 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         </div>
 
       </div>
+
+      {/* Modal Bantuan Login */}
+      {isHelpOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setIsHelpOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bantuan Login Staf"
+        >
+          <div
+            className={`w-full max-w-md rounded-2xl border shadow-2xl p-5 space-y-4 animate-view-fade ${
+              theme === 'light'
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#151F32] border-slate-700 text-slate-100'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500">
+                  <HelpCircle className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold">Bantuan Login Staf</h3>
+                  <p className={`text-[11px] ${theme === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
+                    Panduan singkat masuk ke aplikasi
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsHelpOpen(false)}
+                className={`h-8 w-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                  theme === 'light'
+                    ? 'border-slate-200 text-slate-500 hover:bg-slate-100'
+                    : 'border-slate-700 text-slate-400 hover:bg-slate-800'
+                }`}
+                aria-label="Tutup Bantuan Login"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {LOGIN_HELP_ITEMS.map((item) => (
+                <div
+                  key={item.title}
+                  className={`p-3 rounded-xl border space-y-1 ${
+                    theme === 'light'
+                      ? 'bg-slate-50 border-slate-200/80'
+                      : 'bg-slate-900/60 border-slate-800'
+                  }`}
+                >
+                  <div className="text-xs font-bold">{item.title}</div>
+                  <p className={`text-xs leading-relaxed ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}>
+                    {item.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsHelpOpen(false)}
+              className="w-full h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer transition-colors"
+            >
+              Mengerti
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
