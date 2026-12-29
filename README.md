@@ -126,7 +126,17 @@ Aplikasi ini berupa Single Page Application (SPA) yang siap di-deploy ke **Verce
 2. Masukkan seluruh variabel `VITE_FIREBASE_*` pada **Project Settings -> Environment Variables**.
 3. Gunakan build command `npm run build` dan output directory `dist`.
 
-## Dokumentasi Internal
+## Dokumentasi
 
-- [architec.md](./architec.md) - Peta arsitektur aktual, struktur Firestore, dan pemetaan modul.
-- [design.md](./design.md) - Panduan desain antarmuka, warna, dan tata letak.
+- **[Pusat Dokumentasi (`docs/index.md`)](./docs/index.md)** - Pintu masuk seluruh panduan pengguna dan teknis.
+- **Panduan Pengguna (`docs/user/`):**
+  - [Memulai & Cara Login](./docs/user/getting-started.md)
+  - [Kamus Semua Menu & Sub-Menu](./docs/user/menu-reference.md)
+  - Panduan per Role: [Admin](./docs/user/role-admin.md) | [Guru Piket](./docs/user/role-guru-piket.md) | [Kesiswaan](./docs/user/role-kesiswaan.md) | [Operator Kiosk](./docs/user/role-kiosk-operator.md) | [Orang Tua](./docs/user/role-orang-tua.md)
+  - [Cheat Sheet Siap Cetak](./docs/user/printable-cheatsheets.md) & [Troubleshooting FAQ](./docs/user/troubleshooting-faq.md)
+- **Panduan Multi-Developer (`docs/dev/`):**
+  - [CONTRIBUTING.md](./CONTRIBUTING.md) - Standar branch, PR checklist, dan aturan Docs-in-PR.
+  - [Onboarding Developer](./docs/dev/onboarding.md) | [Arsitektur](./docs/dev/architecture.md) | [Model Data](./docs/dev/data-model-firestore.md) | [RBAC & Keamanan](./docs/dev/rbac-and-security.md) | [Panduan Ekstensi Fitur](./docs/dev/how-to-extend.md) | [Testing & QA](./docs/dev/testing-and-qa.md) | [Deployment & Ops](./docs/dev/deployment-and-ops.md)
+- **Dokumen Internal Eksisting:**
+  - [architec.md](./architec.md) - Peta arsitektur aktual, struktur Firestore, dan analisis risiko multi-tenant.
+  - [design.md](./design.md) - Panduan desain antarmuka, warna, dan tata letak.
